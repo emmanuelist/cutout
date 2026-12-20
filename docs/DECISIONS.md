@@ -106,3 +106,11 @@ Append-only. To change a decision, add a new entry that supersedes it.
 **Decision:** Full decoy traffic stays the default. A "Lighter tunnel" option turns the constant rate off, says what it gives up, and is never switched on by the app.
 **Consequences:** In the lighter mode, someone watching the user's own connection could tell when a request is sent. What each server sees is the same in both modes, so the thesis holds in both.
 **Evidence:** E-007.
+
+## D-016 · Pool history is accepted only on roots we compute · 2026-12-20 · accepted
+
+**Context:** The free BNB Chain RPC serves about 10,000 blocks of logs, so the pool's trees come from the approval service's snapshot. The first rule accepted a snapshot when the root in its last row was known onchain. That checks the claimed root, not the leaves beside it.
+**Decision:** The app rebuilds both trees from the leaves and asks PoolVault and Keystore whether they know the roots it computed, in one multicall that also returns the block number. A snapshot more than 8,000 blocks behind the chain (about an hour) is refused. The last good snapshot is kept in the browser and checked onchain again on each visit.
+**Alternatives:** Ship a snapshot with the site: smaller download, but stale within the hour. Trust the claimed root: a changed leaf would go unnoticed until a proof failed.
+**Consequences:** The first visit downloads about 1 MB through Nym. A known root can be an older one, so the block the service says it covers is still its claim: new entries it left out would be missed, though it cannot alter existing ones. The snapshot's lists of deposits, transfers and exits are not covered by this check.
+**Evidence:** E-010.

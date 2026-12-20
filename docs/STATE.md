@@ -4,7 +4,7 @@ Last verified: 2026-12-20 (CI on main; production checked from outside).
 
 **Thesis:** No server sees both your IP and your withdrawal.
 **Milestone:** M0 done 2026-12-20; now in M1 · Walking skeleton (checkpoint 2026-12-30 16:33 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
-**Next action:** read the BSC pool state in the app, seeded from the ASP snapshot (docs/PLAN.md, M1, fourth item). Design direction: D-011, `docs/DESIGN.md`.
+**Next action:** the lens scene in the app, three variants on live requests (docs/PLAN.md, M1, fifth item). Design direction: D-011, `docs/DESIGN.md`.
 **Blocked on:** nothing
 
 ## Works (verified 2026-12-20)
@@ -20,20 +20,21 @@ Last verified: 2026-12-20 (CI on main; production checked from outside).
 | SDK in a browser bundle under the enforced policy: BSC session and a real deposit proof (Chromium) | `e2e/sdk.spec.ts` in CI | E-006, D-013 |
 | Nym tunnel in the deployed app: opens, reads a BNB Chain block through Nym, closes, reopens; nothing is sent when it is down | `e2e/tunnel.spec.ts` with `NYM_LIVE=full`; unit tests | E-007, D-014, D-015 |
 | Live routing report in the deployed app: every request with host, route, status and time; direct connections listed | `e2e/tunnel.spec.ts` with `NYM_LIVE=light`; unit tests | E-008 |
+| BNB Chain pool history read through Nym, both trees rebuilt and their roots confirmed onchain, saved copy rechecked on the next visit | `e2e/tunnel.spec.ts` with `NYM_LIVE=light`; unit tests on real leaves | E-010, D-016 |
 | The tunnel opens and reads a block on a real Android phone over mobile data, lighter mode (one run) | builder's phone | E-009 |
 
 ## Deployed
 
 | What | Network or environment | Address / URL | Last checked |
 |---|---|---|---|
-| Thesis page with the Nym tunnel and routing report, enforced CSP header (E-008) | Vercel production, deploys from `main` | https://cutout-zeta.vercel.app | 2026-12-20 |
+| Thesis page with the Nym tunnel, checked pool state and routing report, enforced CSP header (E-010) | Vercel production, deploys from `main` | https://cutout-zeta.vercel.app | 2026-12-20 |
 | Source (private until submission, D-008) | GitHub | github.com/emmanuelist/cutout | 2026-12-20 |
 
 ## Broken or unverified
 
-- The app opens the tunnel and reads the latest block; there is no wallet, balance or withdrawal yet. Its "Source" link 404s for visitors until the repo is public (D-008).
+- The app opens the tunnel and reads the pool; there is no wallet, balance or withdrawal yet. Its "Source" link 404s for visitors until the repo is public (D-008).
 - The app uses the chosen type and colours; the lens scene (D-011) is still a prototype. No link-preview image yet.
-- The SDK runs on its own test page; the app does not import it yet. Withdrawal proofs (18–28 MB keys), proofs on phones, Safari and Firefox: unverified.
+- The app uses the SDK to read and check the pool; keys and proofs still run only on the test page. The pool read on a phone: unverified. Withdrawal proofs (18–28 MB keys), proofs on phones, Safari and Firefox: unverified.
 - The full tunnel opens but its requests time out on a line with less than about 98 KB/s of upload (E-008). The app then suggests the lighter tunnel. Full mode on a phone: unverified.
 - BSC mainnet flow from Cutout: unverified (deposit held, D-007).
 - BSC ASP approval time: unknown; only our own deposit can measure it.
