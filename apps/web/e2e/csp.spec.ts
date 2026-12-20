@@ -28,8 +28,8 @@ test("the served page carries the enforced policy, exactly", async ({ page }) =>
 });
 
 test("the policy never allows inline or eval", () => {
-  expect(CSP).not.toContain("unsafe-inline");
-  expect(CSP).not.toContain("unsafe-eval");
+  expect(CSP).not.toContain("'unsafe-inline'");
+  expect(CSP).not.toContain("'unsafe-eval'");
   expect(CSP).toContain("default-src 'none'");
 });
 

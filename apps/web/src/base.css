@@ -1,22 +1,179 @@
-/* Structural defaults only. The visual direction is chosen in M0 (docs/PLAN.md) before any product UI. */
-:root {
-  color-scheme: light dark;
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
+@import "./styles/tokens.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
+  min-block-size: 100svh;
+  background: var(--ground);
+  color: var(--text);
+  font: 1rem/1.5 var(--read);
 }
 
 main {
-  max-inline-size: 40rem;
+  max-inline-size: 72rem;
   margin-inline: auto;
-  padding: clamp(1.25rem, 4vw, 3rem);
+  padding: 1rem clamp(1rem, 4vw, 3rem) 3rem;
+}
+
+.mark {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 clamp(1.5rem, 5vw, 3.5rem);
+  font: 600 1.625rem/1 var(--voice);
+}
+
+.mark::before {
+  content: "";
+  inline-size: 1.75rem;
+  block-size: 0.75rem;
+  border-radius: 1rem;
+  background: linear-gradient(90deg, var(--amber) 0 34%, transparent 34% 66%, var(--tide) 66%);
 }
 
 h1 {
-  font-size: clamp(1.75rem, 1.2rem + 2.5vw, 3rem);
-  line-height: 1.1;
+  margin: 0;
+  max-inline-size: 14ch;
+  font: 560 clamp(2.5rem, 1.7rem + 3.5vw, 5.25rem) / 0.98 var(--voice);
+  letter-spacing: -0.01em;
   text-wrap: balance;
+}
+
+.sees-ip {
+  color: var(--amber);
+}
+
+.sees-withdrawal {
+  color: var(--tide);
+}
+
+.lede {
+  max-inline-size: 34rem;
+  margin: 1rem 0 0;
+  color: var(--dusk);
+  font-size: clamp(1rem, 0.95rem + 0.3vw, 1.1875rem);
+  text-wrap: pretty;
+}
+
+.tunnel {
+  display: grid;
+  gap: 1.25rem;
+  margin-block: clamp(2rem, 6vw, 4rem);
+  padding-block-start: clamp(1.25rem, 3vw, 2rem);
+  border-block-start: 1px solid var(--rule);
+}
+
+.tunnel h2 {
+  margin: 0;
+  font: 600 clamp(2.25rem, 1.8rem + 2vw, 3.5rem) / 1 var(--voice);
+}
+
+.tunnel[data-phase="down"] h2 {
+  color: var(--doused);
+}
+
+.tunnel p {
+  max-inline-size: 38rem;
+  margin: 0.5rem 0 0;
+  color: var(--dusk);
+  text-wrap: pretty;
+}
+
+.tunnel button {
+  justify-self: start;
+  min-block-size: 3.25rem;
+  padding-inline: 1.75rem;
+  border: 1px solid var(--text);
+  border-radius: 0.875rem;
+  background: var(--text);
+  color: var(--ground);
+  font: 700 1.0625rem var(--read);
+  cursor: pointer;
+  transition: transform 160ms ease-out;
+}
+
+.tunnel button.quiet {
+  border-color: var(--hand);
+  background: var(--glass);
+  color: var(--text);
+}
+
+.tunnel button:active {
+  transform: scale(0.97);
+}
+
+:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 3px;
+}
+
+.lighter {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 0.75rem;
+  max-inline-size: 38rem;
+  padding-block: 0.625rem;
+  cursor: pointer;
+}
+
+.lighter input {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  margin: 0;
+  accent-color: var(--text);
+}
+
+.lighter small {
+  grid-column: 2;
+  color: var(--dusk);
+  font-size: 0.9375rem;
+}
+
+.facts {
+  display: grid;
+  gap: 0.75rem 2rem;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--dusk);
+  font-size: 0.9375rem;
+}
+
+.facts dd {
+  margin: 0;
+  font: 1rem/1.45 var(--value);
+  overflow-wrap: anywhere;
+}
+
+footer {
+  color: var(--dusk);
+  font-size: 0.9375rem;
+}
+
+footer code {
+  font-family: var(--value);
+}
+
+a {
+  color: var(--text);
+}
+
+@media (min-width: 48rem) {
+  .facts {
+    grid-template-columns: repeat(3, auto);
+    justify-content: start;
+    gap: 0.75rem 3rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
 }

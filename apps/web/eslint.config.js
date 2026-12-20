@@ -28,10 +28,16 @@ export default tseslint.config(
       "no-restricted-imports": [
         "error",
         {
-          paths: ["@privacy-pools-v2/evm-sdk", "@privacy-pools-v2/core-sdk"].map((name) => ({
-            name,
-            message: "Import the SDK from src/sdk.ts, which prepares it for our CSP first.",
-          })),
+          paths: [
+            ...["@privacy-pools-v2/evm-sdk", "@privacy-pools-v2/core-sdk"].map((name) => ({
+              name,
+              message: "Import the SDK from src/sdk.ts, which prepares it for our CSP first.",
+            })),
+            {
+              name: "@nymproject/mix-fetch",
+              message: "Only src/net/tunnel.worker.ts runs the Nym client. Use routedFetch.",
+            },
+          ],
         },
       ],
       "no-restricted-properties": [
@@ -43,6 +49,11 @@ export default tseslint.config(
         })),
       ],
     },
+  },
+  {
+    files: ["src/net/tunnel.worker.ts"],
+    languageOptions: { globals: globals.worker },
+    rules: { "no-restricted-imports": "off" },
   },
   { files: ["src/sdk.ts"], rules: { "no-restricted-imports": "off" } },
   {

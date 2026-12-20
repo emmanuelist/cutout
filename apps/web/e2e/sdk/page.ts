@@ -3,7 +3,6 @@ import {
   CryptoService,
   Groth16Prover,
   HttpASPDataProvider,
-  HTTPClient,
   MerkleService,
   NoteComputationService,
   PoolSessionBuilder,
@@ -17,10 +16,13 @@ import { createPublicClient, http, keccak256, toBytes, toHex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { bsc } from "viem/chains";
 import { SelfHostedCircuits } from "../../src/circuits";
+import { requestLog } from "../../src/net/requestLog";
+import { routedFetch } from "../../src/net/routedFetch";
+import { RoutedHttpClient } from "../../src/net/sdkHttpClient";
 
 // Test page for e2e/sdk.spec.ts: the real SDK, the real BSC addresses (docs/CONTEXT.md) and the
-// real deposit circuit, with a key made on the spot. There is no tunnel here, so every RPC call
-// is refused, as it must be in the app. Built separately; never part of the production bundle.
+// real deposit circuit, with a key made on the spot. The tunnel is never opened here, so
+// the routed fetch must refuse every RPC call. Built separately; never part of the production bundle.
 const BSC = {
   entrypointAddress: "0xca1e072236D231130059eeA6Bfceb7F4e9a1F0C3",
   poolAddress: "0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed",
@@ -50,15 +52,10 @@ async function createSession() {
     revocableKeyIndex: "0x0",
     addressHash: keccak256(toBytes(account.address)),
   });
-  let refused = 0;
-  const noTunnel = () => {
-    refused += 1;
-    return Promise.reject(new Error("tunnel not open"));
-  };
-  const httpClient = new HTTPClient({ retryAttempts: 0 });
+  const httpClient = new RoutedHttpClient();
   const publicClient = createPublicClient({
     chain: bsc,
-    transport: http(RPC, { fetchFn: noTunnel, retryCount: 0 }),
+    transport: http(RPC, { fetchFn: routedFetch, retryCount: 0 }),
   });
   const session = await PoolSessionBuilder.fromConfig({
     chainId: bsc.id,
@@ -84,7 +81,8 @@ async function createSession() {
     .withCircuitArtifacts(new SelfHostedCircuits())
     .create();
   const exported = await session.exportAccount();
-  return { notes: exported.notes.length, refused, ms: Math.round(performance.now() - started) };
+  const outcomes = requestLog.records.map((record) => record.outcome.kind);
+  return { notes: exported.notes.length, outcomes, ms: Math.round(performance.now() - started) };
 }
 
 async function proveDeposit() {

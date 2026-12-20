@@ -1,12 +1,16 @@
 import { BUILD_COMMIT, REPO_URL } from "./build";
+import { TunnelPanel } from "./TunnelPanel";
 
 export function App() {
   return (
-    <footer>
-      <p>
-        Built from commit <code>{BUILD_COMMIT}</code>. The wallet is under construction; nothing on
-        this page sends a request or moves funds yet. <a href={REPO_URL}>Source</a>
-      </p>
-    </footer>
+    <>
+      <TunnelPanel />
+      <footer>
+        <p>
+          Built from commit <code>{BUILD_COMMIT}</code>. The wallet is under construction: you can
+          open the tunnel, but nothing here moves funds yet. <a href={REPO_URL}>Source</a>
+        </p>
+      </footer>
+    </>
   );
 }

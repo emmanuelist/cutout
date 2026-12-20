@@ -1,0 +1,59 @@
+import { expect, test, type Page } from "@playwright/test";
+import { GATEWAYS, NYM_DIRECTORY } from "../src/net/gateways.ts";
+
+function outsideHosts(page: Page): Set<string> {
+  const hosts = new Set<string>();
+  const own = new URL(test.info().project.use.baseURL ?? "").hostname;
+  page.context().on("request", (request) => {
+    const url = new URL(request.url());
+    if (/^(https?|wss?):$/.test(url.protocol) && url.hostname !== own) hosts.add(url.hostname);
+  });
+  return hosts;
+}
+
+test("no request leaves the page until the tunnel is opened", async ({ page }) => {
+  const hosts = outsideHosts(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Tunnel closed." })).toBeVisible();
+  await page.waitForTimeout(1_000);
+  expect([...hosts]).toEqual([]);
+});
+
+test("when Nym cannot be reached, it says nothing is sent and offers a way back", async ({ page }) => {
+  const hosts = outsideHosts(page);
+  await page.context().route(`${NYM_DIRECTORY}/**`, (route) => route.abort());
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open the tunnel" }).click();
+  await expect(page.getByRole("heading", { name: "Nothing is sent." })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("button", { name: "Open it again" })).toBeEnabled();
+  expect([...hosts].filter((host) => host !== new URL(NYM_DIRECTORY).hostname)).toEqual([]);
+});
+
+// Uses the real Nym network, so it runs on request, not in CI: NYM_LIVE=light or NYM_LIVE=full.
+const live = process.env.NYM_LIVE;
+test("live: opens, reads BNB Chain through Nym, closes, and opens again", async ({ page }) => {
+  test.skip(!live, "set NYM_LIVE=light or NYM_LIVE=full");
+  test.setTimeout(170_000);
+  const hosts = outsideHosts(page);
+  const consoleErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+  await page.goto("/");
+  if (live === "light") await page.getByRole("checkbox", { name: /Lighter tunnel/ }).check();
+  const facts = page.locator(".facts");
+  for (const action of ["Open the tunnel", "Open the tunnel"]) {
+    await page.getByRole("button", { name: action }).click();
+    await expect(page.getByRole("heading", { name: "Tunnel open." })).toBeVisible({ timeout: 75_000 });
+    await expect(facts).toContainText(/[\d,]{9,} at \d\d:\d\d:\d\d UTC/, { timeout: 60_000 });
+    console.log((await facts.innerText()).replace(/\n+/g, " | "));
+    const stored = await page.evaluate(async () => (await indexedDB.databases()).map((db) => db.name));
+    console.log("stored by the client:", stored.join(", "));
+    await page.getByRole("button", { name: "Close the tunnel" }).click();
+    await expect(page.getByRole("heading", { name: "Tunnel closed." })).toBeVisible();
+  }
+  const allowed = [new URL(NYM_DIRECTORY).hostname, ...GATEWAYS.map(({ host }) => host)];
+  console.log("hosts contacted directly:", [...hosts].join(", "));
+  expect([...hosts].filter((host) => !allowed.includes(host))).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+});

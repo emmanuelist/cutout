@@ -28,8 +28,9 @@ test("creates a BNB Chain session, and no request leaves without a tunnel", asyn
   const result = await page.evaluate(() => (globalThis as unknown as Page).sdkTest.createSession());
   console.log(`session created in ${String(result.ms)} ms`);
   expect(result.notes).toBe(0);
-  // The session tried to read the chain and was refused at our fetch, not by the CSP.
-  expect(result.refused).toBeGreaterThan(0);
+  // The session tried to read the chain; the routed fetch refused and recorded each try.
+  expect(result.outcomes.length).toBeGreaterThan(0);
+  expect(new Set(result.outcomes)).toEqual(new Set(["not-sent"]));
   expect(outside).toEqual([]);
   expect(await page.evaluate(() => (globalThis as unknown as Page).violations)).toEqual([]);
 });

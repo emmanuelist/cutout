@@ -23,7 +23,10 @@ export default defineConfig({
   },
   build: {
     target: "es2023",
+    // The Nym client is one 18 MB module, loaded only when the tunnel is opened.
+    chunkSizeWarningLimit: 20_000,
   },
+  worker: { format: "es" },
   preview: {
     headers: {
       "Content-Security-Policy": CSP,

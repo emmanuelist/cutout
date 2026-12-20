@@ -1,0 +1,36 @@
+/* Cutout's tokens (docs/DESIGN.md). Light means knowledge: amber sees your IP, tide sees the
+   withdrawal side, hand sees neither, doused means the tunnel is down. */
+@font-face {
+  font-family: "Truculenta";
+  src: url("/fonts/Truculenta-variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 75% 125%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("/fonts/AtkinsonHyperlegibleNext-normal-200-800.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Fragment Mono";
+  src: url("/fonts/FragmentMono-normal-400.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --ground: oklch(0.135 0.018 262);
+  --glass: oklch(0.19 0.02 260);
+  --text: oklch(0.96 0.008 85);
+  --dusk: oklch(0.78 0.018 258);
+  --rule: oklch(0.32 0.02 258);
+  --hand: oklch(0.58 0.025 258);
+  --amber: oklch(0.81 0.155 66);
+  --tide: oklch(0.84 0.115 192);
+  --doused: oklch(0.74 0.16 28);
+  --voice: "Truculenta", "Avenir Next Condensed", sans-serif;
+  --read: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --value: "Fragment Mono", ui-monospace, monospace;
+}
