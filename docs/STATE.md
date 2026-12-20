@@ -38,7 +38,7 @@ Last verified: 2026-12-20 (CI on main; production checked from outside).
 ## Broken or unverified
 
 - The app deposits and withdraws on Sepolia only. The wallet cannot send its own balance to another address. Finding deposits again from the phrase alone, on another device: not built. Its "Source" link 404s for visitors until the repo is public (D-008).
-- No link-preview image yet. Lens scene on a phone: 57 frames/s with the tunnel closed (E-012); with it open, and since the motion changed (D-021), unmeasured.
+- No link-preview image yet. Lens scene on a phone: 56 frames/s with the tunnel closed (E-017); with it open, unmeasured.
 - The app uses the SDK to read and check the pool; it also proves and sends Sepolia deposits and withdrawals. The pool read, a deposit and a withdrawal on a phone: unverified. Proofs on phones, Safari and Firefox: unverified.
 - The tunnel can drop or fail to connect (2 of 3 live approval runs on 2026-12-20, cause not proven); the app then sends nothing and the user reopens it.
 - The full tunnel opens but its requests time out on a line with less than about 98 KB/s of upload (E-008). The app then suggests the lighter tunnel. Full mode on a phone: unverified.

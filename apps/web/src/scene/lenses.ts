@@ -122,6 +122,8 @@ const ACTS: readonly Act[] = [
   },
   // Rings open from the middle of each lens in turn.
   (f, p, i, alpha) => {
+    // On a phone the words fill the middle lens, so a ring there would only show as cut-off pieces.
+    if (!f.wide && i === 1) return;
     for (const second of [0, 0.5]) {
       const u = (f.flights.time * 0.35 - i * 0.2 + second + 1) % 1;
       arc(f, p, 0.2 + 0.8 * u, 0, Math.PI * 2, alpha * Math.sin(Math.PI * u) * 0.75);

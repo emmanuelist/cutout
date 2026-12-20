@@ -16,8 +16,8 @@ export function App() {
       <RoutingReport />
       <footer>
         <p>
-          Built from commit <code>{BUILD_COMMIT}</code>. Deposits run on Sepolia, a
-          test network. BNB Chain is read, but no BNB is moved. <a href={REPO_URL}>Source</a>
+          Built from commit <code>{BUILD_COMMIT}</code>. Deposits and withdrawals run on
+          Sepolia, a test network. BNB Chain is read, but no BNB is moved. <a href={REPO_URL}>Source</a>
         </p>
       </footer>
     </>
