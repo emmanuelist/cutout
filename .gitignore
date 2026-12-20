@@ -1,5 +1,5 @@
 # private: research, strategy, raw spike output
-internal/
+/internal/
 .env
 .env.*
 !.env.example

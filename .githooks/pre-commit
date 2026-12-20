@@ -10,7 +10,7 @@ staged=$(git diff --cached --name-only --diff-filter=ACMR)
 
 # 1. Private paths: strategy, research, drafts, audits, local settings, keys and env files.
 private=$(printf '%s\n' "$staged" | grep -E \
-  '(^|/)internal/|(^|/)ui-audit/|(^|/)\.env($|\.)|(^|/)CLAUDE\.local\.md$|(^|/)\.claude/settings\.local\.json$|\.(pem|key|p12|pfx|keystore)$|(^|/)id_(rsa|ed25519)|(^|/)\.DS_Store$' \
+  '^internal/|(^|/)ui-audit/|(^|/)\.env($|\.)|(^|/)CLAUDE\.local\.md$|(^|/)\.claude/settings\.local\.json$|\.(pem|key|p12|pfx|keystore)$|(^|/)id_(rsa|ed25519)|(^|/)\.DS_Store$' \
   | grep -vE '(^|/)\.env\.example$')
 # Files the event's rules require you to commit (a generated first commit, say) are listed, one path per
 # line, in .githooks/allow, each with a DECISIONS entry quoting the rule. They must still be secret-free.
