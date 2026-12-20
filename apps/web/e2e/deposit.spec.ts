@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createPublicClient, createWalletClient, http, isAddress, parseEther, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
@@ -67,11 +67,13 @@ test("every visitor downloads the proving files, whatever they came to do", asyn
 });
 
 // A real deposit of free test ETH over the real Nym network. Runs on request, not in CI:
-// SEPOLIA_FUNDER_KEY is a throwaway key that holds test ETH. Set SHOTS to a folder for screenshots.
+// SEPOLIA_FUNDER_KEY is a throwaway key that holds test ETH. Set SHOTS to a folder for screenshots,
+// and APPROVAL_MINUTES to stay until 0xbow approves the deposit.
+const approvalMinutes = Number(process.env.APPROVAL_MINUTES ?? 0);
 const funderKey = process.env.SEPOLIA_FUNDER_KEY as Hex | undefined;
 test("live: deposits on Sepolia through Nym and shows the chain's receipt, also after a reload", async ({ page }) => {
   test.skip(!funderKey, "set SEPOLIA_FUNDER_KEY");
-  test.setTimeout(560_000);
+  test.setTimeout(1_300_000 + approvalMinutes * 60_000);
   const hosts = outsideHosts(page);
   const errors: string[] = [];
   page.on("console", (message) => {
@@ -89,6 +91,19 @@ test("live: deposits on Sepolia through Nym and shows the chain's receipt, also 
     await page.getByRole("checkbox", { name: /Lighter tunnel/ }).check();
     await page.getByRole("button", { name: "Open the tunnel" }).click();
     await expect(page.getByRole("heading", { name: "Tunnel open." })).toBeVisible({ timeout: 120_000 });
+  };
+  // Nym exits do stop answering. The app then closes the tunnel and says so; do what a person would.
+  const waitFor = async (target: Locator, minutes: number) => {
+    const until = Date.now() + minutes * 60_000;
+    while (!(await target.isVisible()) && Date.now() < until) {
+      const again = page.getByRole("button", { name: /^(Open it again|Open the tunnel|Try again)$/ });
+      if (await again.isVisible()) {
+        console.log(new Date().toISOString(), "opening the tunnel again:", await page.getByRole("heading", { level: 2 }).first().innerText());
+        await again.click();
+      }
+      await page.waitForTimeout(3_000);
+    }
+    await expect(target).toBeVisible();
   };
 
   await page.goto("/");
@@ -124,11 +139,27 @@ test("live: deposits on Sepolia through Nym and shows the chain's receipt, also 
   expect(onchain.from.toLowerCase()).toBe(address.toLowerCase());
   expect(shown).toContain(onchain.blockNumber.toLocaleString("en-US"));
 
+  const answer = page.getByRole("heading", { name: /^(Not approved yet|Approved by 0xbow)\.$/ });
+  await expect(page.getByRole("heading", { name: "Checking approval…" })).toBeVisible();
+  await shot("checking");
+  await expect(answer).toBeVisible({ timeout: 120_000 });
+  console.log(`${String(Math.round((Date.now() - started) / 1000))} s after pressing Deposit:`, await answer.innerText());
+  await shot("answer");
+
   await page.reload();
   await unlock(page);
   await expect(page.getByText(/Open the tunnel to read its receipt/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Approval not checked." })).toBeVisible();
   await openTunnel();
-  await expect(receipt).toBeVisible({ timeout: 120_000 });
+  await waitFor(receipt, 5);
+  await waitFor(answer, 5);
+
+  if (approvalMinutes > 0) {
+    const mined = Number((await chain.getBlock({ blockNumber: onchain.blockNumber })).timestamp) * 1000;
+    await waitFor(page.getByRole("heading", { name: "Approved by 0xbow." }), approvalMinutes);
+    console.log(`approved, seen ${((Date.now() - mined) / 60_000).toFixed(1)} min after the deposit's block:`, deposit);
+    await shot("approved");
+  }
 
   const allowed = [new URL(NYM_DIRECTORY).hostname, ...GATEWAYS.map((gateway) => gateway.host)];
   console.log("hosts contacted directly:", [...hosts].join(", "));

@@ -1,0 +1,69 @@
+import { useSyncExternalStore } from "react";
+import type { Hex } from "viem";
+import { Elapsed } from "./Elapsed";
+import { clock } from "./format";
+import type { ApprovalFailure, Approvals } from "./wallet/approvals";
+
+type Props = { hash: Hex; approvals: Approvals; open: boolean; onCheck: () => void };
+
+/** What is known about one deposit's approval. Never calls an unfinished check an answer. */
+export function ApprovalStatus({ hash, approvals, open, onCheck }: Props) {
+  const { answers, checking, failure } = useSyncExternalStore(approvals.subscribe, () => approvals.state);
+  const answer = answers.get(hash);
+
+  if (answer?.approved) {
+    return (
+      <div role="status" className="approval">
+        <h4 className="approved">Approved by 0xbow.</h4>
+        <p>It is on 0xbow’s list, and the contracts on Sepolia confirm that list. Checked at {clock(answer.checkedAt)}.</p>
+      </div>
+    );
+  }
+  if (!open) {
+    return (
+      <div role="status" className="approval">
+        <h4>Approval not checked.</h4>
+        <p>Open the tunnel to check whether 0xbow has approved it.</p>
+      </div>
+    );
+  }
+  if (answer) {
+    return (
+      <div role="status" className="approval">
+        <h4>Not approved yet.</h4>
+        <p>
+          0xbow reviews each deposit before it can be withdrawn privately, which can take an hour or
+          more. Cutout looks again every minute while this page is open. Last answer at{" "}
+          {clock(answer.checkedAt)}.
+        </p>
+        {failure && !checking && <p>{FAILURES[failure]}</p>}
+      </div>
+    );
+  }
+  if (failure && !checking) {
+    return (
+      <div role="status" className="approval">
+        <h4 className="bad">Approval not checked.</h4>
+        <p>{FAILURES[failure]}</p>
+        <button type="button" className="quiet" onClick={onCheck}>
+          Check again
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div role="status" className="approval">
+      <h4>Checking approval…</h4>
+      <p>
+        Cutout downloads 0xbow’s whole list, about 0.7 MB, and looks on this device. Asking about
+        your deposit alone would show which one is yours. {checking && <Elapsed since={checking.startedAt} />}
+      </p>
+    </div>
+  );
+}
+
+const FAILURES: Record<ApprovalFailure, string> = {
+  unreachable: "The latest check did not finish: 0xbow or Sepolia did not answer through the tunnel.",
+  refused:
+    "The latest list does not match the one Sepolia knows, so Cutout did not use it. It may have changed during the download.",
+};

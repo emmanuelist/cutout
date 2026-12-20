@@ -227,7 +227,7 @@ button:active {
   min-inline-size: 0;
 }
 
-.wallet :is(.address button, .actions .quiet) {
+.wallet :is(.address button, .actions .quiet, .approval button) {
   min-block-size: 2.75rem;
   padding-inline: 1.125rem;
   font-size: 1rem;
@@ -257,6 +257,23 @@ button:active {
 
 .words ::marker {
   color: var(--dusk);
+}
+
+.approval h4 {
+  margin: 0;
+  font: 700 1.0625rem/1.4 var(--read);
+}
+
+.approval .approved {
+  color: var(--tide);
+}
+
+.approval p {
+  margin-block-start: 0.25rem;
+}
+
+.approval button {
+  margin-block-start: 0.75rem;
 }
 
 .receipt {

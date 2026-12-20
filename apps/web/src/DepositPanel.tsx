@@ -1,9 +1,12 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { formatEther, type Hex } from "viem";
+import { ApprovalStatus } from "./ApprovalStatus";
 import { readAmount } from "./amount";
 import { Elapsed } from "./Elapsed";
 import { clock, count } from "./format";
 import { tunnel as appTunnel, type Tunnel } from "./net/tunnel";
+import { useApprovalChecks } from "./useApprovalChecks";
+import type { Approvals, Deposited } from "./wallet/approvals";
 import { feeReserve, type AccountFacts, type Deposits, type Problem, type Receipt, type SentTransaction, type Step } from "./wallet/deposits";
 import type { OpenWallet } from "./wallet/keys";
 
@@ -13,16 +16,16 @@ const eth = (wei: bigint) => `${formatEther(wei)}\u00a0${COIN}`;
 type Props = { wallet: OpenWallet; onLock: () => void; via?: Pick<Tunnel, "state" | "subscribe"> };
 
 export function DepositPanel({ wallet, onLock, via = appTunnel }: Props) {
-  const [deposits, setDeposits] = useState<Deposits | "missing">();
+  const [parts, setParts] = useState<{ deposits: Deposits; approvals: Approvals } | "missing">();
 
   useEffect(() => {
     let left = false;
-    import("./wallet/sepoliaDeposits").then(
-      ({ sepoliaDeposits }) => {
-        if (!left) setDeposits(sepoliaDeposits(wallet));
+    Promise.all([import("./wallet/sepoliaDeposits"), import("./wallet/sepoliaApprovals")]).then(
+      ([{ sepoliaDeposits }, { sepoliaApprovals }]) => {
+        if (!left) setParts({ deposits: sepoliaDeposits(wallet), approvals: sepoliaApprovals() });
       },
       () => {
-        if (!left) setDeposits("missing");
+        if (!left) setParts("missing");
       },
     );
     return () => {
@@ -40,14 +43,14 @@ export function DepositPanel({ wallet, onLock, via = appTunnel }: Props) {
         </p>
       </div>
       <Address address={wallet.address} />
-      {!deposits && <p role="status">Getting the deposit code…</p>}
-      {deposits === "missing" && (
+      {!parts && <p role="status">Getting the deposit code…</p>}
+      {parts === "missing" && (
         <p role="alert" className="bad">
           Part of the app did not download. Check your connection and reload the page.
         </p>
       )}
-      {deposits && deposits !== "missing" && (
-        <DepositFlow deposits={deposits} via={via}>
+      {parts && parts !== "missing" && (
+        <DepositFlow {...parts} via={via}>
           <KeepSafe phrase={wallet.phrase} onLock={onLock} />
         </DepositFlow>
       )}
@@ -55,10 +58,10 @@ export function DepositPanel({ wallet, onLock, via = appTunnel }: Props) {
   );
 }
 
-type FlowProps = { deposits: Deposits; via: Pick<Tunnel, "state" | "subscribe">; children?: ReactNode };
+type FlowProps = { deposits: Deposits; approvals: Approvals; via: Pick<Tunnel, "state" | "subscribe">; children?: ReactNode };
 
 /** The deposit itself, for a wallet that is open. The children wait until nothing is being sent. */
-export function DepositFlow({ deposits, via, children }: FlowProps) {
+export function DepositFlow({ deposits, approvals, via, children }: FlowProps) {
   const state = useSyncExternalStore(deposits.subscribe, () => deposits.state);
   const open = useSyncExternalStore(via.subscribe, () => via.state.phase === "open");
   const { account, working, problem, transactions, receipts } = state;
@@ -68,6 +71,10 @@ export function DepositFlow({ deposits, via, children }: FlowProps) {
   }, [open, deposits]);
 
   const unsettled = transactions.find((tx) => !tx.outcome);
+  const made = transactions.flatMap(({ hash, note, outcome }): Deposited[] =>
+    note && outcome === "succeeded" ? [{ hash, note }] : [],
+  );
+  useApprovalChecks(approvals, made, open && !working);
   const keysDone = transactions.some((tx) => tx.purpose === "viewing-key" && tx.outcome === "succeeded");
   return (
     <>
@@ -88,7 +95,7 @@ export function DepositFlow({ deposits, via, children }: FlowProps) {
           </>
         )}
       </div>
-      <Receipts transactions={transactions} receipts={receipts} open={open} />
+      <Receipts made={made} receipts={receipts} approvals={approvals} open={open} />
       {!open && !working && <p>Open the tunnel to read your balance and deposit. Nothing is sent while it is closed.</p>}
       {open && !working && unsettled && (
         <div>
@@ -284,11 +291,10 @@ function Amount({ account, keysDone, onDeposit }: AmountProps) {
   );
 }
 
-type ReceiptsProps = { transactions: readonly SentTransaction[]; receipts: ReadonlyMap<Hex, Receipt>; open: boolean };
+type ReceiptsProps = { made: readonly Deposited[]; receipts: ReadonlyMap<Hex, Receipt>; approvals: Approvals; open: boolean };
 
-function Receipts({ transactions, receipts, open }: ReceiptsProps) {
-  const made = transactions.filter((tx) => tx.purpose === "deposit" && tx.outcome === "succeeded").reverse();
-  return made.map(({ hash }) => {
+function Receipts({ made, receipts, approvals, open }: ReceiptsProps) {
+  return [...made].reverse().map(({ hash }) => {
     const receipt = receipts.get(hash);
     return (
       <article key={hash} className="receipt">
@@ -309,11 +315,12 @@ function Receipts({ transactions, receipts, open }: ReceiptsProps) {
                 <dd>{hash}</dd>
               </div>
             </dl>
-            <p>Read from Sepolia’s own receipt, through Nym. 0xbow’s approval service reviews every deposit before it can be withdrawn.</p>
+            <p>Read from Sepolia’s own receipt, through Nym.</p>
           </>
         ) : (
           <p>{open ? "Reading its receipt from Sepolia…" : "Open the tunnel to read its receipt from Sepolia."}</p>
         )}
+        <ApprovalStatus hash={hash} approvals={approvals} open={open} onCheck={() => void approvals.check(made)} />
       </article>
     );
   });

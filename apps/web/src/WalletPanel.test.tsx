@@ -1,9 +1,11 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readAmount } from "./amount";
 import { DepositFlow } from "./DepositPanel";
 import type { Deposits, DepositsState } from "./wallet/deposits";
+import { Approvals, type ApprovalSources } from "./wallet/approvals";
 import type { TunnelState } from "./net/tunnel";
+import type { PendingNote } from "./sdk";
 import { Wallet } from "./wallet/wallet";
 import { WalletPanel } from "./WalletPanel";
 
@@ -48,7 +50,15 @@ describe("the deposit", () => {
     transactions: [],
     receipts: new Map(),
   };
-  const show = (state: Partial<DepositsState>, phase: "open" | "closed" = "open") => {
+  const asp = (change: Partial<ApprovalSources> = {}) =>
+    new Approvals({
+      chainRoot: () => Promise.resolve(1n),
+      download: () => new Promise(() => undefined),
+      computeRoot: () => Promise.resolve(1n),
+      labelOf: () => Promise.resolve(7n),
+      ...change,
+    });
+  const show = (state: Partial<DepositsState>, phase: "open" | "closed" = "open", approvals = asp()) => {
     const deposit = vi.fn();
     const settle = vi.fn();
     const fixed = { ...base, ...state };
@@ -56,12 +66,13 @@ describe("the deposit", () => {
     render(
       <DepositFlow
         deposits={deposits as unknown as Deposits}
+        approvals={approvals}
         via={{ state: { phase } as TunnelState, subscribe: () => () => undefined }}
       />,
     );
     return { deposit, settle };
   };
-  const sent = { purpose: "deposit", raw: "0xaa", hash: "0xbb", nonce: 1, sentAt: 1 } as const;
+  const sent = { purpose: "deposit", raw: "0xaa", hash: "0xbb", nonce: 1, sentAt: 1, note: {} as PendingNote } as const;
 
   it("turns the typed amount into exact wei, or asks again", () => {
     expect(readAmount("0.001")).toBe(1_000_000_000_000_000n);
@@ -98,5 +109,41 @@ describe("the deposit", () => {
       receipts: new Map([["0xbb", { succeeded: true, block: 12n, fee: 1n, deposited }]]),
     });
     expect(screen.getByRole("heading", { name: /^0\.001\stest ETH is in the pool\.$/ })).toBeTruthy();
+  });
+
+  it("never calls an unfinished or failed check an answer", async () => {
+    const done = { transactions: [{ ...sent, outcome: "succeeded" as const }] };
+    show(done);
+    expect(screen.getByRole("heading", { name: "Checking approval…" })).toBeTruthy();
+    cleanup();
+    show(done, "open", asp({ download: () => Promise.reject(new Error("timed out")) }));
+    expect(await screen.findByRole("heading", { name: "Approval not checked." })).toBeTruthy();
+    expect(screen.queryByText(/Not approved yet/)).toBeNull();
+  });
+
+  it("looks again every minute until the deposit is approved, then stops", async () => {
+    vi.useFakeTimers();
+    try {
+      const chainRoot = vi.fn<ApprovalSources["chainRoot"]>(() => Promise.resolve(1n));
+      const approved = { now: [] as bigint[], root: 1n };
+      const approvals = asp({
+        chainRoot,
+        download: () => Promise.resolve(approved.now),
+        computeRoot: () => Promise.resolve(approved.root),
+      });
+      show({ transactions: [{ ...sent, outcome: "succeeded" }] }, "open", approvals);
+      const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+      await pass(0);
+      expect(screen.getByRole("heading", { name: "Not approved yet." })).toBeTruthy();
+      Object.assign(approved, { now: [7n], root: 2n });
+      chainRoot.mockResolvedValue(2n);
+      await pass(60_000);
+      expect(screen.getByRole("heading", { name: "Approved by 0xbow." })).toBeTruthy();
+      const calls = chainRoot.mock.calls.length;
+      await pass(300_000);
+      expect(chainRoot).toHaveBeenCalledTimes(calls);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
