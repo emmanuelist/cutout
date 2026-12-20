@@ -1,0 +1,20 @@
+{
+  "name": "cutout",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=26.14.0 <27"
+  },
+  "scripts": {
+    "postinstall": "pnpm sdk:build",
+    "sdk:build": "pnpm --filter @privacy-pools-v2/core-sdk build && pnpm --filter @privacy-pools-v2/evm-sdk build",
+    "dev": "pnpm --filter @cutout/web dev",
+    "lint": "pnpm --filter @cutout/web lint",
+    "typecheck": "pnpm --filter @cutout/web typecheck",
+    "test": "pnpm --filter @cutout/web test",
+    "test:e2e": "pnpm --filter @cutout/web test:e2e",
+    "build": "pnpm --filter @cutout/web build"
+  }
+}

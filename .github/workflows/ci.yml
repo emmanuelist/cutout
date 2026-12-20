@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      # Builds the vendored SDK (postinstall) from vendor/pp-sdk.
+      - run: pnpm install --frozen-lockfile
+      - name: Vendored SDK source is unmodified from upstream c06c4b9
+        run: |
+          test "$(git rev-parse HEAD:vendor/pp-sdk/core-sdk/src)" = "69e93cc248df42c799b8c1437a5e423ceb8287ff"
+          test "$(git rev-parse HEAD:vendor/pp-sdk/evm-sdk/src)" = "cd2d109b3c2749f7f17296485a14737082367da2"
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm --filter @cutout/web exec playwright install --with-deps chromium
+      - name: CSP enforcement (Playwright, enforce mode)
+        run: pnpm test:e2e
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

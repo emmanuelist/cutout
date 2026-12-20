@@ -1,0 +1,14 @@
+# Default gitleaks rules, plus one narrow exception for upstream SDK files we may not edit.
+[extend]
+useDefault = true
+
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = """Vendored Privacy Pools SDK (vendor/pp-sdk, byte-for-byte upstream c06c4b9; CI fails if src/ changes).
+These are public values whose field names contain "key": IPFS CIDs and SHA-256 pins of the circuit
+proving and verification keys, a public contract address (keystoreAddress), and a doc comment."""
+paths = [
+  '''^vendor/pp-sdk/core-sdk/src/constant/CircuitArtifacts\.ts$''',
+  '''^vendor/pp-sdk/evm-sdk/src/constant/deployments\.ts$''',
+  '''^vendor/pp-sdk/evm-sdk/src/services/CryptoService\.ts$''',
+]

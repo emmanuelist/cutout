@@ -55,3 +55,18 @@ Append-only. To change a decision, add a new entry that supersedes it.
 **Decision:** github.com/emmanuelist/cutout is private now and is made public before the HackQuest form is submitted, at M5 at the latest.
 **Alternatives:** Public from the first commit (open history from day one, but visible to other entrants for the whole build).
 **Consequences:** Every commit is still written as public (AGENTS.md protocol). The switch to public is a tracked item in PLAN.md; preflight checks it from a logged-out browser.
+
+## D-009 · Vendored SDK manifests: drop unused workspace deps, pin upstream's lockfile versions · 2026-12-20 · accepted
+
+**Context:** D-005 vendors the SDK unmodified. Its `package.json` files depend on `@privacy-pools-v2/circuits` and `@privacy-pools-v2/contracts` (`workspace:*`), which fail to build outside the monorepo, and use version ranges and pnpm catalogs that resolve differently here.
+**Decision:** Change only the two `package.json` files: drop those two dependencies (nothing in `src/` or the built output imports them), pin every dependency to the version upstream's `pnpm-lock.yaml` resolved at c06c4b9 (toolchain included: tsup 8.5.1, TypeScript 5.9.2), keep only the `build` script. `src/` and the build config stay byte-for-byte upstream; CI checks the git tree hashes.
+**Alternatives:** Vendor the prebuilt `dist/` (smaller, but not reviewable or reproducible); build with our TypeScript 6.0.3 (a toolchain upstream never tested).
+**Consequences:** `pnpm install` builds the SDK. Upstream's tests are not vendored; the SDK is exercised by our own tests (Poseidon reference vector now; the flow tests with the app).
+**Evidence:** `vendor/pp-sdk/README.md`; `apps/web/src/sdk.test.ts`.
+
+## D-010 · The Content-Security-Policy, as served today · 2026-12-20 · accepted
+
+**Context:** AGENTS.md fixes `default-src 'none'`, `script-src 'self' 'wasm-unsafe-eval'`, `worker-src blob:` and a pinned `connect-src`. With `default-src 'none'` the page also needs its own stylesheet, images and fonts, and a policy should close the directives `default-src` does not cover.
+**Decision:** One policy in `apps/web/src/csp.ts`: `style-src`, `img-src`, `font-src`, `manifest-src` and `connect-src` set to `'self'`; `base-uri`, `form-action` and `frame-ancestors` set to `'none'`. `'wasm-unsafe-eval'`, `worker-src blob:` and the Nym hosts are added together with the tunnel, not before, each covered by `e2e/csp.spec.ts`.
+**Consequences:** No inline styles or scripts anywhere; React style props still work (set through the CSSOM). The e2e suite asserts the served header equals this string, so the hosting config cannot drift from it.
+**Evidence:** E-004.

@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - vendor/pp-sdk/*
+# No dependency runs install scripts. blake-hash's native build is optional (circomlibjs falls
+# back to JS; the upstream monorepo ignores it too) and esbuild ships its binary as a platform package.
+allowBuilds:
+  blake-hash: false
+  esbuild: false

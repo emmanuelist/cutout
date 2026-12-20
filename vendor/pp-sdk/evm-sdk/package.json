@@ -1,0 +1,45 @@
+{
+  "name": "@privacy-pools-v2/evm-sdk",
+  "version": "1.2.0",
+  "private": true,
+  "description": "Privacy Pools v2 EVM SDK, vendored from 0xbow-io/privacy-pools-v2-monorepo@c06c4b9 (see vendor/pp-sdk/README.md)",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./stealth": {
+      "types": "./dist/stealth.d.ts",
+      "import": "./dist/stealth.js",
+      "require": "./dist/stealth.cjs"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup"
+  },
+  "dependencies": {
+    "@lifi/types": "17.85.0",
+    "@noble/ciphers": "2.1.1",
+    "@noble/curves": "2.0.1",
+    "@noble/hashes": "2.0.1",
+    "@privacy-pools-v2/core-sdk": "workspace:*",
+    "circomlibjs": "0.1.7",
+    "snarkjs": "0.7.5",
+    "viem": "2.45.3",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "22.13.0",
+    "@types/snarkjs": "0.7.9",
+    "multiformats": "14.0.0",
+    "tsup": "8.5.1",
+    "typescript": "5.9.2"
+  }
+}

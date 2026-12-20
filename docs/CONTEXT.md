@@ -61,6 +61,11 @@ Note: the SDK's built-in Sepolia table (`DEPLOYMENTS`, "v9", Entrypoint 0xEB3eâ€
 - Chrome does not deliver a Web Worker's CSP violations to the page, so a report-only CSP shows nothing for mix-fetch. Test in enforce mode. (E-003)
 - mix-tunnel restores client keys from IndexedDB unencrypted by default; reusing them lets a gateway link sessions. Use `storagePassphrase` or a fresh identity. (E-003 console)
 - A static Next.js 16.5.3 export contains 7 inline scripts. (D-003)
+- pnpm 12 fails `install` with `ERR_PNPM_IGNORED_BUILDS` when a dependency has an undeclared install script. Declare each in `allowBuilds:` in `pnpm-workspace.yaml` (`pnpm approve-builds '!pkg'`). Ours: `blake-hash` (circomlibjs's optional native hash) and `esbuild` (tsup's), both `false`; the SDK builds and Poseidon matches its reference without them.
+- TypeScript 6 defaults `types` to `[]`: list `vite/client` / `node` explicitly in each tsconfig or ambient globals vanish.
+- Vite 8 loads `vite.config.ts` natively and warns on extensionless relative imports: write `./src/csp.ts` (needs `allowImportingTsExtensions` in the node tsconfig).
+- Playwright 1.66.1 needs Chromium build 1260 (`playwright install chromium`); browsers live in the shared `~/Library/Caches/ms-playwright`, one build per Playwright release.
+- The SDK's own toolchain is TypeScript 5.9.2 + tsup 8.5.1 (upstream lockfile); the app uses TypeScript 6.0.3. pnpm keeps both: the vendored packages compile with theirs.
 
 ## Environment
 
