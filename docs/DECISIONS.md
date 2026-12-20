@@ -130,3 +130,11 @@ Append-only. To change a decision, add a new entry that supersedes it.
 **Alternatives:** Connect a browser wallet: familiar, but the deposit would leave from the user's IP and the phone would be left out.
 **Consequences:** Users must keep a recovery phrase and make one transfer to fund the address. That transfer is public and is made outside Cutout. Deposits run on Sepolia for now, and the app says so. The proving files are downloaded by every visitor on page load, so asking for them reveals nothing.
 **Evidence:** E-013.
+
+## D-019 · Approval is looked up on the device, in the whole list · 2026-12-20 · accepted
+
+**Context:** The approval service can answer for a single deposit, but that question tells it which deposit the asker owns. Its list holds approved deposits only, so it cannot say that one was turned down.
+**Decision:** The app downloads the whole approved list over Nym, computes its root, and uses the list only if that root equals the registry's `latestASPRoot`. The deposit is then looked up on the device. A missing deposit reads "Not approved yet", never "rejected"; an unfinished or unconfirmed check reads as not checked. While a deposit waits, the app looks every minute, and downloads the list again only if the onchain root has moved.
+**Alternatives:** Ask for one deposit's status: a few bytes, but it names the deposit.
+**Consequences:** About 0.7 MB per new list on Sepolia (about 0.13 MB on BNB Chain). The service still sees that someone downloads the list, at what time. An approval shown as approved is not checked again until the page is reloaded.
+**Evidence:** E-014.

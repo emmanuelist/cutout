@@ -53,6 +53,8 @@ Note: the SDK's built-in Sepolia table (`DEPLOYMENTS`, "v9", Entrypoint 0xEB3eâ€
 - Over Nym, the SDK marks an approved note `PENDING` until its approved-list download succeeds ("Unreadable evidence keeps the note PENDING"). (E-002 run 1; `PoolSessionNoteDiscovery.ts`)
 - The ASP approved list holds label **hashes** (Poseidon of the label). `/labels/{x}/status` expects the hash; the raw label returns `"unknown"`.
 - The production ASP snapshot has no `poolState`; verify with the last leaf's `root`. Sizes 2026-12-20: BSC snapshot 1.03 MB, approved list 127 KB; Sepolia snapshot 4.9 MB, list 0.7 MB.
+- The approved list's computed root equals `latestASPRoot()` on the Sepolia ASPRegistry (8,936 leaves). The SDK's own root computation blocks the main thread for about 0.9 s on a laptop, so the app hashes in short slices. (2026-12-20)
+- Sepolia approval times seen: 4.2 min (E-014) and at most 50 min (E-002). BNB Chain: unknown.
 - mix-fetch throughput measured ~12 KB/s for large bodies (4.9 MB in 407 s). A first request to a new host costs 9â€“23 s.
 - `hyper error: operation was canceled` within ~1 ms = a pooled connection the server already closed; the request was not sent. Retry once. (E-002 runs 3, 5, 8)
 - A Nym exit can be dead (every request times out) while the internet is fine. Rebuild the tunnel. (E-002 run 6)
