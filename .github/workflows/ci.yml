@@ -47,3 +47,5 @@ jobs:
       - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Same version as the local pre-commit hook; .gitleaks.toml needs >= 8.25.0.
+          GITLEAKS_VERSION: 8.30.1
