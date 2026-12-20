@@ -84,7 +84,7 @@ Note: the SDK's built-in Sepolia table (`DEPLOYMENTS`, "v9", Entrypoint 0xEB3eâ€
 - Playwright's request interception turns off the browser cache, so the 5.5 MB client downloads on every open.
 - In Vitest's jsdom environment `import.meta.url` is not a `file:` URL; resolve test fixtures from `process.cwd()`.
 - The SDK's own toolchain is TypeScript 5.9.2 + tsup 8.5.1 (upstream lockfile); the app uses TypeScript 6.0.3. pnpm keeps both: the vendored packages compile with theirs.
-- Vercel restores `node_modules` from its build cache, so `pnpm install` finds nothing to do and skips `postinstall`, which is what builds the SDK. CI installs from scratch and does not show this. `vercel.json` therefore builds the SDK in its build command. (failed deploy of 48cae0b, 2026-12-20)
+- Vercel restores `node_modules` from its build cache, so `pnpm install` finds nothing to do and skips `postinstall`, which is what builds the SDK. CI installs from scratch and does not show this. `vercel.json` therefore builds the SDK in its build command. (failed deploy of d93694f, 2026-12-20)
 - A push is not a deploy. Check that the commit in the page footer is the new one before testing production.
 - The Nym client always sends `Accept-Encoding: identity`, so the 1 MB pool snapshot cannot arrive compressed (351 KB with gzip). Through Nym it took 52 s on the lighter tunnel. (mix-fetch README; measured 2026-12-20)
 - The pool tree's leaves are not note commitments: 1,042 leaves and 628 notes on 2026-12-20, with no value in common. Do not call them notes or deposits.
@@ -92,6 +92,10 @@ Note: the SDK's built-in Sepolia table (`DEPLOYMENTS`, "v9", Entrypoint 0xEB3eâ€
 - The same is true of `sealValue`, `openSealed` and `POOL_VAULT_DEPOSITED_EVENT_ABI`: typed, but `undefined` at run time. TypeScript will not notice, so cover every new SDK import with a test that calls it. Use `EncryptedStorageService` for sealing. (2026-12-20)
 - `executeDeposit` only adds the note in memory; it is saved when `flush()` runs. Cutout uses `prepareDeposit` alone and does its own saving, sending and waiting (D-018).
 - IndexedDB databases whose name contains `cutout-` are deleted each time the tunnel opens. Keep the wallet out of them.
+- Leaves and labels are compared as text, and the SDK pads them to 32 bytes. Use `toHex(x, { size: 32 })`; without it a leading zero is dropped and the note is never found. (2026-12-20)
+- PoolVault keeps its last 16 roots on both BNB Chain and Sepolia. Read all of them with `roots(i)` rather than asking about one. (D-022)
+- The Ragequit event after a partial withdrawal carries the same commitment that the withdrawal created, so it links the two in public. (E-016 receipts)
+- The Sepolia relayer charged 0.1% of the amount plus gas. The BNB Chain relayer's fee: not checked. (2026-12-20)
 
 ## Environment
 

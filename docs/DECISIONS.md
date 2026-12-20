@@ -154,3 +154,11 @@ Append-only. To change a decision, add a new entry that supersedes it.
 **Alternatives:** Making the lenses themselves move: the whole background would be redrawn every frame, which phones would pay for.
 **Consequences:** Pause and reduced motion still hold everything still. Headless Chromium on a laptop draws 60 frames/s; on a phone this version is not measured yet.
 **Evidence:** `apps/web/src/scene/flights.test.ts`, `apps/web/e2e/tunnel.spec.ts`.
+
+## D-022 · A withdrawal never asks a server about itself · 2026-12-20 · accepted
+
+**Context:** The relayer has to see the recipient, the amount and the proof. The RPC does not, but asking it about one note, one root or one transaction hash would tell it which withdrawal is the user's.
+**Decision:** The app reads whole lists and looks things up on the device: all 16 recent pool roots, the current key root, the approved root, and the pool's public logs in bulk. It finds its own withdrawal in those logs. The user first sees the amount, the address and the highest fee, and confirms; the app then takes a 60-second quote and stops if the fee is above that. The record, with the key to what stays in the pool, is saved sealed before the single request to the relayer. That request is never repeated: if no answer comes, the app watches the pool's log until the attempt can no longer land, 300 s by the chain's clock.
+**Alternatives:** Asking for the transaction's receipt: quicker, but it names the withdrawal. Sending again after a lost answer: the pool would accept only one, but the user could not tell which.
+**Consequences:** The first fee takes minutes on Sepolia, because the pool's history is about 5 MB. A lost answer means a wait of about six minutes. Taking back the rest of a deposit after a partial withdrawal publicly links the deposit's address to that withdrawal; the app warns first and suggests withdrawing the rest privately.
+**Evidence:** E-016.

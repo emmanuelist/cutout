@@ -88,7 +88,7 @@ test("live: deposits on Sepolia through Nym and shows the chain's receipt, also 
   const hosts = outsideHosts(page);
   const errors: string[] = [];
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") errors.push(`${message.text()} ${message.location().url}`);
   });
   const shot = async (name: string) => {
     const folder = process.env.SHOTS;
