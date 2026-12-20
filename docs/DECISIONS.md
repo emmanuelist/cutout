@@ -48,3 +48,10 @@ Append-only. To change a decision, add a new entry that supersedes it.
 
 **Context:** Approval time on BSC can only be measured with our own deposit (~0.02 BNB float, recoverable by withdrawal or ragequit, minus cents). Risks while parked: BN254, upgradeable contracts, key loss.
 **Decision:** No mainnet deposit until the builder says go. Before it: ragequit tested on Sepolia, keys backed up, the money parked for the shortest time possible.
+
+## D-008 · Private repo during the build, public before submission · 2026-12-20 · accepted (builder's decision)
+
+**Context:** The submission requires a codebase link judges can open. A public repo during the build is visible to other entrants.
+**Decision:** github.com/emmanuelist/cutout is private now and is made public before the HackQuest form is submitted, at M5 at the latest.
+**Alternatives:** Public from the first commit (open history from day one, but visible to other entrants for the whole build).
+**Consequences:** Every commit is still written as public (AGENTS.md protocol). The switch to public is a tracked item in PLAN.md; preflight checks it from a logged-out browser.
