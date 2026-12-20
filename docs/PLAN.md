@@ -8,7 +8,7 @@ Buffer: 10% of the window, at least 2 hours and at most 24. Freeze: 80% of the w
 | # | Milestone | When | Exit criteria (a stranger could check these) | Due | Status |
 |---|---|---|---|---|---|
 | M0 | Rigged | 10% | D-001 recorded; riskiest dependencies spiked with evidence (E-001–E-003); app scaffold with a green gate; a hello-world deployed to production behind the enforced CSP; design direction locked before any product UI code (three concepts rendered, chosen by screenshot, recorded in DECISIONS) | 2026-12-22 12:51 UTC | done 2026-12-20 |
-| M1 | Walking skeleton | 40% | The deployed app, in a browser, over Nym: tunnel up, routing report live, BSC pool state read and seeded from the verified ASP snapshot, a Sepolia deposit made from the UI; the signature component renders real data, chosen from three variants | 2026-12-30 16:33 UTC | next |
+| M1 | Walking skeleton | 40% | The deployed app, in a browser, over Nym: tunnel up, routing report live, BSC pool state read and seeded from the verified ASP snapshot, a Sepolia deposit made from the UI; the signature component renders real data, chosen from three variants | 2026-12-30 16:33 UTC | done 2026-12-20 |
 | M2 | Core claim | 65% | A relayed withdrawal on BNB Chain mainnet from the deployed app, no wallet connected, every wallet request over Nym, the CSP test green on the deployed URL; fail-closed shown live | 2027-01-06 11:39 UTC | — |
 | M3 | UI pass | 75% | Design critique and polish findings fixed; motion pass done (reduced motion respected); automated first-screen audit passes on the deployed app (thesis in the served HTML, link-preview image, no sideways scroll at 375 px); first screen compared side by side with the best products in the category | 2027-01-09 04:53 UTC | — |
 | M4 | Proof surface | freeze | README proof section; every claim has a verified row in docs/EVIDENCE.md; demo video recorded on the finished UI; full pre-submission review done | 2027-01-13 23:59 UTC | — |
@@ -32,11 +32,14 @@ Buffer: 10% of the window, at least 2 hours and at most 24. Freeze: 80% of the w
 - [x] Live routing report — done: every request shows host, route, status and time from the routed fetch itself, with direct connections listed beside it (E-008)
 - [x] BSC pool state seeded from the ASP snapshot — done: both roots, computed by the app, pass `isKnownRoot` in the deployed app (E-010, D-016)
 - [x] The lens scene in the app, three variants on live requests — done when one is chosen, lines clear the labels at 320 and 375 px, and frame rate is measured on a real phone. Done: E-011, E-012, D-017
-- [ ] Sepolia deposit from the UI — done when the receipt is shown from the chain
+- [x] Sepolia deposit from the UI — done: the deployed app shows the chain's receipt (E-013, D-018)
 
 ### M2 · Core claim
 
-- [ ] (items written when M1 closes)
+- [ ] Approval status of a deposit in the app — done when a Sepolia deposit goes from "checking approval" to approved on a verified list, and an incomplete download never reads as pending
+- [ ] Ragequit (taking a deposit back without approval) from the UI on Sepolia — done when the receipt is shown from the chain
+- [ ] Relayed withdrawal from the UI on Sepolia — done when the recipient receives the funds and the receipt is shown from the chain; every circuit file self-hosted and downloaded on page load
+- [ ] Restore a wallet from its phrase alone, on a clean browser — done when an earlier deposit is found again
 - [ ] BSC mainnet deposit (~0.02 BNB float) — only with the builder's explicit go-ahead; ragequit tested on Sepolia first
 
 ### Ops (people and outside answers)
