@@ -29,12 +29,19 @@ const SEES_WITHDRAWAL = [
   ["chain", "BNB Chain", "public by design"],
 ] as const;
 
+/** The gateway in use, by its operator's domain. The full host is in the tunnel's facts and the report. */
+const named = (host: string) =>
+  SEES_IP.map(([id, name, what]) =>
+    id === "gate" ? ([id, name, host.slice(host.indexOf(".") + 1)] as const) : ([id, name, what] as const),
+  );
+
 /**
  * Who sees what, drawn with light: amber is your IP, teal is the withdrawal side, and neither
  * crosses the glass. The lists are the same facts as text; the canvas is hidden from screen readers.
  */
 export function Scene() {
-  const mode = MODE[useSyncExternalStore(tunnel.subscribe, () => tunnel.state.phase)];
+  const state = useSyncExternalStore(tunnel.subscribe, () => tunnel.state);
+  const mode = MODE[state.phase];
   const records = useSyncExternalStore(requestLog.subscribe, () => requestLog.records);
   const [paused, setPaused] = useState(false);
   const root = useScene(lenses, mode, paused);
@@ -48,7 +55,7 @@ export function Scene() {
             <i data-n="you" />
             You
           </p>
-          <List title="See your IP" rows={SEES_IP} />
+          <List title="See your IP" rows={"gateway" in state ? named(state.gateway.host) : SEES_IP} />
         </div>
         <div className="dark">
           <i data-n="m1" />

@@ -154,6 +154,32 @@ function glass(f: Frame) {
   }
   g.restore();
 }
+// A brighter ray wanders inside the amber beam. It starts at the gateway and ends at the first lens.
+function sweep(f: Frame) {
+  if (f.lit < 0.02) return;
+  const { g, wide } = f;
+  const t = f.flights.time;
+  const from = node(f, "gate");
+  const to = node(f, "m1");
+  const R = radius(f);
+  const aim = (Math.sin(t * 0.5) + 0.5 * Math.sin(t * 0.83)) / 1.5;
+  const fill = g.createLinearGradient(from.x, from.y, to.x, to.y);
+  fill.addColorStop(0, `rgba(${AMBER},${String(0.2 * f.lit)})`);
+  fill.addColorStop(1, `rgba(${AMBER},${String(0.05 * f.lit)})`);
+  g.fillStyle = fill;
+  for (const half of [0.2, 0.13, 0.06]) {
+    g.beginPath();
+    g.moveTo(from.x, from.y);
+    for (const edge of [-half, half]) {
+      // The ray's end sits on the lens's near rim, so it never spills past the glass.
+      const a = aim * 0.75 + edge;
+      const near = -0.3 * R * Math.sqrt(1 - a * a);
+      if (wide) g.lineTo(to.x + near, to.y + a * R);
+      else g.lineTo(to.x + a * R, to.y + near);
+    }
+    g.fill();
+  }
+}
 // Opening the tunnel: your light goes out to the directory, then the gateway, and no further.
 function reaching(f: Frame) {
   const a = node(f, "you");
@@ -205,6 +231,7 @@ export const lenses: Painter = {
   },
   moving(f) {
     if (f.mode === "opening") reaching(f);
+    sweep(f);
     glass(f);
     for (const name of SERVICES) {
       const flash = f.flights.flash[name];
