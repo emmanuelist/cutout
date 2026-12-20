@@ -287,6 +287,8 @@ const STEPS: Record<WithdrawStep, string> = {
 };
 
 const HELP: Partial<Record<WithdrawStep, string>> = {
+  confirming:
+    "Keep this page open. It is usually there within a minute. If the relayer’s answer was lost on the way, Cutout looks for five minutes, until it is sure either way.",
   history:
     "Keep this page open. The proof hides your deposit among all the others, so it needs the whole history, about 5 MB on Sepolia. On a slow line this can take ten minutes.",
 };

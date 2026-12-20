@@ -176,33 +176,45 @@ test("live: deposits on Sepolia through Nym and shows the chain's receipt, also 
   if (process.env.WITHDRAW) {
     // A new address that has never held anything, so whatever is on it came from the pool.
     const fresh = privateKeyToAccount(generatePrivateKey()).address;
-    const answers = new Map<string, string>();
     const before = await chain.getTransactionCount({ address });
     await waitFor(page.getByRole("button", { name: "Withdraw privately" }), 3);
     await page.getByRole("button", { name: "Withdraw privately" }).click();
     await page.getByLabel(/Send it to this address/).fill(fresh);
     await page.getByLabel(/Amount to arrive/).fill("0.0005");
     await shot("withdraw-ask");
-    const asked = Date.now();
     const review = page.getByRole("group", { name: "Check the withdrawal" });
-    // A slow line needs several tries at the history; a person would press again too.
-    for (let tries = 0; tries < 3 && !(await review.isVisible()); tries++) {
+    const gone = page.getByRole("heading", { name: /^0\.0005\stest ETH was withdrawn privately\.$/ });
+    const trouble = page.locator(".progress .bad");
+    const toRelayer = page.getByRole("row", { name: /relayer/ });
+    // A request can be lost in the mixnet. The app says so and sends nothing twice; a person tries again.
+    for (let tries = 1; tries <= 4 && !(await gone.isVisible()); tries++) {
+      const asked = Date.now();
       await waitFor(page.getByRole("button", { name: "See the fee" }), 5);
       await page.getByRole("button", { name: "See the fee" }).click();
-      if (tries === 0) {
+      if (tries === 1) {
         await expect(page.getByRole("heading", { name: /Checking the approved list|Getting the pool’s history/ })).toBeVisible();
         await shot("withdraw-history");
       }
-      await expect(review.or(page.locator(".progress .bad"))).toBeVisible({ timeout: 1_200_000 });
-      answers.set(`try ${String(tries + 1)}`, await page.locator(".progress").allInnerTexts().then((texts) => texts.join(" | ")));
+      await expect(review.or(trouble)).toBeVisible({ timeout: 1_200_000 });
+      const seconds = () => String(Math.round((Date.now() - asked) / 1000));
+      if (!(await review.isVisible())) {
+        console.log(`try ${String(tries)}, no fee after ${seconds()} s:`, await trouble.innerText());
+        continue;
+      }
+      console.log(`try ${String(tries)}, fee after ${seconds()} s:`, (await review.innerText()).replace(/\n+/g, " | "));
+      await shot("withdraw-review");
+      const confirmed = Date.now();
+      await page.getByRole("button", { name: /^Withdraw 0\.0005\stest ETH$/ }).click();
+      const rows = new Set<string>();
+      while (!(await gone.or(trouble).isVisible()) && Date.now() - confirmed < 600_000) {
+        for (const row of await toRelayer.allInnerTexts()) rows.add(row.replace(/\s+/g, " "));
+        await page.waitForTimeout(1_000);
+      }
+      const ended = (await gone.isVisible()) ? "withdrawn" : await trouble.innerText();
+      console.log(`try ${String(tries)}, ${String(Math.round((Date.now() - confirmed) / 1000))} s after confirming: ${ended}`, [...rows]);
+      if (ended !== "withdrawn") await shot(`withdraw-trouble-${String(tries)}`);
     }
-    console.log(`fee after ${String(Math.round((Date.now() - asked) / 1000))} s:`, [...answers], (await review.innerText()).replace(/\n+/g, " | "));
-    await shot("withdraw-review");
-    const confirmed = Date.now();
-    await page.getByRole("button", { name: /^Withdraw 0\.0005\stest ETH$/ }).click();
-    const gone = page.getByRole("heading", { name: /^0\.0005\stest ETH was withdrawn privately\.$/ });
-    await expect(gone.or(page.locator(".progress .bad"))).toBeVisible({ timeout: 600_000 });
-    console.log(`withdrawal after ${String(Math.round((Date.now() - confirmed) / 1000))} s:`, (await page.locator("section.wallet").innerText()).replace(/\n+/g, " | "));
+    console.log((await page.locator("section.wallet").innerText()).replace(/\n+/g, " | "));
     await expect(gone).toBeVisible();
     await shot("withdraw-done");
     const paid = /0x[0-9a-f]{64}/.exec(await page.locator(".withdrawn").innerText())?.[0] as Hex;

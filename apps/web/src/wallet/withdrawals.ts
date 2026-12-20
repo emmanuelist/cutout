@@ -99,6 +99,8 @@ export type WithdrawalsState = {
 
 // A price is signed for one minute. Five minutes of chain time after sending, it is not coming.
 const LAPSES_AFTER_S = 300;
+// Long enough to end in a definite answer, even when the relayer's own answer is lost at once.
+const WAIT_MS = (LAPSES_AFTER_S + 60) * 1_000;
 
 const KEEPS_OFFER: ReadonlySet<WithdrawProblem> = new Set(["unreachable", "proof", "unsaved", "not-sent"]);
 
@@ -151,7 +153,7 @@ export class Withdrawals {
     this.#chain = chain;
     this.#journal = journal;
     this.#pollMs = options.pollMs ?? 6_000;
-    this.#waitMs = options.waitMs ?? 180_000;
+    this.#waitMs = options.waitMs ?? WAIT_MS;
     this.#exclusive = options.exclusive ?? oneTabAtATime;
   }
 

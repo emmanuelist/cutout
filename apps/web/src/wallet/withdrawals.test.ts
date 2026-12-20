@@ -173,6 +173,19 @@ describe("Withdrawals", () => {
     expect(remaining(DEPOSIT.note, disk.saved).note).toBe(DEPOSIT.note);
   });
 
+  it("keeps looking by itself until it can say that the withdrawal did not happen", async () => {
+    const { withdrawals, relay, pool } = await offered();
+    relay.mockImplementation(() => {
+      pool.until = 399;
+      return Promise.reject(new Error("timed out"));
+    });
+    const chainMoves = setInterval(() => (pool.until += 1), 1);
+    await withdrawals.confirm();
+    clearInterval(chainMoves);
+    expect(relay).toHaveBeenCalledOnce();
+    expect(withdrawals.state.problem).toBe("lapsed");
+  });
+
   it("notices before the next withdrawal that one it gave up on went through", async () => {
     const { withdrawals, relay, pool, prepare } = await offered();
     relay.mockRejectedValue(new RelayRefused());
