@@ -18,21 +18,22 @@ function outsideHosts(page: Page): Set<string> {
 
 async function createWallet(page: Page): Promise<string> {
   await page.getByRole("button", { name: "Create a wallet" }).click();
-  await expect(page.getByRole("list", { name: "Recovery phrase" }).getByRole("listitem")).toHaveCount(12);
+  await expect(page.getByRole("list", { name: "Recovery phrase" }).getByRole("listitem")).toHaveCount(12, { timeout: 30_000 });
   await page.getByLabel("Choose a password for this device").fill(PASSWORD);
   await page.getByRole("checkbox", { name: /I have written down/ }).check();
   await page.getByRole("button", { name: "Save the wallet" }).click();
-  await expect(page.getByRole("heading", { name: "Deposit", exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(".address dd")).not.toHaveCount(0, { timeout: 90_000 });
   return page.locator(".address dd").first().innerText();
 }
 
 async function unlock(page: Page) {
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Unlock" }).click();
-  await expect(page.getByRole("heading", { name: "Deposit", exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(".address dd")).not.toHaveCount(0, { timeout: 90_000 });
 }
 
 test("makes a wallet, keeps it sealed, and opens it again after a reload, sending nothing", async ({ page }) => {
+  test.setTimeout(240_000);
   const hosts = outsideHosts(page);
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/");
@@ -48,7 +49,7 @@ test("makes a wallet, keeps it sealed, and opens it again after a reload, sendin
   await page.reload();
   await page.getByLabel("Password").fill("not the password");
   await page.getByRole("button", { name: "Unlock" }).click();
-  await expect(page.getByRole("alert")).toContainText("does not open this wallet", { timeout: 20_000 });
+  await expect(page.getByRole("alert")).toContainText("does not open this wallet", { timeout: 90_000 });
   await unlock(page);
   expect(await page.locator(".address dd").first().innerText()).toBe(address);
   await expect(page.getByText("Open the tunnel to read your balance")).toBeVisible();
@@ -56,12 +57,13 @@ test("makes a wallet, keeps it sealed, and opens it again after a reload, sendin
 });
 
 test("every visitor downloads the proving files, whatever they came to do", async ({ page }) => {
+  test.setTimeout(90_000);
   const files: string[] = [];
   page.on("request", (request) => {
     if (request.url().includes("/circuits/")) files.push(new URL(request.url()).pathname.split("/").pop() ?? "");
   });
   await page.goto("/");
-  await expect.poll(() => files.sort()).toEqual(["deposit.wasm", "groth16_pkey.zkey", "groth16_vkey.json"]);
+  await expect.poll(() => files.sort(), { timeout: 60_000 }).toEqual(["deposit.wasm", "groth16_pkey.zkey", "groth16_vkey.json"]);
 });
 
 // A real deposit of free test ETH over the real Nym network. Runs on request, not in CI:

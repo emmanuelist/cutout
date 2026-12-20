@@ -11,6 +11,7 @@ export function WalletPanel({ wallet = appWallet }: { wallet?: Wallet }) {
   const state = useSyncExternalStore(wallet.subscribe, () => wallet.state);
   const [screen, setScreen] = useState<Screen>({ name: "start" });
   const [failed, setFailed] = useState(false);
+  const [starting, setStarting] = useState(false);
   const start = () => {
     setScreen({ name: "start" });
   };
@@ -87,19 +88,24 @@ export function WalletPanel({ wallet = appWallet }: { wallet?: Wallet }) {
       <div className="actions">
         <button
           type="button"
+          disabled={starting}
           onClick={() => {
             setFailed(false);
-            wallet.newPhrase().then(
+            setStarting(true);
+            const done = () => {
+              setStarting(false);
+            };
+            void wallet.newPhrase().then(
               (phrase) => {
                 setScreen({ name: "create", phrase });
               },
               () => {
                 setFailed(true);
               },
-            );
+            ).finally(done);
           }}
         >
-          Create a wallet
+          {starting ? "Making your wallet…" : "Create a wallet"}
         </button>
         <button type="button" className="quiet" onClick={restore}>
           Use a recovery phrase
@@ -206,6 +212,11 @@ function PasswordForm({ action, onSubmit, onCancel, cancel = "Cancel", isNew, wi
           {confirm}
         </label>
       )}
+      {working && (
+        <p role="status">
+          Doing the encryption on this device. The first time also downloads about 1 MB of code.
+        </p>
+      )}
       {problem && (
         <p role="alert" className="bad">
           {problem}
@@ -213,7 +224,7 @@ function PasswordForm({ action, onSubmit, onCancel, cancel = "Cancel", isNew, wi
       )}
       <div className="actions">
         <button type="submit" disabled={working}>
-          {working ? "One moment…" : action}
+          {working ? "Working…" : action}
         </button>
         <button type="button" className="quiet" onClick={onCancel} disabled={working}>
           {cancel}

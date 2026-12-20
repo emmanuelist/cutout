@@ -1,4 +1,4 @@
-import { generateMnemonic, validateMnemonic } from "@scure/bip39";
+import { validateMnemonic } from "@scure/bip39";
 import { wordlist } from "@scure/bip39/wordlists/english";
 import { concat, keccak256, stringToBytes, toBytes, toHex, type Address, type Hex } from "viem";
 import { mnemonicToAccount, type HDAccount } from "viem/accounts";
@@ -21,9 +21,6 @@ export class WrongPassword extends Error {
 export class InvalidPhrase extends Error {
   override name = "InvalidPhrase";
 }
-
-/** Twelve words from 128 bits of the browser's own randomness. */
-export const newPhrase = () => generateMnemonic(wordlist, 128);
 
 export function walletFrom(words: string): OpenWallet {
   const phrase = words.trim().toLowerCase().split(/\s+/).join(" ");

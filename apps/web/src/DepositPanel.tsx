@@ -40,6 +40,7 @@ export function DepositPanel({ wallet, onLock, via = appTunnel }: Props) {
         </p>
       </div>
       <Address address={wallet.address} />
+      {!deposits && <p role="status">Getting the deposit code…</p>}
       {deposits === "missing" && (
         <p role="alert" className="bad">
           Part of the app did not download. Check your connection and reload the page.

@@ -1,6 +1,7 @@
 import { encodeAbiParameters, encodeEventTopics, pad, RpcRequestError, TimeoutError, type TransactionReceipt } from "viem";
 import { beforeEach, describe, expect, it } from "vitest";
-import { InvalidPhrase, newPhrase, protocolKeysOf, walletFrom, WrongPassword } from "./keys";
+import { InvalidPhrase, protocolKeysOf, walletFrom, WrongPassword } from "./keys";
+import { newPhrase } from "./phrase";
 import { NATIVE, SEPOLIA_DEPLOYMENT } from "./sepolia";
 import { asRefusal, depositedEvent as abi, readReceipt } from "./sepoliaDeposits";
 import { Wallet } from "./wallet";

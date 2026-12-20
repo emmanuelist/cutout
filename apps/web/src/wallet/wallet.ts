@@ -23,7 +23,10 @@ export class Wallet {
   };
 
   async newPhrase(): Promise<string> {
-    return (await keys()).newPhrase();
+    const { newPhrase } = await import("./phrase");
+    // Needed to save it. Starts downloading while the user writes the words down.
+    keys().catch(() => undefined);
+    return newPhrase();
   }
 
   /** Seals the phrase on this device and opens it. Replaces whatever wallet was saved before. */
