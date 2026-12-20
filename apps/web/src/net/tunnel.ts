@@ -10,7 +10,7 @@ export type Cover = "full" | "light";
 
 export type TunnelState =
   | { phase: "closed" }
-  | { phase: "opening"; gateway: Gateway; cover: Cover; startedAt: number }
+  | { phase: "opening"; step: "loading" | "connecting"; gateway: Gateway; cover: Cover; startedAt: number }
   | { phase: "open"; gateway: Gateway; cover: Cover; openedInMs: number }
   | { phase: "down"; reason: string };
 
@@ -38,6 +38,8 @@ export type TunnelRequest = Omit<Extract<ToWorker, { type: "fetch" }>, "id" | "t
 type Pending = { resolve: (r: TunnelResponse) => void; reject: (e: Error) => void };
 type WorkerLike = Pick<Worker, "postMessage" | "terminate" | "addEventListener">;
 
+// Separate limits: the client is a 5.5 MB download, which a slow line may need minutes for.
+export const LOAD_TIMEOUT_MS = 240_000;
 export const OPEN_TIMEOUT_MS = 60_000;
 const CLIENT_PREFIX = "cutout-";
 
@@ -87,8 +89,13 @@ export class Tunnel {
     const order = [...this.#gateways].sort(() => Math.random() - 0.5);
     let reason = "no gateway available";
     for (const gateway of order) {
-      this.#set({ phase: "opening", gateway, cover, startedAt });
-      const failure = await this.#tryGateway(gateway, cover, run);
+      const step = (name: "loading" | "connecting") => {
+        this.#set({ phase: "opening", step: name, gateway, cover, startedAt });
+      };
+      step("loading");
+      const failure = await this.#tryGateway(gateway, cover, run, () => {
+        step("connecting");
+      });
       if (run !== this.#run) return; // closed while opening
       if (failure === undefined) {
         this.#set({ phase: "open", gateway, cover, openedInMs: Date.now() - startedAt });
@@ -138,16 +145,20 @@ export class Tunnel {
   }
 
   /** Resolves to undefined once open, or to the reason it did not open. */
-  async #tryGateway(gateway: Gateway, cover: Cover, run: number): Promise<string | undefined> {
+  async #tryGateway(
+    gateway: Gateway,
+    cover: Cover,
+    run: number,
+    onLoaded: () => void,
+  ): Promise<string | undefined> {
     await forgetOldIdentities().catch(() => undefined);
     if (run !== this.#run) return "closed";
     const worker = this.#start();
     this.#worker = worker;
     return new Promise((resolve) => {
-      // The client's own timeout covers only part of the setup, so this one covers all of it.
-      const timer = setTimeout(() => {
-        resolve("The gateway did not answer in time.");
-      }, OPEN_TIMEOUT_MS);
+      let timer = setTimeout(() => {
+        resolve("The Nym client did not download in time.");
+      }, LOAD_TIMEOUT_MS);
       const finish = (result: string | undefined) => {
         clearTimeout(timer);
         resolve(result);
@@ -160,6 +171,20 @@ export class Tunnel {
         const message = (event as MessageEvent<FromWorker>).data;
         if (this.#worker !== worker) {
           finish("closed");
+        } else if (message.type === "loaded") {
+          clearTimeout(timer);
+          // The client's own timeout covers only part of the setup, so this one covers all of it.
+          timer = setTimeout(() => {
+            resolve("The gateway did not answer in time.");
+          }, OPEN_TIMEOUT_MS);
+          onLoaded();
+          worker.postMessage({
+            type: "open",
+            gateway: gateway.identity,
+            clientId: `${CLIENT_PREFIX}${crypto.randomUUID()}`,
+            cover,
+            timeoutMs: OPEN_TIMEOUT_MS,
+          } satisfies ToWorker);
         } else if (message.type === "open") {
           finish(undefined);
         } else if (message.type === "down") {
@@ -171,13 +196,6 @@ export class Tunnel {
           this.#pending.get(message.id)?.reject(new Error(message.message));
         }
       });
-      worker.postMessage({
-        type: "open",
-        gateway: gateway.identity,
-        clientId: `${CLIENT_PREFIX}${crypto.randomUUID()}`,
-        cover,
-        timeoutMs: OPEN_TIMEOUT_MS,
-      } satisfies ToWorker);
     });
   }
 

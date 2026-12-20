@@ -72,13 +72,15 @@ function Explanation({ state }: { state: TunnelState }) {
       return (
         <p>
           Opening it shows your IP to Nym’s directory and to one entry gateway. Neither sees where
-          your requests go. The Nym client downloads first, about 7 MB.
+          your requests go. The Nym client downloads first, about 6 MB.
         </p>
       );
     case "opening":
       return (
         <p>
-          Connecting through {state.gateway.host}. It can take a minute on a slow connection.{" "}
+          {state.step === "loading"
+            ? "Getting the Nym client, about 6 MB the first time."
+            : `Connecting through ${state.gateway.host}. It can take a minute on a slow connection.`}{" "}
           <Elapsed since={state.startedAt} />
         </p>
       );
@@ -157,6 +159,7 @@ function OpenFacts({ state }: { state: Extract<TunnelState, { phase: "open" }> }
 function plainReason(reason: string): string {
   if (reason === "exit_silent") return "the Nym exit stopped answering.";
   if (reason.startsWith("task_")) return "the Nym client stopped.";
+  if (reason.includes("did not download")) return "the Nym client took too long to download.";
   if (/timed out|in time/i.test(reason)) return "no gateway answered in time.";
   return "it could not connect.";
 }

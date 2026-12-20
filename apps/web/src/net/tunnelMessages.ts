@@ -10,6 +10,7 @@ export type ToWorker =
     };
 
 export type FromWorker =
+  | { type: "loaded" }
   | { type: "open" }
   | { type: "down"; reason: string }
   | {

@@ -59,6 +59,11 @@ async function forward({ id, url, method, headers, body }: Extract<ToWorker, { t
   }
 }
 
+// Imports have run, so the client is downloaded and ready to be told to connect.
+queueMicrotask(() => {
+  send({ type: "loaded" });
+});
+
 self.addEventListener("message", (event: MessageEvent<ToWorker>) => {
   if (event.data.type === "open") void open(event.data);
   else void forward(event.data);

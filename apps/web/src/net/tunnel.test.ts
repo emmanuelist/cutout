@@ -14,6 +14,7 @@ const GATEWAYS = [
 class ScriptedWorker {
   readonly sent: ToWorker[] = [];
   terminated = false;
+  loads = true;
   readonly #listeners = new Map<string, ((event: Event) => void)[]>();
   readonly #onSend: (message: ToWorker, worker: ScriptedWorker) => void;
 
@@ -32,6 +33,11 @@ class ScriptedWorker {
       ...(this.#listeners.get(type) ?? []),
       listener as (event: Event) => void,
     ]);
+    if (type === "message" && this.loads) {
+      queueMicrotask(() => {
+        this.emit({ type: "loaded" });
+      });
+    }
   };
   emit(message: FromWorker) {
     for (const listener of this.#listeners.get("message") ?? []) {
@@ -139,10 +145,27 @@ describe("opening", () => {
     vi.useFakeTimers();
     const { tunnel, workers } = setup(() => undefined);
     const opening = tunnel.open();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(tunnel.state).toMatchObject({ phase: "opening", step: "connecting" });
     await vi.advanceTimersByTimeAsync(130_000);
     await opening;
     expect(tunnel.state.phase).toBe("down");
     expect(workers.every((worker) => worker.terminated)).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it("allows a slow download of the client, then still connects", async () => {
+    vi.useFakeTimers();
+    const worker = new ScriptedWorker(opens);
+    worker.loads = false;
+    const tunnel = new Tunnel(() => worker, GATEWAYS);
+    const opening = tunnel.open();
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(tunnel.state).toMatchObject({ phase: "opening", step: "loading" });
+    expect(worker.sent).toEqual([]);
+    worker.emit({ type: "loaded" });
+    await opening;
+    expect(tunnel.state.phase).toBe("open");
     vi.useRealTimers();
   });
 

@@ -20,11 +20,13 @@ test("no request leaves the page until the tunnel is opened", async ({ page }) =
 });
 
 test("when Nym cannot be reached, it says nothing is sent and offers a way back", async ({ page }) => {
+  // Intercepting requests turns the browser cache off, so every gateway try downloads the client.
+  test.setTimeout(120_000);
   const hosts = outsideHosts(page);
   await page.context().route(`${NYM_DIRECTORY}/**`, (route) => route.abort());
   await page.goto("/");
   await page.getByRole("button", { name: "Open the tunnel" }).click();
-  await expect(page.getByRole("heading", { name: "Nothing is sent." })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Nothing is sent." })).toBeVisible({ timeout: 110_000 });
   await expect(page.getByRole("button", { name: "Open it again" })).toBeEnabled();
   expect([...hosts].filter((host) => host !== new URL(NYM_DIRECTORY).hostname)).toEqual([]);
 });
