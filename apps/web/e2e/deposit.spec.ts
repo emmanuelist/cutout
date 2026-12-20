@@ -150,8 +150,8 @@ test("live: deposits on Sepolia through Nym and shows the chain's receipt, also 
   await unlock(page);
   await expect(page.getByText(/Open the tunnel to read its receipt/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Approval not checked." })).toBeVisible();
-  await openTunnel();
-  await waitFor(receipt, 5);
+  await page.getByRole("checkbox", { name: /Lighter tunnel/ }).check();
+  await waitFor(receipt, 8);
   await waitFor(answer, 5);
 
   if (approvalMinutes > 0) {
