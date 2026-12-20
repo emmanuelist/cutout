@@ -1,0 +1,15 @@
+# Allowlist: upload only what the build needs. Everything else (internal/, local agent files,
+# keys, spikes, docs) never leaves this machine.
+/*
+!/package.json
+!/pnpm-lock.yaml
+!/pnpm-workspace.yaml
+!/.node-version
+!/vercel.json
+!/LICENSE
+!/apps
+!/vendor
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report
