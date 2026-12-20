@@ -29,6 +29,27 @@ describe("WalletPanel", () => {
     expect(localStorage.length).toBe(0);
   });
 
+  it("offers a reload when a download stalls, and says the words are not saved", async () => {
+    const stuck = { newPhrase: () => Promise.resolve("one two"), save: () => new Promise<void>(() => undefined) };
+    const wallet = Object.assign(new Wallet(), stuck);
+    render(<WalletPanel wallet={wallet} />);
+    fireEvent.click(screen.getByRole("button", { name: "Create a wallet" }));
+    fireEvent.change(await screen.findByLabelText("Choose a password for this device"), { target: { value: "long enough now" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Save the wallet" }));
+      expect(screen.queryByRole("button", { name: "Reload the page" })).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(30_000);
+      });
+      expect(screen.getByRole("button", { name: "Reload the page" })).toBeTruthy();
+      expect(screen.getByText(/These 12 words are not saved yet/)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("explains a mistyped recovery phrase", async () => {
     render(<WalletPanel wallet={new Wallet()} />);
     fireEvent.click(screen.getByRole("button", { name: "Use a recovery phrase" }));

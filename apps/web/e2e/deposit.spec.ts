@@ -152,7 +152,8 @@ test("live: deposits on Sepolia through Nym and shows the chain's receipt, also 
   const answer = page.getByRole("heading", { name: /^(Not approved yet|Approved by 0xbow)\.$/ });
   await expect(page.getByRole("heading", { name: "Checking approval…" })).toBeVisible();
   await shot("checking");
-  await expect(answer).toBeVisible({ timeout: 120_000 });
+  // The app gives this download five minutes.
+  await expect(answer).toBeVisible({ timeout: 330_000 });
   console.log(`${String(Math.round((Date.now() - started) / 1000))} s after pressing Deposit:`, await answer.innerText());
   await shot("answer");
 
@@ -162,7 +163,7 @@ test("live: deposits on Sepolia through Nym and shows the chain's receipt, also 
   await expect(page.getByRole("heading", { name: "Approval not checked." })).toBeVisible();
   await page.getByRole("checkbox", { name: /Lighter tunnel/ }).check();
   await waitFor(receipt, 8);
-  await waitFor(answer, 5);
+  await waitFor(answer, 8);
 
   if (approvalMinutes > 0) {
     const mined = Number((await chain.getBlock({ blockNumber: onchain.blockNumber })).timestamp) * 1000;

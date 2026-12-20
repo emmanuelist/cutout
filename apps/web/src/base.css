@@ -227,7 +227,7 @@ button:active {
   min-inline-size: 0;
 }
 
-.wallet :is(.address button, .actions .quiet, .approval button) {
+.wallet :is(.address button, .actions .quiet, .approval button, [role="alert"] button) {
   min-block-size: 2.75rem;
   padding-inline: 1.125rem;
   font-size: 1rem;
@@ -272,7 +272,8 @@ button:active {
   margin-block-start: 0.25rem;
 }
 
-.approval button {
+.approval button,
+[role="alert"] button {
   margin-block-start: 0.75rem;
 }
 

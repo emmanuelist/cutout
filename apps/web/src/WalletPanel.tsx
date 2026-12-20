@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { DepositPanel } from "./DepositPanel";
+import { StillWaiting } from "./StillWaiting";
 import { wallet as appWallet, type Wallet } from "./wallet/wallet";
 
 const SHORTEST_PASSWORD = 10;
@@ -111,6 +112,7 @@ export function WalletPanel({ wallet = appWallet }: { wallet?: Wallet }) {
           Use a recovery phrase
         </button>
       </div>
+      {starting && <StillWaiting note="Nothing has been made yet." />}
       {failed && (
         <p role="alert" className="bad">
           Part of the app did not download. Check your connection and try again.
@@ -216,6 +218,15 @@ function PasswordForm({ action, onSubmit, onCancel, cancel = "Cancel", isNew, wi
         <p role="status">
           Doing the encryption on this device. The first time also downloads about 1 MB of code.
         </p>
+      )}
+      {working && (
+        <StillWaiting
+          note={
+            confirm
+              ? "These 12 words are not saved yet. If you reload, you get 12 new ones, so write those down instead."
+              : "If you reload, type it in again."
+          }
+        />
       )}
       {problem && (
         <p role="alert" className="bad">
