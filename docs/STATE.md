@@ -1,10 +1,10 @@
 # State
 
-Last verified: 2026-12-20 12:10 UTC (CI on main; production checked from outside).
+Last verified: 2026-12-20 (CI on main; production checked from outside).
 
 **Thesis:** No server sees both your IP and your withdrawal.
-**Milestone:** M0 · Rigged (checkpoint 2026-12-22 12:51 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
-**Next action:** `/hackathon direction` — lock the design direction (three concepts rendered, chosen by screenshot) before any product UI (docs/PLAN.md, M0, last item).
+**Milestone:** M0 done 2026-12-20; next is M1 · Walking skeleton (checkpoint 2026-12-30 16:33 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
+**Next action:** prove the vendored SDK runs in a browser bundle under the CSP (docs/PLAN.md, M1, first item). Design direction: D-011, `docs/DESIGN.md`.
 **Blocked on:** nothing
 
 ## Works (verified 2026-12-20)
@@ -28,7 +28,7 @@ Last verified: 2026-12-20 12:10 UTC (CI on main; production checked from outside
 ## Broken or unverified
 
 - The app is a static thesis page; no network code, tunnel or wallet yet. Its "Source" link 404s for visitors until the repo is public (D-008).
-- No link-preview image yet (comes with the design direction).
+- The chosen design (D-011) is a prototype, not in the app yet. No link-preview image yet.
 - The SDK in a browser bundle: unverified (tests run it in Node/jsdom; the app does not import it yet).
 - BSC mainnet flow from Cutout: unverified (deposit held, D-007).
 - BSC ASP approval time: unknown; only our own deposit can measure it.

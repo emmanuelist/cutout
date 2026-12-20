@@ -8,7 +8,7 @@ against live state before anything is published.
 | # | Claim (verbatim) | Appears in | Proof | Status | Checked |
 |---|---|---|---|---|---|
 | C-1 | No server sees both your IP and your withdrawal. | AGENTS.md (not yet public: README h1, repo description, form, video close) | E-001, E-002, E-003 cover parts; needs a BSC mainnet withdrawal from the deployed app, the CSP test on the deployed URL, artifacts preloaded, a wallet-free withdrawal, and the fail-closed test | unverified | 2026-12-20 |
-| C-2 | Cutout — a Privacy Pools wallet for BNB Chain that sends every request over the Nym mixnet. | AGENTS.md | needs the deployed app's routing report showing every request over Nym on BSC | unverified | 2026-12-20 |
+| C-2 | Cutout — a Privacy Pools wallet for BNB Chain that sends every wallet request over the Nym mixnet. | AGENTS.md | needs the deployed app's routing report showing every wallet request over Nym on BSC (reworded, D-012) | unverified | 2026-12-20 |
 
 Known qualifiers C-1 must carry (from the break test): Nym's entry gateway sees your IP but not the withdrawal; the deposit is public onchain by design and uses your wallet; Nym bootstrap (validator.nymtech.net) is a declared clearnet request; onchain amount and timing linkage is out of scope; Cutout protects the network layer, not the BN254 proof system.
 

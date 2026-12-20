@@ -7,9 +7,9 @@ Buffer: 10% of the window, at least 2 hours and at most 24. Freeze: 80% of the w
 
 | # | Milestone | When | Exit criteria (a stranger could check these) | Due | Status |
 |---|---|---|---|---|---|
-| M0 | Rigged | 10% | D-001 recorded; riskiest dependencies spiked with evidence (E-001–E-003); app scaffold with a green gate; a hello-world deployed to production behind the enforced CSP; design direction locked before any product UI code (three concepts rendered, chosen by screenshot, recorded in DECISIONS) | 2026-12-22 12:51 UTC | in progress |
-| M1 | Walking skeleton | 40% | The deployed app, in a browser, over Nym: tunnel up, routing report live, BSC pool state read and seeded from the verified ASP snapshot, a Sepolia deposit made from the UI; the signature component renders real data, chosen from three variants | 2026-12-30 16:33 UTC | — |
-| M2 | Core claim | 65% | A relayed withdrawal on BNB Chain mainnet from the deployed app, no wallet connected, every request over Nym, the CSP test green on the deployed URL; fail-closed shown live | 2027-01-06 11:39 UTC | — |
+| M0 | Rigged | 10% | D-001 recorded; riskiest dependencies spiked with evidence (E-001–E-003); app scaffold with a green gate; a hello-world deployed to production behind the enforced CSP; design direction locked before any product UI code (three concepts rendered, chosen by screenshot, recorded in DECISIONS) | 2026-12-22 12:51 UTC | done 2026-12-20 |
+| M1 | Walking skeleton | 40% | The deployed app, in a browser, over Nym: tunnel up, routing report live, BSC pool state read and seeded from the verified ASP snapshot, a Sepolia deposit made from the UI; the signature component renders real data, chosen from three variants | 2026-12-30 16:33 UTC | next |
+| M2 | Core claim | 65% | A relayed withdrawal on BNB Chain mainnet from the deployed app, no wallet connected, every wallet request over Nym, the CSP test green on the deployed URL; fail-closed shown live | 2027-01-06 11:39 UTC | — |
 | M3 | UI pass | 75% | Design critique and polish findings fixed; motion pass done (reduced motion respected); automated first-screen audit passes on the deployed app (thesis in the served HTML, link-preview image, no sideways scroll at 375 px); first screen compared side by side with the best products in the category | 2027-01-09 04:53 UTC | — |
 | M4 | Proof surface | freeze | README proof section; every claim has a verified row in docs/EVIDENCE.md; demo video recorded on the finished UI; full pre-submission review done | 2027-01-13 23:59 UTC | — |
 | M5 | Submitted | when preflight passes; deadline − buffer at the latest | HackQuest form submitted with the verbatim thesis, codebase, app website, X post and video links; preflight passed from a phone on cellular | 2027-01-14 23:59 UTC | — |
@@ -23,11 +23,16 @@ Buffer: 10% of the window, at least 2 hours and at most 24. Freeze: 80% of the w
 - [x] GitHub repo + CI (lint, typecheck, test, build, CSP suite, gitleaks on push) — done: private repo (D-008), CI green on `main` ([run 50621445448](https://github.com/emmanuelist/cutout/actions/runs/50621445448))
 - [x] Scaffold `apps/web` (Vite 8, React 19.3, TS 6.0.3) and vendor the SDK at c06c4b9 with its MIT notice — done: E-004; gate green on a clean CI runner, vendored `src/` matches upstream tree hashes (D-009)
 - [x] Hello-world deployed to production with the enforced CSP header — done: E-005; https://cutout-zeta.vercel.app serves the exact policy and passes the CSP suite (4/4), thesis in the served HTML
-- [ ] Design direction locked (`/hackathon direction`) — done when DECISIONS records the chosen concept with screenshots of all three
+- [x] Design direction locked — done: D-011, with screenshots of all three concepts and the chosen one; rules in `docs/DESIGN.md`
 
 ### M1 · Walking skeleton
 
-- [ ] (items written when M0 closes)
+- [ ] The SDK runs in a browser bundle — done when a production build creates a session in Chrome under the CSP (riskiest unknown, so first)
+- [ ] Routed fetch and tunnel in the app — done when the tunnel opens in the deployed app, the CSP test covers the Nym hosts, and a test shows nothing is sent with the tunnel down
+- [ ] Live routing report — done when every request shows host, route, status and time from the routed fetch itself
+- [ ] BSC pool state seeded from the ASP snapshot — done when both roots pass `isKnownRoot` in the deployed app
+- [ ] The lens scene in the app, three variants on live requests — done when one is chosen, lines clear the labels at 320 and 375 px, and frame rate is measured on a real phone
+- [ ] Sepolia deposit from the UI — done when the receipt is shown from the chain
 
 ### M2 · Core claim
 

@@ -2,7 +2,7 @@
 
 No server sees both your IP and your withdrawal.
 
-Cutout — a Privacy Pools wallet for BNB Chain that sends every request over the Nym mixnet.
+Cutout — a Privacy Pools wallet for BNB Chain that sends every wallet request over the Nym mixnet.
 
 **Read `docs/STATE.md` first.** It is the current truth: what works, what's deployed, what's next.
 Proof for every claim is in `docs/EVIDENCE.md`. Local working notes and raw spike output stay in `internal/` (gitignored).
@@ -117,11 +117,10 @@ These are what make the claim true. Breaking one breaks the product.
 
 ## Frontend conventions
 
-- **`DESIGN-RULES.md` is the authority for every interface**, above any tool or library default. Build mobile-first
+- **`docs/DESIGN.md` is the authority for every interface**, above any tool or library default. Build mobile-first
   at 375 px; screenshot 375 and 1440 before committing a UI change. Type sizes use `clamp()` with rem
   floors and ceilings.
-- The design direction is set by `/hackathon direction` before any product UI code. Tokens live in
-  `apps/web/src/styles/tokens.css` once chosen; token names are semantic and product-flavoured.
+- The design direction is D-011. Tokens go in `apps/web/src/styles/tokens.css`; token names are semantic and product-flavoured.
 - The thesis, the context line and the lede are in the static `index.html`, so AI screens and link
   previews read them without JavaScript. The page has a link-preview image.
 - Self-hosted fonts only; never a font CDN (the CSP blocks it anyway).
@@ -147,6 +146,7 @@ artifacts (GPL-3.0-or-later); the vendored SDK is MIT and keeps its own notice. 
 | Time left and current phase | the clock line printed at session start (.claude/hooks/clock.mjs) |
 | Milestones, the build window and its checkpoints | docs/PLAN.md |
 | Work items | the checklist in docs/PLAN.md (sprint profile) |
+| Design direction, tokens and interface rules | docs/DESIGN.md |
 | Why we chose what we chose | docs/DECISIONS.md (append-only) |
 | Proof that things work, and every public claim it backs | docs/EVIDENCE.md (raw captures in docs/evidence/) |
 | Demo and video scripts | docs/RUNOFSHOW.md, docs/VIDEO.md (written once the core claim works) |

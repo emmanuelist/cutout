@@ -70,3 +70,16 @@ Append-only. To change a decision, add a new entry that supersedes it.
 **Decision:** One policy in `apps/web/src/csp.ts`: `style-src`, `img-src`, `font-src`, `manifest-src` and `connect-src` set to `'self'`; `base-uri`, `form-action` and `frame-ancestors` set to `'none'`. `'wasm-unsafe-eval'`, `worker-src blob:` and the Nym hosts are added together with the tunnel, not before, each covered by `e2e/csp.spec.ts`.
 **Consequences:** No inline styles or scripts anywhere; React style props still work (set through the CSSOM). The e2e suite asserts the served header equals this string, so the hosting config cannot drift from it.
 **Evidence:** E-004.
+
+## D-011 · Design direction: the handoff, as moving light · 2026-12-20 · accepted (builder's decision)
+
+**Context:** Three concepts were rendered at 375 and 1440 px on data from the E-002 run: [A, overprint](design/a-overprint.png), two inks around an empty cut-out; [B, handoff](design/b-handoff.png), a chain of hops at night; [C, zero](design/c-zero.png), a computed count. Reviewed as stills, A scored highest and B lowest. Stills could not show motion, which B is built on.
+**Decision:** B, rebuilt as a moving scene: light stops at three glass lenses and starts again past the exit ([desktop](design/chosen-desktop.png), [phone](design/chosen-phone.png), [tunnel down](design/chosen-tunnel-down.png)). The rebuild draws the services as separate branches and adds the page host and the Nym directory, both missing from B's first version. The withdrawal screen takes C's progress steps. Rules and tokens: `docs/DESIGN.md`.
+**Alternatives:** A, which proves the claim best in a still but is flat; C, whose number states the claim more than it shows it.
+**Consequences:** The scene is a canvas, so it needs an HTML text equivalent, a pause control and a reduced-motion frame. Open: lines cross labels on phones, and frame rate on a real phone is unmeasured.
+
+## D-012 · The context line says "every wallet request" · 2026-12-20 · accepted (builder's decision)
+
+**Context:** The line said Cutout sends "every request" over the mixnet. Opening the tunnel makes direct requests to the Nym directory (10 in the E-002 run), and the page itself loads directly.
+**Decision:** "Cutout — a Privacy Pools wallet for BNB Chain that sends every wallet request over the Nym mixnet." Wallet requests are the RPC, approval service and relayer calls. The direct ones stay listed in the routing report. The thesis is unchanged.
+**Consequences:** C-2 now carries this wording. Same-origin circuit files are not wallet requests: they are preloaded and identical for every visitor.
