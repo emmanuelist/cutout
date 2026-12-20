@@ -69,6 +69,13 @@ Note: the SDK's built-in Sepolia table (`DEPLOYMENTS`, "v9", Entrypoint 0xEB3eâ€
 - The SDK's `HTTPClient` calls the global `fetch` directly, so it cannot go over Nym. Pass our own `IHTTPClient` (get, post, getBinary) to `.withHttpClient()` and to `RelayerInteractor`. (vendored `HTTPClient.ts`)
 - If `blob:` workers are blocked, snarkjs never settles: the proof hangs with no error. Give every proof a timeout. (E-006 control)
 - `RelayerInteractor` refuses an empty relayer list. The BSC relayer EOA is 0x9e2f1B234953F46c6091636290E9035618EA3C07 and its processor is the PrivacyPoolRelay above. (production `/v1/details`, 2026-12-20)
+- mix-tunnel: "After this, the WASM is unusable until page reload" applies to `disconnectMixTunnel()`. Ending the worker that holds it and starting another works. (E-007)
+- An abort signal stops our wait, not the request: mix-fetch runs it to completion inside the tunnel. A timed-out relay may have landed. (mix-fetch README)
+- Two Nym clients on one slow line starve each other. Test gateways one or two at a time, and check the line's upload before blaming Nym. (D-015)
+- The client looks up host names through the exit, at public resolvers (9.9.9.9, then 1.1.1.1 seen in the debug log). They see the exit's IP and the host name.
+- The client stores its keys in IndexedDB as `wasm-client-storage-<clientId>`. (E-007)
+- nym-gateway.nodes.guru timed out twice on 2026-12-20; not pinned.
+- Playwright's request interception turns off the browser cache, so the 5.5 MB client downloads on every open.
 - In Vitest's jsdom environment `import.meta.url` is not a `file:` URL; resolve test fixtures from `process.cwd()`.
 - The SDK's own toolchain is TypeScript 5.9.2 + tsup 8.5.1 (upstream lockfile); the app uses TypeScript 6.0.3. pnpm keeps both: the vendored packages compile with theirs.
 

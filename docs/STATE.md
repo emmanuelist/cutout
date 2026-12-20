@@ -4,7 +4,7 @@ Last verified: 2026-12-20 (CI on main; production checked from outside).
 
 **Thesis:** No server sees both your IP and your withdrawal.
 **Milestone:** M0 done 2026-12-20; now in M1 · Walking skeleton (checkpoint 2026-12-30 16:33 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
-**Next action:** the routed fetch and the Nym tunnel in the app, with our own HTTP client for the SDK (docs/PLAN.md, M1, second item). Design direction: D-011, `docs/DESIGN.md`.
+**Next action:** show the live routing report from `src/net/requestLog.ts` (docs/PLAN.md, M1, third item). Design direction: D-011, `docs/DESIGN.md`.
 **Blocked on:** nothing
 
 ## Works (verified 2026-12-20)
@@ -18,18 +18,19 @@ Last verified: 2026-12-20 (CI on main; production checked from outside).
 | `apps/web` gate green from a clean clone: lint, typecheck, tests, build, CSP suite in enforce mode | CI on every push | E-004 |
 | Vendored SDK builds on install, `src/` byte-for-byte upstream c06c4b9; its Poseidon matches circomlibjs's reference | CI tree-hash check; `src/sdk.test.ts` | E-004, D-009 |
 | SDK in a browser bundle under the enforced policy: BSC session and a real deposit proof (Chromium) | `e2e/sdk.spec.ts` in CI | E-006, D-013 |
+| Nym tunnel in the deployed app: opens, reads a BNB Chain block through Nym, closes, reopens; nothing is sent when it is down | `e2e/tunnel.spec.ts` with `NYM_LIVE=full`; 21 unit tests | E-007, D-014, D-015 |
 
 ## Deployed
 
 | What | Network or environment | Address / URL | Last checked |
 |---|---|---|---|
-| Hello-world, enforced CSP header (E-005) | Vercel production, deploys from `main` | https://cutout-zeta.vercel.app | 2026-12-20 |
+| Thesis page with the working Nym tunnel, enforced CSP header (E-007) | Vercel production, deploys from `main` | https://cutout-zeta.vercel.app | 2026-12-20 |
 | Source (private until submission, D-008) | GitHub | github.com/emmanuelist/cutout | 2026-12-20 |
 
 ## Broken or unverified
 
-- The app is a static thesis page; no network code, tunnel or wallet yet. Its "Source" link 404s for visitors until the repo is public (D-008).
-- The chosen design (D-011) is a prototype, not in the app yet. No link-preview image yet.
+- The app opens the tunnel and reads the latest block; there is no wallet, balance or withdrawal yet. Its "Source" link 404s for visitors until the repo is public (D-008).
+- The app uses the chosen type and colours; the lens scene (D-011) is still a prototype. No link-preview image yet.
 - The SDK runs on its own test page; the app does not import it yet. Withdrawal proofs (18–28 MB keys), phones, Safari and Firefox: unverified.
 - BSC mainnet flow from Cutout: unverified (deposit held, D-007).
 - BSC ASP approval time: unknown; only our own deposit can measure it.

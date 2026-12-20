@@ -92,7 +92,7 @@ These are what make the claim true. Breaking one breaks the product.
   viem uses `http(url, { fetchFn })`; the SDK gets `.withHttpClient()`, `.withRpcInteractor()` and
   `.withAspDataProvider()` (never also `aspUrl`).
 - **Strict CSP, enforced, tested.** `default-src 'none'; script-src 'self' 'wasm-unsafe-eval';
-  worker-src blob:; connect-src 'self' https://validator.nymtech.net wss://<pinned gateways>`; no
+  worker-src 'self' blob:; connect-src 'self' https://validator.nymtech.net wss://<pinned gateways>`; no
   `unsafe-inline`, no `unsafe-eval`. Test it in enforce mode only (Chrome hides worker violations
   from report-only). The exact policy served today and how it grows is D-010; it lives in `apps/web/src/csp.ts`.
 - **Fail closed.** If the tunnel is down, nothing is sent and the UI says so. Never fall back to clearnet.

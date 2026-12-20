@@ -91,3 +91,18 @@ Append-only. To change a decision, add a new entry that supersedes it.
 **Alternatives:** A `Buffer` polyfill: more code in the bundle to keep code we never call. Patching the SDK: breaks the byte-for-byte check against upstream.
 **Consequences:** The SDK adds about 1.3 MB gzipped, so it loads after the first screen, not with it. The app's own policy gains the two sources when the app first runs the SDK (D-010).
 **Evidence:** E-006.
+
+## D-014 · How the app runs the Nym tunnel · 2026-12-20 · accepted
+
+**Context:** mix-fetch cannot reopen a tunnel once it is closed, until the page reloads. The client is a 5.5 MB download (18 MB decoded). A reused client identity lets a gateway link visits.
+**Decision:** The client runs inside our own worker (`src/net/tunnel.worker.ts`). Closing or losing the tunnel ends that worker; opening starts a new one with a new identity, and the old keys are deleted. The tunnel opens only when the user asks. Four gateways from four operators are pinned in the policy and tried in random order. `src/net/routedFetch.ts` is the only way out, and it records host, method, status and time, never paths or bodies. This adds `'self'` to `worker-src`, and the sources D-010 reserved for the tunnel.
+**Alternatives:** Reload the page to reconnect: loses the user's place. Any gateway: would open `connect-src` to every host.
+**Consequences:** If all four gateways go offline, the app needs a new build. All but one node in Nym's directory that we could use as an entry can also act as an exit, and the exit is chosen by the Nym client, so one operator could by chance hold both ends. That operator would see an IP and a destination host, not the withdrawal, which stays inside TLS.
+**Evidence:** E-007.
+
+## D-015 · Full decoy traffic by default, a lighter tunnel by choice · 2026-12-20 · accepted
+
+**Context:** The Nym client sends decoy packets at a constant rate, about 98 KB/s up. On a line with about 95 KB/s of upload the tunnel opened but every request timed out. With the constant rate off, the same line answered in about a second.
+**Decision:** Full decoy traffic stays the default. A "Lighter tunnel" option turns the constant rate off, says what it gives up, and is never switched on by the app.
+**Consequences:** In the lighter mode, someone watching the user's own connection could tell when a request is sent. What each server sees is the same in both modes, so the thesis holds in both.
+**Evidence:** E-007.
