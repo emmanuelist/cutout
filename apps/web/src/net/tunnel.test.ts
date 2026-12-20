@@ -232,14 +232,17 @@ describe("requests", () => {
   });
 
   it("never repeats a relay request that failed or timed out", async () => {
-    const { tunnel, workers, routed } = setup((message, worker) => {
+    const { tunnel, workers, routed, log } = setup((message, worker) => {
       opens(message, worker);
-      if (message.type === "fetch") worker.emit({ type: "error", id: message.id, message: "timed out" });
+      if (message.type === "fetch") {
+        worker.emit({ type: "error", id: message.id, message: "operation timed out" });
+      }
     });
     await tunnel.open();
     const client = new RoutedHttpClient(routed);
     await expect(client.post(URL_WITH_SECRET, {})).rejects.toThrow("timed out");
     expect(requests(workers[0])).toHaveLength(1);
+    expect(log.records[0]?.outcome).toMatchObject({ kind: "failed", message: expect.stringMatching(/^No answer in time/) as string });
   });
 
   it("keeps the address out of the log when the client's error contains it", async () => {

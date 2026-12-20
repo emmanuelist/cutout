@@ -54,6 +54,9 @@ function outcomeOf(error: unknown, ms: number): RequestOutcome {
   if (error instanceof TunnelNotOpen) return { kind: "not-sent" };
   if (error instanceof DOMException && error.name === "AbortError") return { kind: "not-sent" };
   if (error instanceof RequestInterrupted) return { kind: "failed", message: error.message };
+  if (error instanceof Error && error.message.includes("timed out")) {
+    return { kind: "failed", message: "No answer in time. The request may still have gone through." };
+  }
   return {
     kind: "failed",
     message: isStaleConnection(error, ms)

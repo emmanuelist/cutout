@@ -136,7 +136,9 @@ function OpenFacts({ state }: { state: Extract<TunnelState, { phase: "open" }> }
           {read.status === "read" &&
             `${read.block.toLocaleString("en-US")} at ${clock(read.at)}, in\u00a0${seconds(read.ms)}`}
           {read.status === "failed" &&
-            "No answer. The exit may be overloaded or your connection slow. Close the tunnel and open it again, or use the lighter one."}
+            (state.cover === "full"
+              ? "No answer. Your connection may be too slow for the full tunnel. Close it and open the lighter one."
+              : "No answer. The Nym exit may be overloaded. Close the tunnel and open it again.")}
         </dd>
       </div>
     </dl>
