@@ -1,10 +1,10 @@
 # State
 
-_Last verified: 2026-12-20 11:40 UTC at the first commit_
+Last verified: 2026-12-20 12:00 UTC (CI run 50621445448 on main).
 
 **Thesis:** No server sees both your IP and your withdrawal.
 **Milestone:** M0 · Rigged (checkpoint 2026-12-22 12:51 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
-**Next action:** create the GitHub repo and CI, then scaffold `apps/web` and vendor the SDK (docs/PLAN.md, M0)
+**Next action:** deploy the hello-world to production with the CSP header and run the CSP suite against the deployed URL (docs/PLAN.md, M0). Hosting not yet chosen: it must serve custom headers on a static site.
 **Blocked on:** nothing
 
 ## Works (verified 2026-12-20)
@@ -15,16 +15,19 @@ _Last verified: 2026-12-20 11:40 UTC at the first commit_
 | Register → deposit → ASP approval → relayed withdrawal on Sepolia, all over Nym, SDK 1.2.0 | `spikes/sepolia-gate/run.mjs`; receipts checked onchain | E-002 |
 | mix-fetch in Chrome under an enforced CSP; direct requests blocked; worker bound by the policy | Playwright run | E-003 |
 | BSC snapshot seeding: roots pass `isKnownRoot` on PoolVault and Keystore | cast calls | docs/CONTEXT.md |
+| `apps/web` gate green from a clean clone: lint, typecheck, tests, build, CSP suite in enforce mode | CI on every push | E-004 |
+| Vendored SDK builds on install, `src/` byte-for-byte upstream c06c4b9; its Poseidon matches circomlibjs's reference | CI tree-hash check; `src/sdk.test.ts` | E-004, D-009 |
 
 ## Deployed
 
 | What | Network or environment | Address / URL | Last checked |
 |---|---|---|---|
-| (nothing yet) | | | |
+| Source (private until submission, D-008) | GitHub | github.com/emmanuelist/cutout | 2026-12-20 |
 
 ## Broken or unverified
 
-- No app code yet. The spikes are scripts, not the product.
+- The app is a static thesis page; no network code, tunnel or wallet yet.
+- The SDK in a browser bundle: unverified (tests run it in Node/jsdom; the app does not import it yet).
 - BSC mainnet flow from Cutout: unverified (deposit held, D-007).
 - BSC ASP approval time: unknown; only our own deposit can measure it.
 - BSC RelaySwaps address: docs and the team's test file disagree (not needed for withdrawals).

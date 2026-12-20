@@ -20,8 +20,8 @@ Buffer: 10% of the window, at least 2 hours and at most 24. Freeze: 80% of the w
 
 - [x] D-001 recorded and the riskiest dependencies spiked — done: E-001 (Nym 100/100), E-002 (Sepolia deposit → relayed withdrawal over Nym), E-003 (browser CSP enforcement)
 - [x] Build rules, license, foundation docs, pre-commit guard, session clock — done when the cold-start test passes from the repo alone
-- [ ] GitHub repo + CI (lint, typecheck, test, build, gitleaks on push) — done when a push runs CI green. Repo created private (D-008); CI lands with the scaffold, since the gate commands need `apps/web`
-- [ ] Scaffold `apps/web` (Vite 8, React 19.3, TS 6.0.3) and vendor the SDK at c06c4b9 with its MIT notice — done when `pnpm lint --max-warnings=0 && pnpm typecheck && pnpm test && pnpm build` passes on a clean clone
+- [x] GitHub repo + CI (lint, typecheck, test, build, CSP suite, gitleaks on push) — done: private repo (D-008), CI green on `main` ([run 50621445448](https://github.com/emmanuelist/cutout/actions/runs/50621445448))
+- [x] Scaffold `apps/web` (Vite 8, React 19.3, TS 6.0.3) and vendor the SDK at c06c4b9 with its MIT notice — done: E-004; gate green on a clean CI runner, vendored `src/` matches upstream tree hashes (D-009)
 - [ ] Hello-world deployed to production with the enforced CSP header — done when the CSP test (enforce mode) passes against the deployed URL and the thesis is in the served HTML
 - [ ] Design direction locked (`/hackathon direction`) — done when DECISIONS records the chosen concept with screenshots of all three
 
