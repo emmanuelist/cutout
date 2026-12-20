@@ -1,9 +1,20 @@
 import type { Hex } from "viem";
 import type { PendingNote } from "../sdk";
 
-export type Purpose = "keys" | "viewing-key" | "deposit" | "take-back";
-export type Task = "deposit" | "take-back";
-export type Call = { to: Hex; data: Hex; value: bigint };
+export type Purpose = "keys" | "viewing-key" | "deposit" | "take-back" | "send";
+export type Task = "deposit" | "take-back" | "send";
+export type Limit = { gas: bigint; maxFeePerGas: bigint; maxPriorityFeePerGas: bigint };
+/** With a limit, it is signed for exactly that fee, the one the user agreed to, or not at all. */
+export type Call = { to: Hex; data: Hex; value: bigint; limit?: Limit };
+/** A plain payment from the wallet's own address, worked out but not signed. */
+export type SendOffer = {
+  call: Call;
+  maxFee: bigint;
+  /** What the address keeps if the whole fee is used. */
+  leaves: bigint;
+  /** The recipient is a contract or a smart account, not a plain address. */
+  runsCode: boolean;
+};
 export type Signed = { raw: Hex; hash: Hex; nonce: number };
 
 /** One transaction we signed. Saved before it is sent, so a lost answer never loses a deposit. */
@@ -16,6 +27,8 @@ export type SentTransaction = Signed & {
   takesBack?: Hex;
   /** The note it takes, when part of the deposit was withdrawn before. */
   takes?: Hex;
+  /** What a plain payment sends, and where. */
+  sends?: { to: Hex; value: Hex };
   /** Unset until the chain has settled it. "replaced" means another transaction took its place. */
   outcome?: "succeeded" | "reverted" | "replaced";
 };
@@ -29,6 +42,8 @@ export type Receipt = {
   deposited?: { value: bigint; commitment: bigint };
   /** What the pool recorded as paid back to the depositor, if anything. */
   returned?: { value: bigint; commitment: bigint; to: Hex };
+  /** A payment that called no pool contract, as the chain holds it. */
+  paid?: { value: bigint; to: Hex };
 };
 
 export type AccountFacts = { balance: bigint; minimum: bigint; maxFeePerGas: bigint; block: bigint; readAt: number };
@@ -49,6 +64,8 @@ export type DepositChain = {
   prepareKeys(): Promise<{ purpose: Purpose; call: Call }[]>;
   prepareDeposit(value: bigint): Promise<{ call: Call; note: PendingNote }>;
   prepareTakeBack(note: PendingNote, deposit: Hex, onProving: () => void): Promise<Call>;
+  /** Throws Refused if the balance cannot cover it, or the recipient would not take it. */
+  priceSend(to: Hex, amount: bigint | "all"): Promise<SendOffer>;
 };
 
 export type Journal = {
@@ -73,7 +90,12 @@ export class ListUnconfirmed extends Error {
   override name = "ListUnconfirmed";
 }
 
-export type Step = "checking" | Purpose | "key-list" | "proving" | "confirming";
+/** The network now asks for more than the user agreed to, so nothing was signed. */
+export class FeeRose extends Error {
+  override name = "FeeRose";
+}
+
+export type Step = "checking" | "pricing" | Purpose | "key-list" | "proving" | "confirming";
 export type Problem =
   /** Nothing was signed. */
   | "unreachable"
@@ -81,6 +103,7 @@ export type Problem =
   | "list-unconfirmed"
   | "lacks-funds"
   | "refused"
+  | "fee-rose"
   | "reverted"
   | "replaced"
   /** It was sent, or may have been, and there is no receipt yet. */
@@ -100,6 +123,8 @@ export type DepositsState = {
   problem: Problem | undefined;
   /** What the work, or the problem, is about. */
   task: Task;
+  /** A payment the user is looking at. Nothing is signed until they confirm it. */
+  offer: SendOffer | undefined;
   transactions: readonly SentTransaction[];
   receipts: ReadonlyMap<Hex, Receipt>;
 };
@@ -134,6 +159,7 @@ export class Deposits {
     working: undefined,
     problem: undefined,
     task: "deposit",
+    offer: undefined,
     transactions: [],
     receipts: new Map(),
   };
@@ -223,15 +249,47 @@ export class Deposits {
     });
   }
 
+  /** Works out a payment from the wallet's own address. Signs nothing. */
+  priceSend(to: Hex, amount: bigint | "all"): Promise<void> {
+    return this.#run("send", async () => {
+      const unsettled = this.open;
+      await this.#settleOpen();
+      if (unsettled && movesMoney(unsettled)) return;
+      this.#step("pricing");
+      this.#set({ offer: await before(this.#chain.priceSend(to, amount)) });
+    });
+  }
+
+  /** Sends the payment on offer, exactly as it was shown. */
+  send(): Promise<void> {
+    const { offer } = this.#state;
+    if (!offer) return Promise.resolve();
+    return this.#run("send", async () => {
+      const unsettled = this.open;
+      await this.#settleOpen();
+      if (unsettled && movesMoney(unsettled)) return;
+      const { to, value } = offer.call;
+      await this.#send("send", offer.call, { sends: { to, value: `0x${value.toString(16)}` } });
+    }).then(() => {
+      // Nothing was signed, so the same payment can be tried again.
+      if (this.#state.problem === "unreachable" || this.#state.problem === "other-tab") this.#set({ offer });
+    });
+  }
+
+  cancelSend() {
+    this.#set({ offer: undefined, problem: undefined });
+  }
+
   /** Sends an unconfirmed transaction again, byte for byte, and waits. It can only be mined once. */
   settle(): Promise<void> {
-    return this.#run(this.open?.purpose === "take-back" ? "take-back" : "deposit", () => this.#settleOpen());
+    const purpose = this.open?.purpose;
+    return this.#run(purpose === "take-back" || purpose === "send" ? purpose : "deposit", () => this.#settleOpen());
   }
 
   async #run(task: Task, work: () => Promise<void>): Promise<void> {
     if (this.#state.working) return;
     // The balance is about to change, so the old one is not shown as if it were current.
-    this.#set({ task, problem: undefined, account: undefined });
+    this.#set({ task, problem: undefined, account: undefined, offer: undefined });
     this.#step("checking");
     try {
       const ran = await this.#exclusive(async () => {
@@ -267,7 +325,7 @@ export class Deposits {
     await this.#confirm(tx);
   }
 
-  async #send(purpose: Purpose, call: Call, about: Pick<SentTransaction, "note" | "takesBack" | "takes"> = {}) {
+  async #send(purpose: Purpose, call: Call, about: Pick<SentTransaction, "note" | "takesBack" | "takes" | "sends"> = {}) {
     this.#step(purpose);
     const signed = await before(this.#sign(call));
     const tx: SentTransaction = { ...signed, purpose, sentAt: Date.now(), ...about };
@@ -323,8 +381,9 @@ export class Deposits {
     if (!this.#matches(tx, receipt)) throw new Stop("mismatch");
   }
 
-  /** Whether the pool recorded what this transaction was for. */
-  #matches({ note, takesBack, takes }: SentTransaction, { deposited, returned }: Receipt): boolean {
+  /** Whether the chain recorded what this transaction was for. */
+  #matches({ note, takesBack, takes, sends }: SentTransaction, { deposited, returned, paid }: Receipt): boolean {
+    if (sends) return paid?.value === BigInt(sends.value) && paid.to.toLowerCase() === sends.to.toLowerCase();
     if (note) return deposited?.commitment === BigInt(note.commitment);
     if (!takesBack) return true;
     const taken = takes ?? this.#state.transactions.find(({ hash }) => hash === takesBack)?.note?.commitment;
@@ -374,7 +433,7 @@ export class Deposits {
   }
 }
 
-const movesMoney = ({ purpose }: SentTransaction) => purpose === "deposit" || purpose === "take-back";
+const movesMoney = ({ purpose }: SentTransaction) => purpose === "deposit" || purpose === "take-back" || purpose === "send";
 
 /** For work done before anything is signed: whatever goes wrong, nothing was sent. */
 async function before<T>(work: Promise<T>): Promise<T> {
@@ -382,6 +441,7 @@ async function before<T>(work: Promise<T>): Promise<T> {
     return await work;
   } catch (error) {
     if (error instanceof Refused) throw new Stop(error.lacksFunds ? "lacks-funds" : "refused", error);
+    if (error instanceof FeeRose) throw new Stop("fee-rose", error);
     if (error instanceof ListUnconfirmed) throw new Stop("list-unconfirmed", error);
     throw new Stop(error instanceof ProofFailed ? "proof" : "unreachable", error);
   }

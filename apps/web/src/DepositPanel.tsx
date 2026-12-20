@@ -11,8 +11,8 @@ import { feeReserve, type AccountFacts, type Deposits, type Problem, type Receip
 import type { PendingNote } from "./sdk";
 import type { OpenWallet } from "./wallet/keys";
 import { remaining, type Withdrawals } from "./wallet/withdrawals";
+import { Send, SentReceipts } from "./Send";
 import { Withdraw, WithdrawalReceipts } from "./Withdraw";
-
 
 type Parts = { deposits: Deposits; approvals: Approvals; withdrawals: Withdrawals };
 type Props = { wallet: OpenWallet; onLock: () => void; via?: Pick<Tunnel, "state" | "subscribe"> };
@@ -92,14 +92,16 @@ export function DepositFlow({ deposits, approvals, withdrawals, address, via, ch
   );
   const inPool = made.filter(({ takenBack }) => !takenBack);
   useApprovalChecks(approvals, inPool, open && !busy);
-  const trouble = problem && { ...PROBLEMS[problem], ...(state.task === "take-back" && TAKE_BACK_PROBLEMS[problem]) };
+  const trouble = problem && { ...PROBLEMS[problem], ...(state.task === "take-back" && TAKE_BACK_PROBLEMS[problem]), ...(state.task === "send" && SEND_PROBLEMS[problem]) };
+  const paidTo = transactions.flatMap(({ sends, outcome }) => (sends && (!outcome || outcome === "succeeded") ? [sends.to] : []));
+  const withdrewTo = out.withdrawals.flatMap(({ recipient, outcome }) => (!outcome || outcome === "succeeded" ? [recipient] : []));
   const keysDone = transactions.some((tx) => tx.purpose === "viewing-key" && tx.outcome === "succeeded");
   return (
     <>
       <div role="status" className="progress">
         {working && (
           <>
-            <h3>{STEPS[working.step]}</h3>
+            <h3>{working.step === "checking" && state.task === "send" ? "Getting ready…" : STEPS[working.step]}</h3>
             <p>
               {working.step === "key-list"
                 ? "Keep this page open. The proof needs the pool’s public list of keys. It comes with the pool’s whole history, about 5 MB on Sepolia, so the first time can take ten minutes."
@@ -123,9 +125,11 @@ export function DepositFlow({ deposits, approvals, withdrawals, address, via, ch
         onCheck={() => void approvals.check(inPool)}
         withdrawals={withdrawals}
         address={address}
-        busy={busy || unsettled !== undefined}
+        paidTo={paidTo}
+        busy={busy || unsettled !== undefined || state.offer !== undefined}
         onTakeBack={(hash, left) => void deposits.takeBack(hash, left)}
       />
+      <SentReceipts transactions={transactions} receipts={receipts} open={open} />
       {!open && !working && <p>Open the tunnel to read your balance and deposit. Nothing is sent while it is closed.</p>}
       {open && !working && unsettled && (
         <div>
@@ -138,8 +142,19 @@ export function DepositFlow({ deposits, approvals, withdrawals, address, via, ch
       {open && !busy && !unsettled && !out.offer && (
         <>
           <Balance account={account} reading={state.reading} failed={state.accountFailed} onRead={() => void deposits.refresh()} />
-          {account && <Amount account={account} keysDone={keysDone} onDeposit={(value) => void deposits.deposit(value)} />}
+          {account && !state.offer && (
+            <Amount account={account} keysDone={keysDone} onDeposit={(value) => void deposits.deposit(value)} />
+          )}
         </>
+      )}
+      {open && !unsettled && !out.offer && (
+        <Send
+          deposits={deposits}
+          from={address}
+          withdrewTo={withdrewTo}
+          inPool={inPool.some(({ note }) => BigInt(remaining(note, out.withdrawals).note.value) > 0n)}
+          busy={busy}
+        />
       )}
       {!busy && children}
     </>
@@ -148,6 +163,8 @@ export function DepositFlow({ deposits, approvals, withdrawals, address, via, ch
 
 const STEPS: Record<Step, string> = {
   checking: "Checking your pool keys…",
+  pricing: "Working out the network fee…",
+  send: "Sending the payment…",
   keys: "Registering your pool keys, 1 of 2…",
   "viewing-key": "Registering your pool keys, 2 of 2…",
   proving: "Making the proof on this device…",
@@ -162,6 +179,7 @@ const WAITING_FOR = {
   "viewing-key": "Your key registration",
   deposit: "Your deposit",
   "take-back": "Your request to take the deposit back",
+  send: "Your payment",
 } satisfies Record<SentTransaction["purpose"], string>;
 
 const PROBLEMS: Record<Problem, { title: string; help: string }> = {
@@ -184,6 +202,10 @@ const PROBLEMS: Record<Problem, { title: string; help: string }> = {
   refused: {
     title: "Sepolia refused it.",
     help: "The network would not take the transaction, so nothing was deposited. Try again in a minute.",
+  },
+  "fee-rose": {
+    title: "The network fee went up.",
+    help: "It is now well above the one you agreed to, so nothing was sent. Ask for the fee again.",
   },
   reverted: {
     title: "The transaction failed.",
@@ -240,6 +262,37 @@ const TAKE_BACK_PROBLEMS: Partial<typeof PROBLEMS> = {
   mismatch: {
     title: "The receipt does not match.",
     help: "The transaction succeeded, but the pool did not record your deposit as paid back. Compare your balance before trying again.",
+  },
+};
+
+const SEND_PROBLEMS: Partial<typeof PROBLEMS> = {
+  unreachable: {
+    title: "Nothing was sent.",
+    help: "Sepolia did not answer through the tunnel, so your money is still at your address. Try again.",
+  },
+  "lacks-funds": {
+    title: "Not enough test ETH.",
+    help: "The balance does not cover the amount and the network fee, so nothing was sent. Enter less, or send everything.",
+  },
+  refused: {
+    title: "Sepolia refused it.",
+    help: "Nothing was sent. If the address is a contract, it may not accept test ETH. Check the address, then try again.",
+  },
+  reverted: {
+    title: "The payment failed.",
+    help: "Sepolia’s receipt says it was reverted, so your money is still at your address. Only the network fee was spent.",
+  },
+  replaced: {
+    title: "The payment was replaced.",
+    help: "Another transaction from this wallet took its place, so this one can no longer happen. Read the balance before you send again.",
+  },
+  mismatch: {
+    title: "The payment does not match.",
+    help: "Sepolia recorded a different amount or address from the one you confirmed. Do not send again until you know why.",
+  },
+  "other-tab": {
+    title: "Another tab is sending.",
+    help: "Wait for it to finish, or close it, then try again here.",
   },
 };
 
@@ -369,12 +422,14 @@ type ReceiptsProps = {
   onCheck: () => void;
   withdrawals: Withdrawals;
   address: string;
+  /** Where this wallet's own address has sent money. */
+  paidTo: readonly string[];
   /** Nothing new may be sent now. */
   busy: boolean;
   onTakeBack: (deposit: Hex, left: PendingNote | undefined) => void;
 };
 
-function Receipts({ made, receipts, approvals, open, onCheck, withdrawals, address, busy, onTakeBack }: ReceiptsProps) {
+function Receipts({ made, receipts, approvals, open, onCheck, withdrawals, address, paidTo, busy, onTakeBack }: ReceiptsProps) {
   const out = useSyncExternalStore(withdrawals.subscribe, () => withdrawals.state);
   const { answers } = useSyncExternalStore(approvals.subscribe, () => approvals.state);
   return [...made].reverse().map(({ hash, note, takenBack }) => {
@@ -429,6 +484,7 @@ function Receipts({ made, receipts, approvals, open, onCheck, withdrawals, addre
             held={held}
             withdrawals={withdrawals}
             from={address}
+            paidTo={paidTo}
             open={open}
             allowed={answers.get(hash)?.approved === true && !busy}
           />

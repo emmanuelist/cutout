@@ -70,6 +70,7 @@ describe("the deposit", () => {
     working: undefined,
     problem: undefined,
     task: "deposit",
+    offer: undefined,
     transactions: [],
     receipts: new Map(),
   };
@@ -98,8 +99,10 @@ describe("the deposit", () => {
     const deposit = vi.fn();
     const settle = vi.fn();
     const takeBack = vi.fn();
+    const priceSend = vi.fn();
+    const send = vi.fn(() => Promise.resolve());
     const fixed = { ...base, ...state };
-    const deposits = { state: fixed, subscribe: () => () => undefined, refresh: () => Promise.resolve(), load: () => Promise.resolve(), deposit, settle, takeBack };
+    const deposits = { state: fixed, subscribe: () => () => undefined, refresh: () => Promise.resolve(), load: () => Promise.resolve(), deposit, settle, takeBack, priceSend, send, cancelSend: vi.fn() };
     render(
       <DepositFlow
         deposits={deposits as unknown as Deposits}
@@ -109,7 +112,7 @@ describe("the deposit", () => {
         via={{ state: { phase } as TunnelState, subscribe: () => () => undefined }}
       />,
     );
-    return { deposit, settle, takeBack };
+    return { deposit, settle, takeBack, priceSend, send };
   };
   const sent = { purpose: "deposit", raw: "0xaa", hash: "0xbb", nonce: 1, sentAt: 1, note: { value: "0x38d7ea4c68000" } as unknown as PendingNote } as const;
 
@@ -256,6 +259,79 @@ describe("the deposit", () => {
     expect(screen.getByText(/undo your private withdrawal/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Take back 0\.0005/ }));
     expect(takeBack).toHaveBeenCalledWith("0xbb", change);
+  });
+
+  const FRIEND = "0x00000000000000000000000000000000000000cd";
+  const toFriend = {
+    call: { to: FRIEND, data: "0x", value: 500_000_000_000_000n },
+    maxFee: 21_000n,
+    leaves: 7n,
+    runsCode: false,
+  } as const;
+
+  it("checks the address and the amount before it works out a payment", () => {
+    const { priceSend } = show({});
+    fireEvent.click(screen.getByRole("button", { name: "Send to another address" }));
+    const ask = () => fireEvent.click(screen.getByRole("button", { name: "See the network fee" }));
+    for (const [to, complaint] of [
+      ["0x12", /not a valid address/],
+      ["0x4DECEef285a24CA05999870887C895042731D7cB", /would be lost/],
+      [OWN.toLowerCase(), /own address/],
+      [FRIEND, /Enter an amount/],
+    ] as const) {
+      type(/Send from your deposit address/, to);
+      ask();
+      expect(screen.getByRole("alert").textContent).toMatch(complaint);
+    }
+    expect(priceSend).not.toHaveBeenCalled();
+    type(/Amount to send/, "0.0005");
+    ask();
+    expect(priceSend).toHaveBeenLastCalledWith(FRIEND, 500_000_000_000_000n);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Send everything/ }));
+    ask();
+    expect(priceSend).toHaveBeenLastCalledWith(FRIEND, "all");
+  });
+
+  it("shows the payment and its highest fee, and sends only when confirmed", () => {
+    const { send } = show({ offer: toFriend });
+    const review = screen.getByRole("group", { name: "Check the payment" });
+    expect(review.textContent).toContain(FRIEND);
+    expect(review.textContent).toMatch(/at most0\.000000000000021\stest ETH/);
+    expect(review.textContent).not.toMatch(/undo your|runs code/);
+    expect(screen.queryByRole("button", { name: "Deposit" })).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^Send 0\.0005/ }));
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("warns before a payment that would give a private withdrawal away, and the other way round", async () => {
+    const change = { commitment: "0x2", value: "0x1c6bf52634000" } as unknown as PendingNote;
+    const out = {
+      deposit: "0xbb", spends: "0x1", nullifier: "0x3", recipient: "0x00000000000000000000000000000000000000CD", amount: "0x1", fee: "0x1",
+      change, sentAt: 1, fromBlock: "0x1", fromTime: 1, outcome: "succeeded",
+    } as const satisfies Withdrawal;
+    show({ ...inPool, offer: toFriend }, "open", asp(), relayer([out]));
+    expect(await screen.findByText(/undo your private withdrawal/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Send anyway" })).toBeTruthy();
+    cleanup();
+
+    const paid = { purpose: "send", raw: "0x1", hash: "0x5e", nonce: 2, sentAt: 2, sends: { to: FRIEND, value: "0x1" }, outcome: "succeeded" } as const;
+    show({ ...inPool, transactions: [...inPool.transactions, paid] }, "open", approvedList());
+    fireEvent.click(await screen.findByRole("button", { name: "Withdraw privately" }));
+    type(/Send it to/, FRIEND);
+    type(/Amount to arrive/, "0.0005");
+    fireEvent.click(screen.getByRole("button", { name: "See the fee" }));
+    expect(screen.getByRole("alert").textContent).toMatch(/already sent money there/);
+  });
+
+  it("shows a payment as the chain recorded it", () => {
+    const paid = { purpose: "send", raw: "0x1", hash: "0x5e", nonce: 2, sentAt: 2, sends: { to: FRIEND, value: "0x1" }, outcome: "succeeded" } as const;
+    show({ transactions: [paid] });
+    expect(screen.getByRole("heading", { name: "A payment from this wallet" })).toBeTruthy();
+    cleanup();
+    show({ transactions: [paid], receipts: new Map([["0x5e", { succeeded: true, block: 9n, fee: 1n, paid: { to: "0x0c", value: 2_000_000_000_000_000n } }]]) });
+    expect(screen.getByRole("heading", { name: /^0\.002\stest ETH was sent\.$/ })).toBeTruthy();
+    expect(screen.getByText("0x0c")).toBeTruthy();
   });
 
   it("looks for an unanswered withdrawal, and offers nothing else for that deposit meanwhile", async () => {

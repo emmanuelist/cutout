@@ -82,14 +82,7 @@ test("every visitor downloads the wallet's code, then the proving files, whateve
 // to a fresh address, and TAKE_BACK to take out what is left.
 const approvalMinutes = Number(process.env.APPROVAL_MINUTES ?? 0);
 const funderKey = process.env.SEPOLIA_FUNDER_KEY as Hex | undefined;
-test("live: deposits on Sepolia through Nym and shows the chain's receipt, also after a reload", async ({ page }) => {
-  test.skip(!funderKey, "set SEPOLIA_FUNDER_KEY");
-  test.setTimeout(2_700_000 + approvalMinutes * 60_000);
-  const hosts = outsideHosts(page);
-  const errors: string[] = [];
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(`${message.text()} ${message.location().url}`);
-  });
+function helpers(page: Page) {
   const shot = async (name: string) => {
     const folder = process.env.SHOTS;
     if (!folder) return;
@@ -116,6 +109,18 @@ test("live: deposits on Sepolia through Nym and shows the chain's receipt, also 
     }
     await expect(target).toBeVisible();
   };
+  return { shot, openTunnel, waitFor };
+}
+
+test("live: deposits on Sepolia through Nym and shows the chain's receipt, also after a reload", async ({ page }) => {
+  test.skip(!funderKey, "set SEPOLIA_FUNDER_KEY");
+  test.setTimeout(2_700_000 + approvalMinutes * 60_000);
+  const hosts = outsideHosts(page);
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`${message.text()} ${message.location().url}`);
+  });
+  const { shot, openTunnel, waitFor } = helpers(page);
 
   await page.goto("/");
   const address = await createWallet(page);
@@ -265,6 +270,81 @@ test("live: deposits on Sepolia through Nym and shows the chain's receipt, also 
     expect((await chain.getBalance({ address })) - balanceBefore).toBe(parseEther(amount) - fee);
   }
 
+  const allowed = [new URL(NYM_DIRECTORY).hostname, ...GATEWAYS.map((gateway) => gateway.host)];
+  console.log("hosts contacted directly:", [...hosts].join(", "));
+  expect([...hosts].filter((host) => !allowed.includes(host))).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("live: sends from the wallet's own address, then everything that is left", async ({ page }) => {
+  test.skip(!funderKey || !process.env.SEND, "set SEPOLIA_FUNDER_KEY and SEND");
+  test.setTimeout(1_500_000);
+  const hosts = outsideHosts(page);
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`${message.text()} ${message.location().url}`);
+  });
+  const { shot, openTunnel, waitFor } = helpers(page);
+  await page.goto("/");
+  const address = await createWallet(page);
+  if (!isAddress(address)) throw new Error("no address shown");
+  const funder = privateKeyToAccount(funderKey ?? "0x");
+  const transport = http("https://ethereum-sepolia-rpc.publicnode.com");
+  const chain = createPublicClient({ chain: sepolia, transport });
+  const funded = await createWalletClient({ account: funder, chain: sepolia, transport }).sendTransaction({
+    to: address,
+    value: parseEther("0.001"),
+  });
+  await chain.waitForTransactionReceipt({ hash: funded });
+  await openTunnel();
+  await waitFor(page.getByText(/^0\.001\stest ETH at block/), 5);
+
+  const trouble = page.locator(".progress .bad");
+  const review = page.getByRole("group", { name: "Check the payment" });
+  const pay = async (to: string, amount: string, name: string) => {
+    await waitFor(page.getByRole("button", { name: "Send to another address" }), 5);
+    await page.getByRole("button", { name: "Send to another address" }).click();
+    await page.getByLabel(/Send from your deposit address to/).fill(to);
+    if (amount === "all") await page.getByRole("checkbox", { name: /Send everything/ }).check();
+    else await page.getByLabel(/Amount to send/).fill(amount);
+    await shot(`${name}-ask`);
+    const asked = Date.now();
+    await page.getByRole("button", { name: "See the network fee" }).click();
+    await expect(review.or(trouble).first()).toBeVisible({ timeout: 240_000 });
+    await expect(review).toBeVisible();
+    expect(await review.innerText()).not.toMatch(/runs code/);
+    console.log(`${name}, fee after ${String(Math.round((Date.now() - asked) / 1000))} s:`, (await review.innerText()).replace(/\n+/g, " | "));
+    await shot(`${name}-review`);
+    const arrives = /0\.\d+/.exec(await review.innerText())?.[0] ?? "";
+    const confirmed = Date.now();
+    await page.getByRole("button", { name: /^Send 0\.\d+\stest ETH$/ }).click();
+    const done = page.getByRole("heading", { name: new RegExp(`^${arrives.replace(".", "\\.")}\\stest ETH was sent\\.$`) });
+    await expect(done.or(trouble).first()).toBeVisible({ timeout: 300_000 });
+    await expect(done).toBeVisible();
+    console.log(`${name}, sent after ${String(Math.round((Date.now() - confirmed) / 1000))} s`);
+    await shot(`${name}-done`);
+    // The page's figures against the chain, asked directly from this test.
+    const shown = await page.locator(".receipt").first().innerText();
+    const hash = /0x[0-9a-f]{64}/.exec(shown)?.[0] as Hex;
+    const [receipt, tx] = await Promise.all([chain.getTransactionReceipt({ hash }), chain.getTransaction({ hash })]);
+    console.log(name, hash, "gas:", receipt.gasUsed);
+    expect(receipt.status).toBe("success");
+    expect([tx.from, tx.to, tx.value]).toEqual([address.toLowerCase(), to.toLowerCase(), parseEther(arrives)]);
+    expect(await review.count()).toBe(0);
+    expect(shown).toContain(receipt.blockNumber.toLocaleString("en-US"));
+  };
+
+  const fresh = privateKeyToAccount(generatePrivateKey()).address;
+  await pay(fresh, "0.0004", "send");
+  expect(await chain.getBalance({ address: fresh })).toBe(parseEther("0.0004"));
+  await pay(funder.address, "all", "send-all");
+  console.log("left at the address, in wei:", await chain.getBalance({ address }));
+
+  // Both are still there after a reload, read again from the chain.
+  await page.reload();
+  await unlock(page);
+  await page.getByRole("checkbox", { name: /Lighter tunnel/ }).check();
+  await waitFor(page.getByRole("heading", { name: /^0\.0004\stest ETH was sent\.$/ }), 8);
   const allowed = [new URL(NYM_DIRECTORY).hostname, ...GATEWAYS.map((gateway) => gateway.host)];
   console.log("hosts contacted directly:", [...hosts].join(", "));
   expect([...hosts].filter((host) => !allowed.includes(host))).toEqual([]);

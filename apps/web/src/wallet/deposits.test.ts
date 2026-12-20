@@ -1,7 +1,7 @@
 import type { Hex } from "viem";
 import { describe, expect, it, vi } from "vitest";
 import type { PendingNote } from "../sdk";
-import { Deposits, ListUnconfirmed, ProofFailed, Refused, type DepositChain, type Journal, type Receipt, type SentTransaction } from "./deposits";
+import { Deposits, FeeRose, ListUnconfirmed, ProofFailed, Refused, type DepositChain, type Journal, type Receipt, type SentTransaction } from "./deposits";
 
 const CALL = { to: "0x01", data: "0x", value: 1n } as const;
 const NOTE = { commitment: "0x2a" } as unknown as PendingNote;
@@ -35,6 +35,7 @@ function setup(change: Partial<DepositChain> = {}, saved: SentTransaction[] = []
     prepareKeys: () => Promise.resolve([]),
     prepareDeposit: () => Promise.resolve({ call: CALL, note: NOTE }),
     prepareTakeBack: () => Promise.resolve(CALL),
+    priceSend: () => Promise.reject(new Error("not asked")),
     ...change,
   };
   const options = { pollMs: 1, receiptMs: 20, exclusive: <T>(work: () => Promise<T>) => work() };
@@ -271,6 +272,82 @@ describe("taking a deposit back", () => {
       await deposits.takeBack("0xd1");
       expect(deposits.state).toMatchObject({ problem, task: "take-back" });
       expect(sent).toEqual([]);
+    }
+  });
+});
+
+describe("sending from the wallet's own address", () => {
+  const TO = "0x00000000000000000000000000000000000000CD";
+  const offer = {
+    call: { to: TO, data: "0x", value: 5n, limit: { gas: 21_000n, maxFeePerGas: 3n, maxPriorityFeePerGas: 1n } },
+    maxFee: 63_000n,
+    leaves: 0n,
+    runsCode: false,
+  } as const;
+  const PAID: Receipt = { succeeded: true, block: 9n, fee: 1n, paid: { to: TO.toLowerCase() as Hex, value: 5n } };
+  const priceSend = () => Promise.resolve(offer);
+
+  it("signs nothing until the payment is confirmed, then sends exactly what was shown", async () => {
+    const sign = vi.fn<DepositChain["sign"]>(() => Promise.resolve({ raw: "0xaa", hash: "0xbb", nonce: 1 }));
+    const { deposits, disk, sent } = setup({ priceSend, sign, receipt: () => Promise.resolve(PAID) });
+    await deposits.send();
+    await deposits.priceSend(TO, "all");
+    expect(deposits.state).toMatchObject({ offer, problem: undefined });
+    expect(sign).not.toHaveBeenCalled();
+    await deposits.send();
+    expect(sign.mock.calls).toEqual([[offer.call, 0]]);
+    expect(sent).toEqual(["0xaa"]);
+    expect(disk.saved).toMatchObject([{ purpose: "send", sends: { to: TO, value: "0x5" }, outcome: "succeeded" }]);
+    expect(deposits.state).toMatchObject({ offer: undefined, problem: undefined });
+    await deposits.send();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("after a lost answer, pays once however often it is asked", async () => {
+    const sign = vi.fn<DepositChain["sign"]>(() => Promise.resolve({ raw: "0xaa", hash: "0xbb", nonce: 1 }));
+    let mined = false;
+    const { deposits, sent } = setup({
+      priceSend,
+      sign,
+      broadcast: (raw) => {
+        sent.push(raw);
+        return Promise.reject(new Error("timed out"));
+      },
+      receipt: () => Promise.resolve(mined ? PAID : undefined),
+    });
+    await deposits.priceSend(TO, 5n);
+    await deposits.send();
+    expect(deposits.state).toMatchObject({ problem: "unconfirmed", task: "send", offer: undefined });
+    mined = true;
+    // Asking for a new payment settles the first, and stops there.
+    await deposits.priceSend(TO, 5n);
+    expect(deposits.open).toBeUndefined();
+    expect(deposits.state.offer).toBeUndefined();
+    expect(sign).toHaveBeenCalledTimes(1);
+    expect(new Set(sent)).toEqual(new Set(["0xaa"]));
+  });
+
+  it("says so when the chain recorded another amount or address", async () => {
+    for (const paid of [undefined, { to: TO, value: 4n }, { to: "0x0a", value: 5n }] as const) {
+      const { deposits } = setup({ priceSend, receipt: () => Promise.resolve({ succeeded: true, block: 9n, fee: 1n, ...(paid && { paid }) }) });
+      await deposits.priceSend(TO, 5n);
+      await deposits.send();
+      expect(deposits.state.problem).toBe("mismatch");
+    }
+  });
+
+  it("keeps the payment on offer only when trying it again is safe", async () => {
+    for (const [error, problem, kept] of [
+      [new Error("no answer"), "unreachable", true],
+      [new FeeRose(), "fee-rose", false],
+      [new Refused("insufficient funds", true), "lacks-funds", false],
+    ] as const) {
+      const { deposits, disk, sent } = setup({ priceSend, sign: () => Promise.reject(error) });
+      await deposits.priceSend(TO, 5n);
+      await deposits.send();
+      expect(deposits.state).toMatchObject({ problem, task: "send" });
+      expect(deposits.state.offer !== undefined).toBe(kept);
+      expect([sent, disk.saved]).toEqual([[], []]);
     }
   });
 });

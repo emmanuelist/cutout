@@ -17,13 +17,15 @@ type Props = {
   withdrawals: Withdrawals;
   /** The address that made the deposit. */
   from: string;
+  /** Where that address has sent money itself, in public. */
+  paidTo: readonly string[];
   open: boolean;
   /** It is approved, and nothing else is being sent. */
   allowed: boolean;
 };
 
 /** Sends money from the pool to any address, with nothing onchain that points back to the deposit. */
-export function Withdraw({ deposit, held, withdrawals, from, open, allowed }: Props) {
+export function Withdraw({ deposit, held, withdrawals, from, paidTo, open, allowed }: Props) {
   const state = useSyncExternalStore(withdrawals.subscribe, () => withdrawals.state);
   const [asking, setAsking] = useState(false);
   const [draft, setDraft] = useState(EMPTY);
@@ -89,6 +91,7 @@ export function Withdraw({ deposit, held, withdrawals, from, open, allowed }: Pr
         <Ask
           held={held}
           from={from}
+          paidTo={paidTo}
           draft={draft}
           onDraft={setDraft}
           onAsk={(amount, recipient) => void withdrawals.begin(deposit, amount, recipient)}
@@ -105,13 +108,14 @@ export function Withdraw({ deposit, held, withdrawals, from, open, allowed }: Pr
 type AskProps = {
   held: bigint;
   from: string;
+  paidTo: readonly string[];
   draft: Draft;
   onDraft: (draft: Draft) => void;
   onAsk: (amount: bigint | "all", recipient: Hex) => void;
   onCancel: () => void;
 };
 
-function Ask({ held, from, draft, onDraft, onAsk, onCancel }: AskProps) {
+function Ask({ held, from, paidTo, draft, onDraft, onAsk, onCancel }: AskProps) {
   const { to, text, all } = draft;
   const [problem, setProblem] = useState<string>();
 
@@ -126,6 +130,8 @@ function Ask({ held, from, draft, onDraft, onAsk, onCancel }: AskProps) {
         else if (isPoolAddress(recipient)) setProblem("That address belongs to the pool or to nobody, so the money would be lost.");
         else if (isAddress(from) && isAddressEqual(recipient, from)) {
           setProblem("You deposited from that address, so this would show that the two are linked. To get the money back there, take the deposit back instead.");
+        } else if (paidTo.some((one) => one.toLowerCase() === recipient.toLowerCase())) {
+          setProblem("Your deposit address has already sent money there in public, so anyone could connect the two. Use another address.");
         } else if (!amount) setProblem("Enter an amount like 0.0005.");
         else if (amount !== "all" && amount >= held) setProblem(`The pool holds ${eth(held)} for you, and the relayer’s fee comes out of it too. Enter less, or choose all of it.`);
         else {
@@ -180,7 +186,8 @@ function Ask({ held, from, draft, onDraft, onAsk, onCancel }: AskProps) {
       )}
       <p>
         Anyone can see the address, the amount and the time, but not which deposit it came from. An
-        amount unlike your deposit, and some time in between, make the two harder to match.
+        amount unlike your deposit, and some time in between, make the two harder to match. So does an
+        address that has never sent money to this wallet or received any from it.
       </p>
       <div className="actions">
         <button type="submit">See the fee</button>

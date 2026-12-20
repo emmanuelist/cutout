@@ -8,6 +8,7 @@ import {
   RpcRequestError,
   toHex,
   TransactionReceiptNotFoundError,
+  type Hex,
   type TransactionReceipt,
 } from "viem";
 import { sepolia } from "viem/chains";
@@ -25,11 +26,11 @@ import {
   type PoolSession,
   type PreparedTransaction,
 } from "../sdk";
-import { Deposits, ListUnconfirmed, ProofFailed, Refused, type Call, type DepositChain, type Journal, type Receipt, type SentTransaction } from "./deposits";
+import { Deposits, FeeRose, ListUnconfirmed, ProofFailed, Refused, type Call, type DepositChain, type Journal, type Limit, type Receipt, type SendOffer, type SentTransaction } from "./deposits";
 import { protocolKeysOf, type OpenWallet } from "./keys";
 import { sepoliaKeyList } from "./sepoliaKeyList";
 import { KeysUnconfirmed, readyTakeBack } from "./takeBack";
-import { NATIVE, SEPOLIA_ASP_URL, SEPOLIA_DEPLOYMENT, SEPOLIA_RELAYER, SEPOLIA_RPC, sepoliaClient } from "./sepolia";
+import { isPoolAddress, NATIVE, SEPOLIA_ASP_URL, SEPOLIA_DEPLOYMENT, SEPOLIA_RELAYER, SEPOLIA_RPC, sepoliaClient } from "./sepolia";
 
 export const PROOF_TIMEOUT_MS = 120_000;
 const JOURNAL = "sepolia-transactions";
@@ -78,21 +79,23 @@ function sepoliaChain({ account, address }: OpenWallet): DepositChain {
       if (!enabled) throw new Error("The pool does not take this asset");
       return { balance, minimum, maxFeePerGas, block };
     },
-    async sign(call, nonceFloor) {
+    async sign({ limit, ...call }, nonceFloor) {
       try {
         const [next, gas, fees] = await Promise.all([
           sepoliaClient.getTransactionCount({ address, blockTag: "pending" }),
-          sepoliaClient.estimateGas({ account: address, ...call }),
+          limit?.gas ?? sepoliaClient.estimateGas({ account: address, ...call }).then((gas) => withRoom(gas, true)),
           sepoliaClient.estimateFeesPerGas(),
         ]);
+        if (limit && feeRose(limit, fees)) throw new FeeRose();
         const nonce = Math.max(next, nonceFloor);
         const raw = await account.signTransaction({
           ...call,
           ...fees,
+          ...limit,
           type: "eip1559",
           chainId: sepolia.id,
           nonce,
-          gas: (gas * 12n) / 10n,
+          gas,
         });
         return { raw, hash: keccak256(raw), nonce };
       } catch (error) {
@@ -111,7 +114,11 @@ function sepoliaChain({ account, address }: OpenWallet): DepositChain {
     },
     async receipt(hash) {
       try {
-        return readReceipt(await sepoliaClient.getTransactionReceipt({ hash }));
+        const receipt = await sepoliaClient.getTransactionReceipt({ hash });
+        if (!receipt.to || isPoolAddress(receipt.to)) return readReceipt(receipt);
+        // A receipt does not say how much was paid; the chain's copy of the transaction does.
+        const { to, value } = await sepoliaClient.getTransaction({ hash });
+        return { ...readReceipt(receipt), ...(to && { paid: { to, value } }) };
       } catch (error) {
         if (error instanceof TransactionReceiptNotFoundError) return undefined;
         throw error;
@@ -141,8 +148,47 @@ function sepoliaChain({ account, address }: OpenWallet): DepositChain {
       });
       return asCall(await vault.encodeRagequit(proof, note.tokenId));
     },
+    async priceSend(to, amount) {
+      try {
+        const [balance, needed, fees, code] = await Promise.all([
+          sepoliaClient.getBalance({ address }),
+          sepoliaClient.estimateGas({ account: address, to, value: amount === "all" ? 1n : amount }),
+          sepoliaClient.estimateFeesPerGas(),
+          sepoliaClient.getCode({ address: to }),
+        ]);
+        return offerOf(to, amount, balance, needed, fees, code !== undefined && code !== "0x");
+      } catch (error) {
+        throw asRefusal(error) ?? error;
+      }
+    },
   };
 }
+
+type Fees = Omit<Limit, "gas">;
+// Paying an address with no code runs nothing, so the estimate is exact and room on top would only
+// leave money behind. Code can take another path when it runs for real. What a plain payment costs is
+// not fixed: on Sepolia it was 21,000 gas to a used address and 204,600 to a new one; BNB Chain
+// estimated 21,000 for both (2026-12-20).
+const withRoom = (gas: bigint, runsCode: boolean) => (runsCode ? (gas * 12n) / 10n : gas);
+
+/** The figures for a payment, from what the chain says now. */
+export function offerOf(to: Hex, amount: bigint | "all", balance: bigint, needed: bigint, fees: Fees, runsCode: boolean): SendOffer {
+  const { maxFeePerGas, maxPriorityFeePerGas } = fees;
+  const gas = withRoom(needed, runsCode);
+  const maxFee = gas * maxFeePerGas;
+  const value = amount === "all" ? balance - maxFee : amount;
+  if (value <= 0n || value + maxFee > balance) throw new Refused("The balance does not cover it", true);
+  return {
+    call: { to, data: "0x", value, limit: { gas, maxFeePerGas, maxPriorityFeePerGas } },
+    maxFee,
+    leaves: balance - value - maxFee,
+    runsCode,
+  };
+}
+
+// The agreed fee has room for the price to rise while it crosses the mixnet. Once half of that room
+// or more is gone, the payment could sit unmined and hold up everything after it.
+export const feeRose = (agreed: Fees, now: Fees) => now.maxFeePerGas > agreed.maxFeePerGas * 2n;
 
 async function openSession(account: OpenWallet["account"]): Promise<PoolSession> {
   const httpClient = new RoutedHttpClient();
