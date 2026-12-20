@@ -1,0 +1,365 @@
+import type { Hex } from "viem";
+import type { PendingNote } from "../sdk";
+import { ListUnconfirmed, oneTabAtATime, ProofFailed, type SentTransaction } from "./deposits";
+import type { Proven } from "./withdraw";
+
+/** Read from the pool's public log, where the withdrawal was found by its nullifier. */
+export type Withdrawn = {
+  hash: Hex;
+  block: Hex;
+  /** Everything that left the pool. */
+  total: Hex;
+  /** From the relay contract's own event in the same transaction, when it could still be read. */
+  paid?: { to: Hex; received: Hex; fee: Hex };
+};
+
+/** One withdrawal handed to the relayer. Saved sealed before it is sent, with the note it leaves behind. */
+export type Withdrawal = {
+  /** The deposit this money came from. */
+  deposit: Hex;
+  /** The commitment of the note that was spent. */
+  spends: Hex;
+  nullifier: Hex;
+  recipient: Hex;
+  amount: Hex;
+  fee: Hex;
+  change: PendingNote;
+  sentAt: number;
+  /** The chain's newest block when it was sent, and that block's time in seconds. */
+  fromBlock: Hex;
+  fromTime: number;
+  /** Unset until the chain has settled it. Only "succeeded" and "replaced" are final. */
+  outcome?: "succeeded" | "refused" | "lapsed" | "replaced";
+  withdrawn?: Withdrawn;
+};
+
+export type Spend = { nullifier: bigint; outputs: readonly bigint[]; withdrawn: Withdrawn };
+/** The relayer's signed price, already checked against what we asked for. */
+export type Price = { fee: bigint; total: bigint; prove(): Promise<Proven>; relay(proven: Proven): Promise<void> };
+export type Prepared = {
+  estimate(amount: bigint, recipient: Hex): Promise<bigint>;
+  price(amount: bigint, recipient: Hex): Promise<Price>;
+  /** Whether the pool's contracts would still accept a proof made from this. */
+  current(): Promise<boolean>;
+};
+
+/** What a withdrawal needs from outside. Nothing here may name our note, proof or transaction. */
+export type WithdrawalChain = {
+  reachable(): boolean;
+  prepare(note: PendingNote, onStep: (step: "history" | "approval") => void): Promise<Prepared>;
+  head(): Promise<{ block: bigint; time: number }>;
+  /** Every withdrawal by anyone since that block, and the time of the newest block read. */
+  spendsSince(block: bigint): Promise<{ spends: Spend[]; until: number }>;
+};
+
+export type WithdrawalJournal = { read(): Promise<Withdrawal[]>; write(all: Withdrawal[]): Promise<void> };
+
+export class NotApproved extends Error {
+  override name = "NotApproved";
+}
+/** The relayer read the request and would not send it. */
+export class RelayRefused extends Error {
+  override name = "RelayRefused";
+}
+/** The request never left this device. */
+export class NotSent extends Error {
+  override name = "NotSent";
+}
+
+export type WithdrawStep = "checking" | "history" | "approval" | "price" | "proving" | "sending" | "confirming";
+export type WithdrawProblem =
+  /** Nothing was sent. */
+  | "unreachable"
+  | "list-unconfirmed"
+  | "not-approved"
+  | "proof"
+  | "too-much"
+  | "fee-rose"
+  | "unsaved"
+  | "other-tab"
+  | "not-sent"
+  /** The relayer said no. */
+  | "refused"
+  /** It may have been sent, and is not onchain yet. */
+  | "unconfirmed"
+  | "lapsed"
+  | "replaced";
+
+export type Offer = { deposit: Hex; note: PendingNote; amount: bigint; recipient: Hex; maxFee: bigint };
+
+export type WithdrawalsState = {
+  loaded: boolean;
+  /** The deposit that the work, the offer or the problem is about. */
+  deposit: Hex | undefined;
+  working: { step: WithdrawStep; startedAt: number } | undefined;
+  problem: WithdrawProblem | undefined;
+  offer: Offer | undefined;
+  withdrawals: readonly Withdrawal[];
+};
+
+// A price is signed for one minute. Five minutes of chain time after sending, it is not coming.
+const LAPSES_AFTER_S = 300;
+
+const KEEPS_OFFER: ReadonlySet<WithdrawProblem> = new Set(["unreachable", "proof", "unsaved", "not-sent"]);
+
+class Stop extends Error {
+  readonly problem: WithdrawProblem;
+  constructor(problem: WithdrawProblem, cause?: unknown) {
+    super(problem, { cause });
+    this.problem = problem;
+  }
+}
+
+/** What is left of a deposit: the note that can be spent now, and the withdrawals that led to it. */
+export function remaining(deposit: PendingNote, withdrawals: readonly Withdrawal[]): { note: PendingNote; path: Withdrawal[] } {
+  const path: Withdrawal[] = [];
+  for (let note = deposit; ; ) {
+    const next = withdrawals.find(({ spends, outcome }) => outcome === "succeeded" && spends === note.commitment);
+    if (!next) return { note, path };
+    path.push(next);
+    note = next.change;
+  }
+}
+
+const unsettled = ({ outcome }: Withdrawal) => outcome === undefined;
+const key = ({ change }: Withdrawal) => change.commitment;
+
+type Options = { pollMs?: number; waitMs?: number; exclusive?: typeof oneTabAtATime };
+
+/**
+ * Withdraws privately through a relayer. Two steps, because the fee is only known after the work
+ * of getting ready: `begin` ends in an offer, and `confirm` sends it.
+ */
+export class Withdrawals {
+  #state: WithdrawalsState = {
+    loaded: false,
+    deposit: undefined,
+    working: undefined,
+    problem: undefined,
+    offer: undefined,
+    withdrawals: [],
+  };
+  #prepared: Prepared | undefined;
+  readonly #listeners = new Set<() => void>();
+  readonly #chain: WithdrawalChain;
+  readonly #journal: WithdrawalJournal;
+  readonly #pollMs: number;
+  readonly #waitMs: number;
+  readonly #exclusive: typeof oneTabAtATime;
+
+  constructor(chain: WithdrawalChain, journal: WithdrawalJournal, options: Options = {}) {
+    this.#chain = chain;
+    this.#journal = journal;
+    this.#pollMs = options.pollMs ?? 6_000;
+    this.#waitMs = options.waitMs ?? 180_000;
+    this.#exclusive = options.exclusive ?? oneTabAtATime;
+  }
+
+  get state(): WithdrawalsState {
+    return this.#state;
+  }
+
+  readonly subscribe = (listener: () => void) => {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  };
+
+  async load(): Promise<void> {
+    if (!this.#state.loaded) await this.#load().catch(() => undefined);
+  }
+
+  /** Gets everything ready and asks for the fee. Sends nothing to be mined. */
+  begin({ hash, note: deposited }: Required<Pick<SentTransaction, "hash" | "note">>, amount: bigint | "all", recipient: Hex): Promise<void> {
+    return this.#run(hash, async () => {
+      // An attempt we gave up on may have landed after all. Then the note is spent.
+      await this.#settle(this.#state.withdrawals.filter(({ deposit }) => deposit === hash));
+      const { note } = remaining(deposited, this.#state.withdrawals);
+      const prepared = await before(this.#prepare(note));
+      this.#step("price");
+      const held = BigInt(note.value);
+      const maxFee = withRoom(await before(prepared.estimate(amount === "all" ? held : amount, recipient)));
+      const asked = amount === "all" ? held - maxFee : amount;
+      if (asked <= 0n || asked + maxFee > held) throw new Stop("too-much");
+      this.#set({ offer: { deposit: hash, note, amount: asked, recipient, maxFee } });
+    });
+  }
+
+  cancel(): void {
+    if (!this.#state.working) this.#set({ offer: undefined, problem: undefined });
+  }
+
+  /** Sends what was offered, for no more than the fee that was shown. */
+  async confirm(): Promise<void> {
+    const { offer } = this.#state;
+    if (!offer) return;
+    const { deposit, note, amount, recipient, maxFee } = offer;
+    await this.#run(deposit, async () => {
+      // The other tab may have spent it since the offer was made.
+      if (this.#state.withdrawals.some((one) => one.spends === note.commitment && (unsettled(one) || one.outcome === "succeeded"))) {
+        throw new Stop("other-tab");
+      }
+      let prepared = this.#prepared;
+      if (!prepared || !(await before(prepared.current()))) prepared = await before(this.#prepare(note));
+      this.#step("price");
+      const { block, time } = await before(this.#chain.head());
+      const price = await before(prepared.price(amount, recipient));
+      if (price.fee > maxFee) {
+        const higher = withRoom(price.fee);
+        if (amount + higher > BigInt(note.value)) throw new Stop("too-much");
+        this.#set({ offer: { ...offer, maxFee: higher } });
+        throw new Stop("fee-rose");
+      }
+      this.#step("proving");
+      const proven = await before(price.prove());
+      const withdrawal: Withdrawal = {
+        deposit,
+        spends: note.commitment,
+        nullifier: proven.nullifier,
+        recipient,
+        amount: hex(amount),
+        fee: hex(price.fee),
+        change: proven.change,
+        sentAt: Date.now(),
+        fromBlock: hex(block),
+        fromTime: time,
+      };
+      const earlier = this.#state.withdrawals;
+      try {
+        await this.#record(withdrawal);
+      } catch (error) {
+        this.#set({ withdrawals: earlier });
+        throw new Stop("unsaved", error);
+      }
+      this.#step("sending");
+      try {
+        await price.relay(proven);
+      } catch (error) {
+        if (error instanceof NotSent) {
+          await this.#save(earlier);
+          throw new Stop("not-sent", error);
+        }
+        if (error instanceof RelayRefused) {
+          await this.#record({ ...withdrawal, outcome: "refused" });
+          throw new Stop("refused", error);
+        }
+        // No answer is not a "no". Only the pool's log can tell, so go and look.
+      }
+      await this.#confirm(withdrawal);
+    });
+    // Nothing left this device, so the same offer still stands.
+    const { problem } = this.#state;
+    if (problem && KEEPS_OFFER.has(problem)) this.#set({ offer });
+  }
+
+  /** Looks once more for a withdrawal that had no answer. Sends nothing. */
+  settle(): Promise<void> {
+    const open = this.#state.withdrawals.filter(unsettled);
+    const [first] = open;
+    if (!first) return Promise.resolve();
+    return this.#run(first.deposit, async () => {
+      this.#step("confirming");
+      await this.#settle(open);
+      const now = this.#state.withdrawals.find((one) => key(one) === key(first));
+      if (now && unsettled(now)) throw new Stop("unconfirmed");
+      if (now?.outcome === "lapsed" || now?.outcome === "replaced") throw new Stop(now.outcome);
+    });
+  }
+
+  async #run(deposit: Hex, work: () => Promise<void>): Promise<void> {
+    if (this.#state.working) return;
+    this.#set({ deposit, problem: undefined, offer: undefined });
+    this.#step("checking");
+    try {
+      const ran = await this.#exclusive(async () => {
+        await this.#load();
+        await work();
+        return true;
+      });
+      if (!ran) throw new Stop("other-tab");
+    } catch (error) {
+      this.#set({ problem: error instanceof Stop ? error.problem : "unreachable" });
+    } finally {
+      this.#set({ working: undefined });
+    }
+  }
+
+  async #prepare(note: PendingNote): Promise<Prepared> {
+    this.#prepared = undefined;
+    this.#prepared = await this.#chain.prepare(note, (step) => {
+      this.#step(step);
+    });
+    return this.#prepared;
+  }
+
+  async #confirm(withdrawal: Withdrawal) {
+    this.#step("confirming");
+    const giveUpAt = Date.now() + this.#waitMs;
+    for (;;) {
+      await this.#settle([withdrawal]).catch(() => undefined);
+      const now = this.#state.withdrawals.find((one) => key(one) === key(withdrawal));
+      if (now?.outcome === "succeeded") return;
+      if (now?.outcome === "lapsed" || now?.outcome === "replaced") throw new Stop(now.outcome);
+      if (Date.now() >= giveUpAt || !this.#chain.reachable()) throw new Stop("unconfirmed");
+      await new Promise((resolve) => setTimeout(resolve, this.#pollMs));
+    }
+  }
+
+  /** Compares these withdrawals with everything the pool has paid out since they were sent. */
+  async #settle(some: readonly Withdrawal[]) {
+    const waiting = some.filter(({ outcome }) => outcome !== "succeeded" && outcome !== "replaced");
+    if (waiting.length === 0) return;
+    const from = waiting.map(({ fromBlock }) => BigInt(fromBlock)).reduce((a, b) => (a < b ? a : b));
+    const { spends, until } = await this.#chain.spendsSince(from);
+    for (const one of waiting) {
+      const spend = spends.find(({ nullifier }) => nullifier === BigInt(one.nullifier));
+      if (spend) {
+        const ours = spend.outputs.includes(BigInt(one.change.commitment));
+        await this.#record(ours ? { ...one, outcome: "succeeded", withdrawn: spend.withdrawn } : { ...one, outcome: "replaced" });
+      } else if (unsettled(one) && until > one.fromTime + LAPSES_AFTER_S) {
+        await this.#record({ ...one, outcome: "lapsed" });
+      }
+    }
+  }
+
+  async #load() {
+    this.#set({ withdrawals: await this.#journal.read(), loaded: true });
+  }
+
+  #record(withdrawal: Withdrawal) {
+    const others = this.#state.withdrawals.filter((one) => key(one) !== key(withdrawal));
+    return this.#save([...others, withdrawal].sort((a, b) => a.sentAt - b.sentAt));
+  }
+
+  async #save(withdrawals: readonly Withdrawal[]) {
+    this.#set({ withdrawals });
+    await this.#journal.write([...withdrawals]);
+  }
+
+  #step(step: WithdrawStep) {
+    this.#set({ working: { step, startedAt: this.#state.working?.startedAt ?? Date.now() } });
+  }
+
+  #set(change: Partial<WithdrawalsState>) {
+    this.#state = { ...this.#state, ...change };
+    for (const listener of this.#listeners) listener();
+  }
+}
+
+const hex = (value: bigint): Hex => `0x${value.toString(16)}`;
+
+/** A quarter more than today's fee, so that a small rise in gas does not stop the withdrawal. */
+const withRoom = (fee: bigint) => (fee * 5n + 3n) / 4n;
+
+/** For work done before anything is sent. */
+async function before<T>(work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (error) {
+    if (error instanceof NotApproved) throw new Stop("not-approved", error);
+    if (error instanceof ListUnconfirmed) throw new Stop("list-unconfirmed", error);
+    if (error instanceof RelayRefused) throw new Stop("refused", error);
+    throw new Stop(error instanceof ProofFailed ? "proof" : "unreachable", error);
+  }
+}

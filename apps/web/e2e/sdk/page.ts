@@ -1,6 +1,8 @@
 import {
   AddressSchema,
   CryptoService,
+  EvmContextHashService,
+  EvmPayoutRoutingCodec,
   Groth16Prover,
   HttpASPDataProvider,
   MerkleService,
@@ -22,6 +24,7 @@ import { requestLog } from "../../src/net/requestLog";
 import { routedFetch } from "../../src/net/routedFetch";
 import { RoutedHttpClient } from "../../src/net/sdkHttpClient";
 import { readyTakeBack } from "../../src/wallet/takeBack";
+import { readyWithdrawal } from "../../src/wallet/withdraw";
 import { depositAndKeys } from "../../src/wallet/takeBack.fixture";
 
 // Test page for e2e/sdk.spec.ts: the real SDK, the real BSC addresses (docs/CONTEXT.md) and the
@@ -158,9 +161,50 @@ async function proveTakeBack() {
   };
 }
 
+/** A private withdrawal of 0.0005 plus a fee, with the app's own code and the real circuit. */
+async function proveWithdrawal() {
+  const { note, keys, history, approved, viewingPublicKey } = await depositAndKeys();
+  const readied = performance.now();
+  const ready = await readyWithdrawal(note, { ...keys, viewingPublicKey }, history, approved);
+  const recipient = privateKeyToAccount(generatePrivateKey()).address;
+  const routing = { recipient, feeRecipient: RELAYER.address, feeAmount: 1_000_000_000_000n, nativeGas: 0n };
+  const params = { processor: RELAYER.processorAddress, data: new EvmPayoutRoutingCodec().encode(routing) };
+  const total = 501_000_000_000_000n;
+  // Not timed here: the first proof also waits for 21 MB of files.
+  const { proof, noteData, change, nullifier } = await ready.prove({ total, params });
+  const readyMs = Math.round(performance.now() - readied);
+  const started = performance.now();
+  await ready.prove({ total, params });
+  const ms = Math.round(performance.now() - started);
+  const proofs = new ProofService({ circuitArtifacts: new SelfHostedCircuits(), groth16Prover: new Groth16Prover() });
+  const signals = proof.publicSignals.map((signal) => BigInt(signal));
+  const swapped = { ...params, data: new EvmPayoutRoutingCodec().encode({ ...routing, recipient: RELAYER.address }) };
+  const context = (to: typeof params) => BigInt(new EvmContextHashService().computeTransactContext(to, noteData));
+  const forSwapped = proof.publicSignals.map((signal, i) => (i === 7 ? toHex(context(swapped) % FIELD) : signal));
+  const secrets = [note.commitment, note.label, note.noteSecret, note.ownerAddress, change.value, change.label];
+  return {
+    ms,
+    readyMs,
+    verified: await proofs.verifyTransact(proof, 1, 1),
+    paysOut: signals[5] === total,
+    boundToRecipient: signals[7] === context(params) % FIELD,
+    verifiedForAnother: await proofs.verifyTransact({ ...proof, publicSignals: forSwapped }, 1, 1),
+    leftover: BigInt(change.value) === BigInt(note.value) - total && signals[1] === BigInt(change.commitment),
+    nullifierIsFirst: signals[0] === BigInt(nullifier),
+    namesTheDeposit: secrets.some((secret) => signals.includes(BigInt(secret))),
+  };
+}
+const FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+
 export type SdkTest = {
   createSession: typeof createSession;
   proveDeposit: typeof proveDeposit;
   proveTakeBack: typeof proveTakeBack;
+  proveWithdrawal: typeof proveWithdrawal;
 };
-(globalThis as unknown as { sdkTest: SdkTest }).sdkTest = { createSession, proveDeposit, proveTakeBack };
+(globalThis as unknown as { sdkTest: SdkTest }).sdkTest = {
+  createSession,
+  proveDeposit,
+  proveTakeBack,
+  proveWithdrawal,
+};

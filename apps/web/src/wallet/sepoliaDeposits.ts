@@ -31,7 +31,7 @@ import { sepoliaKeyList } from "./sepoliaKeyList";
 import { KeysUnconfirmed, readyTakeBack } from "./takeBack";
 import { NATIVE, SEPOLIA_ASP_URL, SEPOLIA_DEPLOYMENT, SEPOLIA_RELAYER, SEPOLIA_RPC, sepoliaClient } from "./sepolia";
 
-const PROOF_TIMEOUT_MS = 120_000;
+export const PROOF_TIMEOUT_MS = 120_000;
 const JOURNAL = "sepolia-transactions";
 
 const assets = parseAbi([
@@ -173,7 +173,7 @@ async function openSession(account: OpenWallet["account"]): Promise<PoolSession>
     .create();
 }
 
-function asProblem(error: unknown): never {
+export function asProblem(error: unknown): never {
   if (error instanceof KeysUnconfirmed) throw new ListUnconfirmed();
   throw error instanceof Error && /Proof|Witness/.test(error.name) ? new ProofFailed(error.message) : error;
 }
@@ -210,7 +210,7 @@ export function readReceipt(receipt: TransactionReceipt): Receipt {
   return read;
 }
 
-function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+export function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {

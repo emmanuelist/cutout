@@ -1,28 +1,36 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { formatEther, type Hex } from "viem";
+import type { Hex } from "viem";
 import { ApprovalStatus } from "./ApprovalStatus";
 import { readAmount } from "./amount";
 import { Elapsed } from "./Elapsed";
-import { clock, count } from "./format";
+import { clock, COIN, count, eth } from "./format";
 import { tunnel as appTunnel, type Tunnel } from "./net/tunnel";
 import { useApprovalChecks } from "./useApprovalChecks";
 import type { Approvals, Deposited } from "./wallet/approvals";
 import { feeReserve, type AccountFacts, type Deposits, type Problem, type Receipt, type SentTransaction, type Step } from "./wallet/deposits";
+import type { PendingNote } from "./sdk";
 import type { OpenWallet } from "./wallet/keys";
+import { remaining, type Withdrawals } from "./wallet/withdrawals";
+import { Withdraw, WithdrawalReceipts } from "./Withdraw";
 
-const COIN = "test ETH";
-const eth = (wei: bigint) => `${formatEther(wei)}\u00a0${COIN}`;
 
+type Parts = { deposits: Deposits; approvals: Approvals; withdrawals: Withdrawals };
 type Props = { wallet: OpenWallet; onLock: () => void; via?: Pick<Tunnel, "state" | "subscribe"> };
 
 export function DepositPanel({ wallet, onLock, via = appTunnel }: Props) {
-  const [parts, setParts] = useState<{ deposits: Deposits; approvals: Approvals } | "missing">();
+  const [parts, setParts] = useState<Parts | "missing">();
 
   useEffect(() => {
     let left = false;
-    Promise.all([import("./wallet/sepoliaDeposits"), import("./wallet/sepoliaApprovals")]).then(
-      ([{ sepoliaDeposits }, { sepoliaApprovals }]) => {
-        if (!left) setParts({ deposits: sepoliaDeposits(wallet), approvals: sepoliaApprovals() });
+    Promise.all([
+      import("./wallet/sepoliaDeposits"),
+      import("./wallet/sepoliaApprovals"),
+      import("./wallet/sepoliaWithdrawals"),
+    ]).then(
+      ([{ sepoliaDeposits }, { sepoliaApprovals }, { sepoliaWithdrawals }]) => {
+        if (left) return;
+        const approvals = sepoliaApprovals();
+        setParts({ deposits: sepoliaDeposits(wallet), approvals, withdrawals: sepoliaWithdrawals(wallet, approvals) });
       },
       () => {
         if (!left) setParts("missing");
@@ -38,8 +46,8 @@ export function DepositPanel({ wallet, onLock, via = appTunnel }: Props) {
       <div>
         <h2 id="wallet-title">Deposit</h2>
         <p>
-          On Sepolia, a test network. Test ETH is free and worth nothing, so you can try the whole
-          deposit without risking money.
+          On Sepolia, a test network. Test ETH is free and worth nothing, so you can try a
+          deposit and a private withdrawal without risking money.
         </p>
       </div>
       <Address address={wallet.address} />
@@ -50,7 +58,7 @@ export function DepositPanel({ wallet, onLock, via = appTunnel }: Props) {
         </p>
       )}
       {parts && parts !== "missing" && (
-        <DepositFlow {...parts} via={via}>
+        <DepositFlow {...parts} address={wallet.address} via={via}>
           <KeepSafe phrase={wallet.phrase} onLock={onLock} />
         </DepositFlow>
       )}
@@ -58,17 +66,23 @@ export function DepositPanel({ wallet, onLock, via = appTunnel }: Props) {
   );
 }
 
-type FlowProps = { deposits: Deposits; approvals: Approvals; via: Pick<Tunnel, "state" | "subscribe">; children?: ReactNode };
+type FlowProps = Parts & { address: string; via: Pick<Tunnel, "state" | "subscribe">; children?: ReactNode };
 
 /** The deposit itself, for a wallet that is open. The children wait until nothing is being sent. */
-export function DepositFlow({ deposits, approvals, via, children }: FlowProps) {
+export function DepositFlow({ deposits, approvals, withdrawals, address, via, children }: FlowProps) {
   const state = useSyncExternalStore(deposits.subscribe, () => deposits.state);
   const open = useSyncExternalStore(via.subscribe, () => via.state.phase === "open");
-  const { account, working, problem, transactions, receipts } = state;
+  const out = useSyncExternalStore(withdrawals.subscribe, () => withdrawals.state);
+  const { account, problem, transactions, receipts } = state;
+  const working = state.working;
+  const busy = working !== undefined || out.working !== undefined;
 
   useEffect(() => {
     void (open ? deposits.refresh() : deposits.load());
   }, [open, deposits]);
+  useEffect(() => {
+    void withdrawals.load().then(() => (open ? withdrawals.settle() : undefined));
+  }, [open, withdrawals]);
 
   const unsettled = transactions.find((tx) => !tx.outcome);
   const made = transactions.flatMap(({ hash, note, outcome }): Made[] =>
@@ -77,7 +91,7 @@ export function DepositFlow({ deposits, approvals, via, children }: FlowProps) {
       : [],
   );
   const inPool = made.filter(({ takenBack }) => !takenBack);
-  useApprovalChecks(approvals, inPool, open && !working);
+  useApprovalChecks(approvals, inPool, open && !busy);
   const trouble = problem && { ...PROBLEMS[problem], ...(state.task === "take-back" && TAKE_BACK_PROBLEMS[problem]) };
   const keysDone = transactions.some((tx) => tx.purpose === "viewing-key" && tx.outcome === "succeeded");
   return (
@@ -107,7 +121,10 @@ export function DepositFlow({ deposits, approvals, via, children }: FlowProps) {
         approvals={approvals}
         open={open}
         onCheck={() => void approvals.check(inPool)}
-        onTakeBack={open && !working && !unsettled ? (hash) => void deposits.takeBack(hash) : undefined}
+        withdrawals={withdrawals}
+        address={address}
+        busy={busy || unsettled !== undefined}
+        onTakeBack={(hash, left) => void deposits.takeBack(hash, left)}
       />
       {!open && !working && <p>Open the tunnel to read your balance and deposit. Nothing is sent while it is closed.</p>}
       {open && !working && unsettled && (
@@ -118,13 +135,13 @@ export function DepositFlow({ deposits, approvals, via, children }: FlowProps) {
           </button>
         </div>
       )}
-      {open && !working && !unsettled && (
+      {open && !busy && !unsettled && !out.offer && (
         <>
           <Balance account={account} reading={state.reading} failed={state.accountFailed} onRead={() => void deposits.refresh()} />
           {account && <Amount account={account} keysDone={keysDone} onDeposit={(value) => void deposits.deposit(value)} />}
         </>
       )}
-      {!working && children}
+      {!busy && children}
     </>
   );
 }
@@ -350,25 +367,42 @@ type ReceiptsProps = {
   approvals: Approvals;
   open: boolean;
   onCheck: () => void;
-  /** Missing while nothing new may be sent. */
-  onTakeBack: ((deposit: Hex) => void) | undefined;
+  withdrawals: Withdrawals;
+  address: string;
+  /** Nothing new may be sent now. */
+  busy: boolean;
+  onTakeBack: (deposit: Hex, left: PendingNote | undefined) => void;
 };
 
-function Receipts({ made, receipts, approvals, open, onCheck, onTakeBack }: ReceiptsProps) {
+function Receipts({ made, receipts, approvals, open, onCheck, withdrawals, address, busy, onTakeBack }: ReceiptsProps) {
+  const out = useSyncExternalStore(withdrawals.subscribe, () => withdrawals.state);
+  const { answers } = useSyncExternalStore(approvals.subscribe, () => approvals.state);
   return [...made].reverse().map(({ hash, note, takenBack }) => {
     const receipt = receipts.get(takenBack ?? hash);
+    const { note: left, path } = remaining(note, out.withdrawals);
+    const held = BigInt(left.value);
+    const waiting = out.withdrawals.some((one) => one.deposit === hash && !one.outcome);
+    const inPool = !takenBack && held > 0n;
     const amount = takenBack ? receipt?.returned : receipt?.deposited;
     const title = takenBack
       ? `${amount ? eth(amount.value) : "A deposit"} is back at your address.`
-      : amount
-        ? `${eth(amount.value)} is in the pool.`
-        : "A deposit from this wallet";
+      : held === 0n
+        ? "This deposit is withdrawn."
+        : amount
+          ? `${eth(path.length > 0 ? held : amount.value)} is in the pool.`
+          : "A deposit from this wallet";
     return (
       <article key={hash} className="receipt">
         <h3>{title}</h3>
         {receipt ? (
           <>
             <dl className="facts">
+              {path.length > 0 && amount && !takenBack && (
+                <div>
+                  <dt>Deposited</dt>
+                  <dd>{eth(amount.value)}</dd>
+                </div>
+              )}
               <div>
                 <dt>In block</dt>
                 <dd>{count(receipt.block)}</dd>
@@ -387,12 +421,24 @@ function Receipts({ made, receipts, approvals, open, onCheck, onTakeBack }: Rece
         ) : (
           <p>{open ? "Reading its receipt from Sepolia…" : "Open the tunnel to read its receipt from Sepolia."}</p>
         )}
-        {!takenBack && <ApprovalStatus hash={hash} approvals={approvals} open={open} onCheck={onCheck} />}
-        {!takenBack && onTakeBack && (
+        <WithdrawalReceipts path={path} />
+        {inPool && <ApprovalStatus hash={hash} approvals={approvals} open={open} onCheck={onCheck} />}
+        {inPool && (
+          <Withdraw
+            deposit={{ hash, note }}
+            held={held}
+            withdrawals={withdrawals}
+            from={address}
+            open={open}
+            allowed={answers.get(hash)?.approved === true && !busy}
+          />
+        )}
+        {inPool && open && !busy && !waiting && out.offer?.deposit !== hash && (
           <TakeBack
-            amount={eth(BigInt(note.value))}
+            amount={eth(held)}
+            exposes={path.length > 0}
             onConfirm={() => {
-              onTakeBack(hash);
+              onTakeBack(hash, path.length > 0 ? left : undefined);
             }}
           />
         )}
@@ -401,7 +447,14 @@ function Receipts({ made, receipts, approvals, open, onCheck, onTakeBack }: Rece
   });
 }
 
-function TakeBack({ amount, onConfirm }: { amount: string; onConfirm: () => void }) {
+type TakeBackProps = {
+  amount: string;
+  /** Part of it was withdrawn privately, and the pool would publish the note that links the two. */
+  exposes: boolean;
+  onConfirm: () => void;
+};
+
+function TakeBack({ amount, exposes, onConfirm }: TakeBackProps) {
   const [asking, setAsking] = useState(false);
   if (!asking) {
     return (
@@ -413,13 +466,20 @@ function TakeBack({ amount, onConfirm }: { amount: string; onConfirm: () => void
             setAsking(true);
           }}
         >
-          Take this deposit back
+          {exposes ? "Take the rest back" : "Take this deposit back"}
         </button>
       </div>
     );
   }
   return (
     <div className="take-back" role="group" aria-label="Take this deposit back">
+      {exposes && (
+        <p>
+          <strong className="bad">This would undo your private withdrawal.</strong> The pool would
+          publish a link between your deposit address and the address you withdrew to. To keep them
+          apart, withdraw the rest privately instead.
+        </p>
+      )}
       <p>
         The pool pays all {amount} back to your deposit address, whether or not 0xbow has approved it.
         You pay the network fee. It is public: anyone can see that this deposit went back to the address

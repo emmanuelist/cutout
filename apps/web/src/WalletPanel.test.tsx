@@ -7,6 +7,7 @@ import { Approvals, type ApprovalSources } from "./wallet/approvals";
 import type { TunnelState } from "./net/tunnel";
 import type { PendingNote } from "./sdk";
 import { Wallet } from "./wallet/wallet";
+import { Withdrawals, type Withdrawal, type WithdrawalChain } from "./wallet/withdrawals";
 import { WalletPanel } from "./WalletPanel";
 
 beforeEach(() => {
@@ -80,7 +81,20 @@ describe("the deposit", () => {
       labelOf: () => Promise.resolve(7n),
       ...change,
     });
-  const show = (state: Partial<DepositsState>, phase: "open" | "closed" = "open", approvals = asp()) => {
+  const relayer = (saved: Withdrawal[] = [], change: Partial<WithdrawalChain> = {}) =>
+    new Withdrawals(
+      {
+        reachable: () => true,
+        prepare: () => Promise.reject(new Error("timed out")),
+        head: () => Promise.resolve({ block: 1n, time: 1 }),
+        spendsSince: () => Promise.resolve({ spends: [], until: 1 }),
+        ...change,
+      },
+      { read: () => Promise.resolve(saved), write: () => Promise.resolve() },
+      { pollMs: 1, waitMs: 1, exclusive: (work) => work() },
+    );
+  const OWN = "0x00000000000000000000000000000000000000AB";
+  const show = (state: Partial<DepositsState>, phase: "open" | "closed" = "open", approvals = asp(), withdrawals = relayer()) => {
     const deposit = vi.fn();
     const settle = vi.fn();
     const takeBack = vi.fn();
@@ -90,6 +104,8 @@ describe("the deposit", () => {
       <DepositFlow
         deposits={deposits as unknown as Deposits}
         approvals={approvals}
+        withdrawals={withdrawals}
+        address={OWN}
         via={{ state: { phase } as TunnelState, subscribe: () => () => undefined }}
       />,
     );
@@ -139,11 +155,12 @@ describe("the deposit", () => {
     const { takeBack } = show(done);
     fireEvent.click(screen.getByRole("button", { name: "Take this deposit back" }));
     expect(screen.getByText(/anyone can see that this deposit went back/)).toBeTruthy();
+    expect(screen.queryByText(/undo your private withdrawal/)).toBeNull();
     expect(takeBack).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Keep it in the pool" }));
     fireEvent.click(screen.getByRole("button", { name: "Take this deposit back" }));
     fireEvent.click(screen.getByRole("button", { name: /^Take back 0\.001\stest ETH$/ }));
-    expect(takeBack).toHaveBeenCalledWith("0xbb");
+    expect(takeBack).toHaveBeenCalledWith("0xbb", undefined);
     cleanup();
     show(done, "closed");
     expect(screen.queryByRole("button", { name: "Take this deposit back" })).toBeNull();
@@ -174,6 +191,81 @@ describe("the deposit", () => {
     show(done, "open", asp({ download: () => Promise.reject(new Error("timed out")) }));
     expect(await screen.findByRole("heading", { name: "Approval not checked." })).toBeTruthy();
     expect(screen.queryByText(/Not approved yet/)).toBeNull();
+  });
+
+  const approvedList = () => asp({ download: () => Promise.resolve([7n]) });
+  const inPool = {
+    transactions: [{ ...sent, note: { commitment: "0x1", value: "0x38d7ea4c68000" } as unknown as PendingNote, outcome: "succeeded" as const }],
+    receipts: new Map([["0xbb", { succeeded: true, block: 12n, fee: 1n, deposited: { value: 1_000_000_000_000_000n, commitment: 1n } }]] as const),
+  };
+  const type = (label: RegExp, value: string) => {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  };
+
+  it("offers a private withdrawal only once the deposit is approved", async () => {
+    show(inPool);
+    expect(screen.queryByRole("button", { name: "Withdraw privately" })).toBeNull();
+    cleanup();
+    show(inPool, "open", approvedList());
+    expect(await screen.findByRole("button", { name: "Withdraw privately" })).toBeTruthy();
+  });
+
+  it("checks the address and the amount, then shows the fee before anything is sent", async () => {
+    const price = vi.fn(() => Promise.reject(new Error("not asked")));
+    const prepare = () => Promise.resolve({ estimate: () => Promise.resolve(4_000_000_000_000n), price, current: () => Promise.resolve(true) });
+    show(inPool, "open", approvedList(), relayer([], { prepare }));
+    fireEvent.click(await screen.findByRole("button", { name: "Withdraw privately" }));
+    const ask = () => fireEvent.click(screen.getByRole("button", { name: "See the fee" }));
+    const complaint = () => screen.getByRole("alert").textContent;
+    ask();
+    expect(complaint()).toMatch(/not a valid address/);
+    type(/Send it to/, "0x0000000000000000000000000000000000000000");
+    ask();
+    expect(complaint()).toMatch(/would be lost/);
+    type(/Send it to/, OWN.toLowerCase());
+    ask();
+    expect(complaint()).toMatch(/show that the two are linked/);
+    type(/Send it to/, "0x00000000000000000000000000000000000000cd");
+    type(/Amount to arrive/, "0.001");
+    ask();
+    expect(complaint()).toMatch(/Enter less/);
+    type(/Amount to arrive/, "0.0005");
+    ask();
+    const review = await screen.findByRole("group", { name: "Check the withdrawal" });
+    expect(review.textContent).toMatch(/0\.0005\stest ETH/);
+    expect(review.textContent).toMatch(/at most0\.000005\stest ETH/);
+    expect(price).not.toHaveBeenCalled();
+    // What was typed is still there after a change of mind.
+    fireEvent.click(screen.getByRole("button", { name: "Change it" }));
+    expect(screen.getByLabelText<HTMLInputElement>(/Amount to arrive/).value).toBe("0.0005");
+  });
+
+  it("shows a withdrawal as the pool recorded it, and what is left", async () => {
+    const change = { commitment: "0x2", value: "0x1c6bf52634000" } as unknown as PendingNote;
+    const done = {
+      deposit: "0xbb", spends: "0x1", nullifier: "0x3", recipient: "0x0a", amount: "0x1", fee: "0x1", change, sentAt: 1, fromBlock: "0x1", fromTime: 1,
+      outcome: "succeeded",
+      withdrawn: { hash: "0xee", block: "0x14", total: "0x1", paid: { to: "0x0c", received: "0x1b48eb57e0000", fee: "0x1" } },
+    } as const satisfies Withdrawal;
+    const { takeBack } = show(inPool, "open", asp(), relayer([done]));
+    expect(await screen.findByRole("heading", { name: /^0\.00048\stest ETH was withdrawn privately\.$/ })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /^0\.0005\stest ETH is in the pool\.$/ })).toBeTruthy();
+    expect(screen.getByText("0x0c")).toBeTruthy();
+    // What is left can still be taken back, and only that, with a warning about what it gives away.
+    fireEvent.click(screen.getByRole("button", { name: "Take the rest back" }));
+    expect(screen.getByText(/undo your private withdrawal/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Take back 0\.0005/ }));
+    expect(takeBack).toHaveBeenCalledWith("0xbb", change);
+  });
+
+  it("looks for an unanswered withdrawal, and offers nothing else for that deposit meanwhile", async () => {
+    const change = { commitment: "0x2", value: "0x1" } as unknown as PendingNote;
+    const lost = { deposit: "0xbb", spends: "0x1", nullifier: "0x3", recipient: "0x0a", amount: "0x1", fee: "0x1", change, sentAt: 1, fromBlock: "0x1", fromTime: 1 } as const;
+    show(inPool, "open", approvedList(), relayer([lost]));
+    expect(await screen.findByRole("heading", { name: "Not in the pool’s log yet." })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Look again" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Withdraw privately" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Take .* back$/ })).toBeNull();
   });
 
   it("looks again every minute until the deposit is approved, then stops", async () => {

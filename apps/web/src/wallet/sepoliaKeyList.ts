@@ -23,14 +23,19 @@ const asp = new HttpASPDataProvider({
   httpClient: new RoutedHttpClient(createRoutedFetch(tunnel, requestLog, DOWNLOAD_TIMEOUT_MS), DOWNLOAD_TIMEOUT_MS),
 });
 
-export const sepoliaKeyList: KeyList = {
-  saved: async () => (await snapshotCache.read(CACHE_KEY))?.keystoreLeaves,
+/** Public data, the same for everybody, and checked against the chain again before every use. */
+export const sepoliaHistory = {
+  saved: () => snapshotCache.read(CACHE_KEY),
   download: async () => {
     const snapshot = await asp.getEventSnapshot();
-    // Public data, and checked against the chain again before every use.
     await snapshotCache.write(CACHE_KEY, snapshot).catch(() => undefined);
-    return snapshot.keystoreLeaves;
+    return snapshot;
   },
+};
+
+export const sepoliaKeyList: KeyList = {
+  saved: async () => (await sepoliaHistory.saved())?.keystoreLeaves,
+  download: async () => (await sepoliaHistory.download()).keystoreLeaves,
   isKnownRoot: (root) =>
     sepoliaClient.readContract({
       address: SEPOLIA_DEPLOYMENT.keystoreAddress,

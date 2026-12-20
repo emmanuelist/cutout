@@ -52,3 +52,20 @@ test("proves that a deposit can go back to its owner, and to nobody else, withou
   expect(result).toEqual({ verified: true, paysOwner: true, forThisDeposit: true, verifiedForAnother: false });
   expect(await page.evaluate(() => (globalThis as unknown as Page).violations)).toEqual([]);
 });
+
+test("proves a private withdrawal that pays only the chosen address and names nothing of the deposit", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto("/");
+  const { ms, readyMs, ...result } = await page.evaluate(() => (globalThis as unknown as Page).sdkTest.proveWithdrawal());
+  console.log(`withdrawal proof in ${String(ms)} ms, ${String(readyMs)} ms with the files`);
+  expect(result).toEqual({
+    verified: true,
+    paysOut: true,
+    boundToRecipient: true,
+    verifiedForAnother: false,
+    leftover: true,
+    nullifierIsFirst: true,
+    namesTheDeposit: false,
+  });
+  expect(await page.evaluate(() => (globalThis as unknown as Page).violations)).toEqual([]);
+});

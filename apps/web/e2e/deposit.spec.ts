@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createPublicClient, createWalletClient, http, isAddress, parseEther, type Hex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
 import { GATEWAYS, NYM_DIRECTORY } from "../src/net/gateways.ts";
 
@@ -71,14 +71,15 @@ test("every visitor downloads the wallet's code, then the proving files, whateve
   });
   await page.goto("/");
   await expect.poll(() => files.sort(), { timeout: 60_000 }).toEqual(
-    ["deposit", "ragequit"].flatMap((name) => [`${name}/${name}.wasm`, `${name}/groth16_pkey.zkey`, `${name}/groth16_vkey.json`]).sort(),
+    ["deposit", "ragequit", "transact_1x1"].flatMap((name) => [`${name}/${name}.wasm`, `${name}/groth16_pkey.zkey`, `${name}/groth16_vkey.json`]).sort(),
   );
   expect(tooEarly).toBe(false);
 });
 
 // A real deposit of free test ETH over the real Nym network. Runs on request, not in CI:
 // SEPOLIA_FUNDER_KEY is a throwaway key that holds test ETH. Set SHOTS to a folder for screenshots,
-// APPROVAL_MINUTES to stay until 0xbow approves the deposit, and TAKE_BACK to take it out again.
+// APPROVAL_MINUTES to stay until 0xbow approves the deposit, WITHDRAW to send half of it privately
+// to a fresh address, and TAKE_BACK to take out what is left.
 const approvalMinutes = Number(process.env.APPROVAL_MINUTES ?? 0);
 const funderKey = process.env.SEPOLIA_FUNDER_KEY as Hex | undefined;
 test("live: deposits on Sepolia through Nym and shows the chain's receipt, also after a reload", async ({ page }) => {
@@ -172,28 +173,84 @@ test("live: deposits on Sepolia through Nym and shows the chain's receipt, also 
     await shot("approved");
   }
 
+  if (process.env.WITHDRAW) {
+    // A new address that has never held anything, so whatever is on it came from the pool.
+    const fresh = privateKeyToAccount(generatePrivateKey()).address;
+    const answers = new Map<string, string>();
+    const before = await chain.getTransactionCount({ address });
+    await waitFor(page.getByRole("button", { name: "Withdraw privately" }), 3);
+    await page.getByRole("button", { name: "Withdraw privately" }).click();
+    await page.getByLabel(/Send it to this address/).fill(fresh);
+    await page.getByLabel(/Amount to arrive/).fill("0.0005");
+    await shot("withdraw-ask");
+    const asked = Date.now();
+    const review = page.getByRole("group", { name: "Check the withdrawal" });
+    // A slow line needs several tries at the history; a person would press again too.
+    for (let tries = 0; tries < 3 && !(await review.isVisible()); tries++) {
+      await waitFor(page.getByRole("button", { name: "See the fee" }), 5);
+      await page.getByRole("button", { name: "See the fee" }).click();
+      if (tries === 0) {
+        await expect(page.getByRole("heading", { name: /Checking the approved list|Getting the pool’s history/ })).toBeVisible();
+        await shot("withdraw-history");
+      }
+      await expect(review.or(page.locator(".progress .bad"))).toBeVisible({ timeout: 1_200_000 });
+      answers.set(`try ${String(tries + 1)}`, await page.locator(".progress").allInnerTexts().then((texts) => texts.join(" | ")));
+    }
+    console.log(`fee after ${String(Math.round((Date.now() - asked) / 1000))} s:`, [...answers], (await review.innerText()).replace(/\n+/g, " | "));
+    await shot("withdraw-review");
+    const confirmed = Date.now();
+    await page.getByRole("button", { name: /^Withdraw 0\.0005\stest ETH$/ }).click();
+    const gone = page.getByRole("heading", { name: /^0\.0005\stest ETH was withdrawn privately\.$/ });
+    await expect(gone.or(page.locator(".progress .bad"))).toBeVisible({ timeout: 600_000 });
+    console.log(`withdrawal after ${String(Math.round((Date.now() - confirmed) / 1000))} s:`, (await page.locator("section.wallet").innerText()).replace(/\n+/g, " | "));
+    await expect(gone).toBeVisible();
+    await shot("withdraw-done");
+    const paid = /0x[0-9a-f]{64}/.exec(await page.locator(".withdrawn").innerText())?.[0] as Hex;
+    const settled = await chain.getTransactionReceipt({ hash: paid });
+    console.log("withdrawal tx:", paid, "gas:", settled.gasUsed, "sent by:", settled.from, "to:", fresh);
+    expect(settled.status).toBe("success");
+    expect(await chain.getBalance({ address: fresh })).toBe(parseEther("0.0005"));
+    // Nothing onchain names the depositor: not the sender, not the logs, not the call itself.
+    const { input } = await chain.getTransaction({ hash: paid });
+    const trace = JSON.stringify([settled.from, settled.to, settled.logs.map(({ topics, data }) => [topics, data]), input]).toLowerCase();
+    expect(trace).not.toContain(address.slice(2).toLowerCase());
+    expect(await chain.getTransactionCount({ address })).toBe(before);
+    // It is still there after a reload, from this device's own sealed record.
+    await page.reload();
+    await unlock(page);
+    await expect(gone).toBeVisible();
+    await page.getByRole("checkbox", { name: /Lighter tunnel/ }).check();
+    await waitFor(answer, 8);
+  }
+
   // Back out again, before any approval if it has not come yet. The history is about 5 MB here.
   if (process.env.TAKE_BACK) {
+    // What is left after a withdrawal, less the relayer's fee, is whatever the button says.
     const balanceBefore = await chain.getBalance({ address });
-    await waitFor(page.getByRole("button", { name: "Take this deposit back" }), 3);
-    await page.getByRole("button", { name: "Take this deposit back" }).click();
+    await waitFor(page.getByRole("button", { name: /^Take (this deposit|the rest) back$/ }), 3);
+    await page.getByRole("button", { name: /^Take (this deposit|the rest) back$/ }).click();
     await shot("take-back-ask");
     const asked = Date.now();
-    await page.getByRole("button", { name: /^Take back 0\.001\stest ETH$/ }).click();
-    await expect(page.getByRole("heading", { name: /Getting the pool’s list of keys/ })).toBeVisible();
-    await shot("take-back-list");
-    const back = page.getByRole("heading", { name: /^0\.001\stest ETH is back at your address\.$/ });
+    const taking = page.getByRole("button", { name: /^Take back 0\.\d+\stest ETH$/ });
+    const amount = /0\.\d+/.exec(await taking.innerText())?.[0] ?? "";
+    if (!process.env.WITHDRAW) expect(amount).toBe("0.001");
+    await taking.click();
+    if (!process.env.WITHDRAW) {
+      await expect(page.getByRole("heading", { name: /Getting the pool’s list of keys/ })).toBeVisible();
+      await shot("take-back-list");
+    }
+    const back = page.getByRole("heading", { name: /^0\.\d+\stest ETH is back at your address\.$/ });
     await expect(back.or(page.locator(".progress .bad"))).toBeVisible({ timeout: 1_200_000 });
     console.log(`take-back after ${String(Math.round((Date.now() - asked) / 1000))} s:`, (await page.locator("section.wallet").innerText()).replace(/\n+/g, " | "));
     await expect(back).toBeVisible();
     await shot("take-back-done");
-    const returned = /0x[0-9a-f]{64}/.exec(await page.locator(".receipt").innerText())?.[0] as Hex;
+    const returned = /0x[0-9a-f]{64}/.exec(await page.locator(".receipt > .facts").innerText())?.[0] as Hex;
     const settled = await chain.getTransactionReceipt({ hash: returned });
     const fee = settled.gasUsed * settled.effectiveGasPrice;
     console.log("take-back gas:", settled.gasUsed, "tx:", returned);
     expect(settled.status).toBe("success");
     // The whole deposit came back, less the network fee.
-    expect((await chain.getBalance({ address })) - balanceBefore).toBe(parseEther("0.001") - fee);
+    expect((await chain.getBalance({ address })) - balanceBefore).toBe(parseEther(amount) - fee);
   }
 
   const allowed = [new URL(NYM_DIRECTORY).hostname, ...GATEWAYS.map((gateway) => gateway.host)];

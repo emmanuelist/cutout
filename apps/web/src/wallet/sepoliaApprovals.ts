@@ -20,15 +20,17 @@ const asp = new HttpASPDataProvider({
   httpClient: new RoutedHttpClient(createRoutedFetch(tunnel, requestLog, DOWNLOAD_TIMEOUT_MS), DOWNLOAD_TIMEOUT_MS),
 });
 
+export const latestApprovedRoot = () =>
+  sepoliaClient.readContract({
+    address: SEPOLIA_DEPLOYMENT.aspRegistryAddress,
+    abi: registry,
+    functionName: "latestASPRoot",
+  });
+
 export const sepoliaApprovals = () => {
   const hashing = PoseidonHashService.create();
   return new Approvals({
-    chainRoot: () =>
-      sepoliaClient.readContract({
-        address: SEPOLIA_DEPLOYMENT.aspRegistryAddress,
-        abi: registry,
-        functionName: "latestASPRoot",
-      }),
+    chainRoot: latestApprovedRoot,
     download: async () => (await asp.getLeaves()).map(BigInt),
     computeRoot: async (labels) => {
       const hashService = await hashing;

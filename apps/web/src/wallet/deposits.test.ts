@@ -217,6 +217,19 @@ describe("taking a deposit back", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("takes back only what is left after a withdrawal, and checks the receipt against that", async () => {
+    const made: SentTransaction = { purpose: "deposit", raw: "0xaa", hash: "0xd1", nonce: 0, sentAt: 1, note: NOTE, outcome: "succeeded" };
+    const left = { commitment: "0x2b" } as unknown as PendingNote;
+    const prepareTakeBack = vi.fn<DepositChain["prepareTakeBack"]>(() => Promise.resolve(CALL));
+    for (const [commitment, problem] of [[43n, undefined], [42n, "mismatch"]] as const) {
+      const receipt: Receipt = { succeeded: true, block: 8n, fee: 1n, returned: { value: 2n, commitment, to: "0x0a" } };
+      const { deposits } = setup({ prepareTakeBack, receipt: () => Promise.resolve(receipt) }, [made]);
+      await deposits.takeBack("0xd1", left);
+      expect(prepareTakeBack.mock.lastCall?.[0]).toBe(left);
+      expect(deposits.state.problem).toBe(problem);
+    }
+  });
+
   it("does not say the money is back unless the pool recorded this deposit as returned", async () => {
     for (const returned of [undefined, { value: 5n, commitment: 1n, to: "0x0a" }] as const) {
       const { deposits } = setup({ receipt: () => Promise.resolve({ ...DONE, ...(returned && { returned }) }) }, [made]);

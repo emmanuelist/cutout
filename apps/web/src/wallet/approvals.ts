@@ -2,7 +2,7 @@ import type { Hex } from "viem";
 import type { PendingNote } from "../sdk";
 
 /** 0xbow's list of every approved deposit, whose root we computed and the chain confirmed. */
-export type ApprovedList = { root: bigint; labels: ReadonlySet<bigint> };
+export type ApprovedList = { root: bigint; labels: ReadonlySet<bigint>; inOrder: readonly bigint[] };
 
 export type ApprovalSources = {
   /** The root the pool's contracts accept withdrawals against. */
@@ -58,7 +58,7 @@ export class Approvals {
     if (this.#state.checking || deposits.length === 0) return;
     this.#set({ checking: { startedAt: Date.now() } });
     try {
-      const list = await this.#current();
+      const list = await this.confirmedList();
       const answers = new Map(this.#state.answers);
       for (const { hash, note } of deposits) {
         const approved = list.labels.has(await this.#sources.labelOf(note));
@@ -70,15 +70,20 @@ export class Approvals {
     }
   }
 
-  async #current(): Promise<ApprovedList> {
+  /** The list the pool accepts withdrawals against right now. Throws NotConfirmed if the chain has another. */
+  async confirmedList(): Promise<ApprovedList> {
     const from = this.#sources;
     if (this.#list && this.#list.root === (await from.chainRoot())) return this.#list;
     const labels = await from.download();
     const root = await from.computeRoot(labels);
     // Read after the download: the list may have moved on while it was on its way.
     if (root !== (await from.chainRoot())) throw new NotConfirmed();
-    this.#list = { root, labels: new Set(labels) };
+    this.#list = { root, labels: new Set(labels), inOrder: labels };
     return this.#list;
+  }
+
+  labelOf(note: PendingNote): Promise<bigint> {
+    return this.#sources.labelOf(note);
   }
 
   #set(change: Partial<ApprovalsState>) {
@@ -87,7 +92,9 @@ export class Approvals {
   }
 }
 
-class NotConfirmed extends Error {}
+export class NotConfirmed extends Error {
+  override name = "NotConfirmed";
+}
 
 const SLICE_MS = 12;
 

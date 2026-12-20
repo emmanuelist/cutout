@@ -14,6 +14,8 @@ export type SentTransaction = Signed & {
   note?: PendingNote;
   /** The deposit that this one takes back out of the pool. */
   takesBack?: Hex;
+  /** The note it takes, when part of the deposit was withdrawn before. */
+  takes?: Hex;
   /** Unset until the chain has settled it. "replaced" means another transaction took its place. */
   outcome?: "succeeded" | "reverted" | "replaced";
 };
@@ -201,22 +203,23 @@ export class Deposits {
     });
   }
 
-  /** Takes a deposit back to the address that made it, approved or not. */
-  takeBack(deposit: Hex): Promise<void> {
+  /** Takes a deposit, or what is left of it, back to the address that made it, approved or not. */
+  takeBack(deposit: Hex, left?: PendingNote): Promise<void> {
     return this.#run("take-back", async () => {
       const unsettled = this.open;
       await this.#settleOpen();
       if (unsettled && movesMoney(unsettled)) return;
       const { transactions } = this.#state;
-      const note = transactions.find(({ hash, outcome }) => hash === deposit && outcome === "succeeded")?.note;
-      if (!note || transactions.some((tx) => tx.takesBack === deposit && tx.outcome === "succeeded")) return;
+      const made = transactions.find(({ hash, outcome }) => hash === deposit && outcome === "succeeded")?.note;
+      const note = left ?? made;
+      if (!made || !note || transactions.some((tx) => tx.takesBack === deposit && tx.outcome === "succeeded")) return;
       this.#step("key-list");
       const call = await before(
         this.#chain.prepareTakeBack(note, deposit, () => {
           this.#step("proving");
         }),
       );
-      await this.#send("take-back", call, { takesBack: deposit });
+      await this.#send("take-back", call, { takesBack: deposit, takes: note.commitment });
     });
   }
 
@@ -264,7 +267,7 @@ export class Deposits {
     await this.#confirm(tx);
   }
 
-  async #send(purpose: Purpose, call: Call, about: Pick<SentTransaction, "note" | "takesBack"> = {}) {
+  async #send(purpose: Purpose, call: Call, about: Pick<SentTransaction, "note" | "takesBack" | "takes"> = {}) {
     this.#step(purpose);
     const signed = await before(this.#sign(call));
     const tx: SentTransaction = { ...signed, purpose, sentAt: Date.now(), ...about };
@@ -321,11 +324,11 @@ export class Deposits {
   }
 
   /** Whether the pool recorded what this transaction was for. */
-  #matches({ note, takesBack }: SentTransaction, { deposited, returned }: Receipt): boolean {
+  #matches({ note, takesBack, takes }: SentTransaction, { deposited, returned }: Receipt): boolean {
     if (note) return deposited?.commitment === BigInt(note.commitment);
     if (!takesBack) return true;
-    const taken = this.#state.transactions.find(({ hash }) => hash === takesBack)?.note;
-    return taken !== undefined && returned?.commitment === BigInt(taken.commitment);
+    const taken = takes ?? this.#state.transactions.find(({ hash }) => hash === takesBack)?.note?.commitment;
+    return taken !== undefined && returned?.commitment === BigInt(taken);
   }
 
   async #load() {
@@ -384,8 +387,8 @@ async function before<T>(work: Promise<T>): Promise<T> {
   }
 }
 
-// Two tabs depositing at once would sign two transactions for the same place in the queue.
-async function oneTabAtATime<T>(work: () => Promise<T>): Promise<T | undefined> {
+// Two tabs at once would sign two transactions for the same place in the queue, or spend one note twice.
+export async function oneTabAtATime<T>(work: () => Promise<T>): Promise<T | undefined> {
   return navigator.locks.request("cutout-deposit", { ifAvailable: true }, (lock) =>
     lock ? work() : Promise.resolve(undefined),
   );
