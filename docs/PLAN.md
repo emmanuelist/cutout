@@ -31,7 +31,7 @@ Buffer: 10% of the window, at least 2 hours and at most 24. Freeze: 80% of the w
 - [x] Routed fetch and tunnel in the app — done: open, read, close and reopen on the deployed app; the policy covers the Nym hosts; tests show nothing is sent with the tunnel down (E-007, D-014, D-015)
 - [x] Live routing report — done: every request shows host, route, status and time from the routed fetch itself, with direct connections listed beside it (E-008)
 - [x] BSC pool state seeded from the ASP snapshot — done: both roots, computed by the app, pass `isKnownRoot` in the deployed app (E-010, D-016)
-- [ ] The lens scene in the app, three variants on live requests — done when one is chosen, lines clear the labels at 320 and 375 px, and frame rate is measured on a real phone
+- [ ] The lens scene in the app, three variants on live requests — done when one is chosen, lines clear the labels at 320 and 375 px, and frame rate is measured on a real phone. Live (E-011, D-017); only the phone frame rate is left
 - [ ] Sepolia deposit from the UI — done when the receipt is shown from the chain
 
 ### M2 · Core claim

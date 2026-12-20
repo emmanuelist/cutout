@@ -10,7 +10,8 @@ Light means knowledge. Amber light is your IP and stops at the first of three gl
 layers. Sealed packets cross the dark. Teal light, the withdrawal side, starts only past the exit. The word in
 the dark is "Neither."
 
-- **Signature:** the lens scene. Each moving packet is a recorded request. A replay says it is a replay.
+- **Signature:** the lens scene. Each moving packet is a recorded request. A replay says it is a replay. A waiting packet
+  stays among the mix layers, because the app cannot see where it is (D-017).
 - **Accuracy:** the page host, the Nym directory and the entry gateway see your IP. The RPC, the approval service
   and the relayer are separate branches from the exit. Only the relayer leads to BNB Chain.
 - **Tunnel down:** the lenses go dark, packets stop, and the screen says nothing was sent and how to reconnect.

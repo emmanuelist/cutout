@@ -114,3 +114,11 @@ Append-only. To change a decision, add a new entry that supersedes it.
 **Alternatives:** Ship a snapshot with the site: smaller download, but stale within the hour. Trust the claimed root: a changed leaf would go unnoticed until a proof failed.
 **Consequences:** The first visit downloads about 1 MB through Nym. A known root can be an older one, so the block the service says it covers is still its claim: new entries it left out would be missed, though it cannot alter existing ones. The snapshot's lists of deposits, transfers and exits are not covered by this check.
 **Evidence:** E-010.
+
+## D-017 · The scene is the lenses, and it shows only what we know · 2026-12-20 · accepted (builder's decision)
+
+**Context:** D-011 chose moving light. Three versions were built in the app on live requests and compared ([desktop](design/scene-versions-desktop.png), [phone](design/scene-versions-phone.png)): the lenses, the product's split mark at full size, and an eye that never sees both sides.
+**Decision:** The lenses. The app knows when a request leaves and when its answer arrives, not where it is in between, so a waiting packet drifts among the mix layers and reaches its service only when an answer comes back. A failed or unsent request never reaches it. With the tunnel closed, the scene replays the Sepolia withdrawal from E-002 at 4x speed and says so.
+**Alternatives:** The mark and the eye: both removed from the code. Showing a packet move hop by hop: the app cannot see the hops, so it would be invented.
+**Consequences:** On a slow request the packets wait in the middle for several seconds, which is what is happening.
+**Evidence:** E-011.
