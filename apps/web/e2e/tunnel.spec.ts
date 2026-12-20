@@ -39,6 +39,16 @@ test("on a phone, the button to open the tunnel is fully on the first screen", a
   await expect(page.getByRole("button", { name: "Open the tunnel" })).toBeInViewport({ ratio: 1 });
 });
 
+test("when the app's script does not load, the page says so and offers a reload", async ({ page }) => {
+  await page.route("**/assets/*.js", (route) => route.abort());
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "reload the page" })).toBeVisible();
+  await page.unroute("**/assets/*.js");
+  await page.getByRole("link", { name: "reload the page" }).click();
+  await expect(page.getByRole("button", { name: "Open the tunnel" })).toBeVisible();
+  await expect(page.getByText("Loading the app")).toHaveCount(0);
+});
+
 // Uses the real Nym network, so it runs on request, not in CI: NYM_LIVE=light or NYM_LIVE=full.
 const live = process.env.NYM_LIVE;
 test("live: opens, reads BNB Chain through Nym, closes, and opens again", async ({ page }) => {
