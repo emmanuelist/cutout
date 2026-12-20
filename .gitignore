@@ -1,0 +1,22 @@
+# private: research, strategy, raw spike output
+internal/
+.env
+.env.*
+!.env.example
+*.key
+.key
+
+# build and tooling
+node_modules/
+dist/
+.vite/
+coverage/
+.playwright-mcp/
+playwright-report/
+test-results/
+.DS_Store
+
+# local-only agent config and keys
+CLAUDE.local.md
+.claude/settings.local.json
+*.pem

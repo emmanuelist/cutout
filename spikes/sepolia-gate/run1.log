@@ -1,0 +1,24 @@
+09:19:52 test wallet 0xfD0d7146E5D98FC3959F6E7bbd30f0CaA8b98031
+09:20:07 mixnet tunnel up in 15.4s
+09:20:23 exit IP differs from this machine's IP: true
+09:20:57 balance 0.05 SepoliaETH
+09:21:15 session created
+09:21:15 -> register_keystore
+09:22:14 ok register_keystore in 59.0s {"txs":["0x47528019895598d43d6aff666c604be3da051aea1d85ad9b48e1cd4bfaea82b4","0x44623b6fcc95be1c47c74b1dad5dc70373b1e5dbaea72e3d747c2bc5855eaa18"]}
+09:22:14 -> deposit
+09:22:38 ok deposit in 24.4s {"tx":"0x4fb40a58929c2ff6c94a9cc99e6cb2d67c4a75d26c932b5d8a08782cac25ab0e","commitment":"0x12eb4a0aeea79e8b0b1853f8ba5a55bc7d666ae3ae1c202a8eca7361cfccae09","fromBlock":"0xbcd52f"}
+09:22:38 -> asp_approval
+09:24:55   poll 1: note status PENDING
+09:29:40   poll 2: note status PENDING
+09:34:21   poll 3: note status PENDING
+09:39:10   poll 4: note status PENDING
+09:44:06   poll 5: note status PENDING
+09:44:06 still pending after 20 min this run; rerun later to keep waiting
+
+ROUTING REPORT (this run)
+  clearnet:nym-bootstrap validator.nymtech.net                           calls   19  errors 0  p50 1009 ms
+  clearnet:ip-check api.ipify.org                                        calls    1  errors 0  p50 0 ms
+  mixnet api.ipify.org                                                   calls    1  errors 0  p50 14729 ms
+  mixnet ethereum-sepolia-rpc.publicnode.com                             calls   80  errors 1  p50 1170 ms
+  mixnet relayer-v2-testing-149184580131.us-east1.run.app                calls    1  errors 0  p50 16192 ms
+  mixnet api-dev.0xbow.io                                                calls   20  errors 9  p50 42745 ms

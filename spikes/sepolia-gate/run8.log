@@ -1,0 +1,75 @@
+10:31:36 test wallet 0xfD0d7146E5D98FC3959F6E7bbd30f0CaA8b98031
+10:31:50 mixnet tunnel up in 13.6s
+10:31:57 exit IP differs from this machine's IP: true
+10:32:09 balance 0.048999929305312839 SepoliaETH
+10:32:16 using cached snapshot (block 12375445); verifying roots onchain
+10:32:18 snapshot over mixnet in 1.9s: 4783 state + 354 keystore leaves at block 12375445; both roots known onchain
+10:32:18 session created
+10:32:18 skip register_keystore (done earlier)
+10:32:18 skip deposit (done earlier)
+10:32:18 skip asp_approval (done earlier)
+10:32:18 -> relayed_withdraw
+10:32:18   warming: ASP approved list + state sync before asking for a quote
+10:33:02   ASP approved list fetched over mixnet: 8906 leaves in 36.4s
+10:37:11   > POST relayer-v2-testing-149184580131.us-east1.run.app/v1/quote/evm/11155111/receive
+10:37:11   retrying relayer-v2-testing-149184580131.us-east1.run.app once: stale connection (1 ms)
+10:37:11   > POST relayer-v2-testing-149184580131.us-east1.run.app/v1/quote/evm/11155111/receive
+10:37:14   < 201 relayer-v2-testing-149184580131.us-east1.run.app 3351 ms
+10:37:14   > POST ethereum-sepolia-rpc.publicnode.com/
+10:37:15   < 200 ethereum-sepolia-rpc.publicnode.com 623 ms
+10:37:15   > POST ethereum-sepolia-rpc.publicnode.com/
+10:37:16   < 200 ethereum-sepolia-rpc.publicnode.com 674 ms
+10:37:16   > GET api-dev.0xbow.io/association-set/root
+10:37:16   > POST ethereum-sepolia-rpc.publicnode.com/
+10:37:16   < 200 ethereum-sepolia-rpc.publicnode.com 752 ms
+10:37:16   > POST ethereum-sepolia-rpc.publicnode.com/
+10:37:16   > POST ethereum-sepolia-rpc.publicnode.com/
+10:37:17   < 200 api-dev.0xbow.io 1389 ms
+10:37:18   < 200 ethereum-sepolia-rpc.publicnode.com 1531 ms
+10:37:20   < 200 ethereum-sepolia-rpc.publicnode.com 3828 ms
+10:37:24   > POST relayer-v2-testing-149184580131.us-east1.run.app/v1/relay/evm/11155111/withdrawal
+10:37:26   < 202 relayer-v2-testing-149184580131.us-east1.run.app 2150 ms
+10:37:26   > POST ethereum-sepolia-rpc.publicnode.com/
+10:37:27   < 200 ethereum-sepolia-rpc.publicnode.com 904 ms
+10:37:27   > POST ethereum-sepolia-rpc.publicnode.com/
+10:37:28   < 200 ethereum-sepolia-rpc.publicnode.com 676 ms
+10:37:28   > POST ethereum-sepolia-rpc.publicnode.com/
+10:37:29   < 200 ethereum-sepolia-rpc.publicnode.com 809 ms
+10:37:29   > POST ethereum-sepolia-rpc.publicnode.com/
+10:37:29   < 200 ethereum-sepolia-rpc.publicnode.com 603 ms
+10:37:29   > POST ethereum-sepolia-rpc.publicnode.com/
+10:37:32   > POST ethereum-sepolia-rpc.publicnode.com/
+10:37:35   < 200 ethereum-sepolia-rpc.publicnode.com 3000 ms
+10:37:39   > POST ethereum-sepolia-rpc.publicnode.com/
+10:37:39   < 200 ethereum-sepolia-rpc.publicnode.com 743 ms
+10:37:43   > POST ethereum-sepolia-rpc.publicnode.com/
+10:37:44   < 200 ethereum-sepolia-rpc.publicnode.com 717 ms
+10:37:48   > POST ethereum-sepolia-rpc.publicnode.com/
+10:37:49   < 200 ethereum-sepolia-rpc.publicnode.com 630 ms
+10:37:53   > POST ethereum-sepolia-rpc.publicnode.com/
+10:37:54   < 200 ethereum-sepolia-rpc.publicnode.com 738 ms
+10:37:58   > POST ethereum-sepolia-rpc.publicnode.com/
+10:37:58   < 200 ethereum-sepolia-rpc.publicnode.com 778 ms
+10:37:58   < 200 ethereum-sepolia-rpc.publicnode.com 29202 ms
+10:38:02   > POST ethereum-sepolia-rpc.publicnode.com/
+10:38:03   < 200 ethereum-sepolia-rpc.publicnode.com 844 ms
+10:38:03   > POST ethereum-sepolia-rpc.publicnode.com/
+10:38:04   < 200 ethereum-sepolia-rpc.publicnode.com 997 ms
+10:38:04   > POST ethereum-sepolia-rpc.publicnode.com/
+10:38:08   < 200 ethereum-sepolia-rpc.publicnode.com 4241 ms
+10:38:08   quote -> receipt: 57.5s
+10:38:08   > POST ethereum-sepolia-rpc.publicnode.com/
+10:38:12   < 200 ethereum-sepolia-rpc.publicnode.com 3132 ms
+10:38:12 ok relayed_withdraw in 353.2s {"tx":"0x7ee19838d2e1dd87742e446f1a6f111c377ff85af2139972533393b1a85e07f9","recipient":"0x81993DE213104BFE658596e6a8076075e8DB9635","received":"500000000000000","requested":"500000000000000"}
+
+ERRORS
+  api-dev.0xbow.io GET ERR This operation was aborted after 239998 ms
+  relayer-v2-testing-149184580131.us-east1.run.app POST ERR hyper error: operation was canceled after 1 ms
+
+ROUTING REPORT (this run)
+  clearnet:nym-bootstrap validator.nymtech.net                           calls   10  errors 0  p50 829 ms
+  clearnet:ip-check api.ipify.org                                        calls    1  errors 0  p50 0 ms
+  mixnet api.ipify.org                                                   calls    1  errors 0  p50 5896 ms
+  mixnet ethereum-sepolia-rpc.publicnode.com                             calls   32  errors 0  p50 835 ms
+  mixnet relayer-v2-testing-149184580131.us-east1.run.app                calls    4  errors 1  p50 3351 ms
+  mixnet api-dev.0xbow.io                                                calls    6  errors 1  p50 7001 ms

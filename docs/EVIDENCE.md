@@ -1,0 +1,30 @@
+# Evidence
+
+Every public claim, and the proof behind it. Proofs are append-only. Claims are re-checked
+against live state before anything is published.
+
+## Claims
+
+| # | Claim (verbatim) | Appears in | Proof | Status | Checked |
+|---|---|---|---|---|---|
+| C-1 | No server sees both your IP and your withdrawal. | AGENTS.md (not yet public: README h1, repo description, form, video close) | E-001, E-002, E-003 cover parts; needs a BSC mainnet withdrawal from the deployed app, the CSP test on the deployed URL, artifacts preloaded, a wallet-free withdrawal, and the fail-closed test | unverified | 2026-12-20 |
+| C-2 | Cutout — a Privacy Pools wallet for BNB Chain that sends every request over the Nym mixnet. | AGENTS.md | needs the deployed app's routing report showing every request over Nym on BSC | unverified | 2026-12-20 |
+
+Known qualifiers C-1 must carry (from the break test): Nym's entry gateway sees your IP but not the withdrawal; the deposit is public onchain by design and uses your wallet; Nym bootstrap (validator.nymtech.net) is a declared clearnet request; onchain amount and timing linkage is out of scope; Cutout protects the network layer, not the BN254 proof system.
+
+## Proofs
+
+| # | Date | Claim | Proof | Commit |
+|---|---|---|---|---|
+| E-001 | 2026-12-20 | Every Cutout dependency is reachable over Nym from Node: 20 runs × 5 endpoints (echo, 0xbow relayer, 0xbow ASP, BSC eth_blockNumber, BSC eth_getLogs on PoolVault), 100/100 OK; tunnel 15.7 s; 5 dependent 4-call actions all OK in 6.2–9.3 s | `docs/evidence/E-001-nym-20run.json` (IP-free summary; script `spikes/nym-connectivity/spike.mjs`) | first commit |
+| E-002 | 2026-12-20 | Full Privacy Pools v2 flow on Sepolia with SDK 1.2.0, every RPC/ASP/relayer request over Nym: keystore registration, 0.001 ETH deposit, ASP approval, relayed withdrawal of exactly 0.0005 ETH to a fresh address, sent by the relayer | [withdrawal](https://sepolia.etherscan.io/tx/0x7ee19838d2e1dd87742e446f1a6f111c377ff85af2139972533393b1a85e07f9) · receipts `docs/evidence/E-002-sepolia-*.json` · script and logs `spikes/sepolia-gate/` | first commit |
+| E-003 | 2026-12-20 | In Chrome under an enforced CSP, mix-fetch reaches BSC RPC, ASP and the production relayer; direct fetch, XHR, beacon, WebSocket and image requests to them are blocked; after shutdown nothing is sent; with no Nym hosts allowed the Web Worker cannot connect at all | `docs/evidence/E-003-browser-csp.md` · `spikes/browser-csp/` | first commit |
+
+### E-002 transactions (Sepolia)
+
+| Step | Tx | Block | Sender |
+|---|---|---|---|
+| Keystore registration | 0x47528019895598d43d6aff666c604be3da051aea1d85ad9b48e1cd4bfaea82b4 | 12375340 | test wallet 0xfD0d…8031 |
+| Keystore registration | 0x44623b6fcc95be1c47c74b1dad5dc70373b1e5dbaea72e3d747c2bc5855eaa18 | 12375342 | test wallet |
+| Deposit 0.001 ETH | 0x4fb40a58929c2ff6c94a9cc99e6cb2d67c4a75d26c932b5d8a08782cac25ab0e | 12375345 | test wallet |
+| Relayed withdrawal 0.0005 ETH | 0x7ee19838d2e1dd87742e446f1a6f111c377ff85af2139972533393b1a85e07f9 | 12375692 | relayer 0x4ba5…f1f7 |

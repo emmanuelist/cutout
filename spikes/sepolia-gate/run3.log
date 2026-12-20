@@ -1,0 +1,23 @@
+10:07:22 test wallet 0xfD0d7146E5D98FC3959F6E7bbd30f0CaA8b98031
+10:07:34 mixnet tunnel up in 12.1s
+10:07:42 exit IP differs from this machine's IP: true
+10:07:56 balance 0.048999929305312839 SepoliaETH
+10:08:06 session created
+10:08:06 skip register_keystore (done earlier)
+10:08:06 skip deposit (done earlier)
+10:08:06 -> asp_approval
+10:13:00   poll 1: note status ACTIVE
+10:13:00 ok asp_approval in 294.6s {"polls":1,"approvedAfterDepositMin":"50.4"}
+10:13:00 -> relayed_withdraw
+10:13:00 FAILED: RelayerRequestFailed hyper error: operation was canceled
+
+ERRORS
+  relayer-v2-testing-149184580131.us-east1.run.app POST ERR hyper error: operation was canceled after 1 ms
+
+ROUTING REPORT (this run)
+  clearnet:nym-bootstrap validator.nymtech.net                           calls   10  errors 0  p50 952 ms
+  clearnet:ip-check api.ipify.org                                        calls    1  errors 0  p50 0 ms
+  mixnet api.ipify.org                                                   calls    1  errors 0  p50 7038 ms
+  mixnet ethereum-sepolia-rpc.publicnode.com                             calls  280  errors 0  p50 1114 ms
+  mixnet relayer-v2-testing-149184580131.us-east1.run.app                calls    2  errors 1  p50 8426 ms
+  mixnet api-dev.0xbow.io                                                calls    3  errors 0  p50 36618 ms

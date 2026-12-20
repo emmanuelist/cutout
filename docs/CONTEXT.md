@@ -1,0 +1,71 @@
+# Context
+
+Verified facts about everything this project depends on. Each entry says how it was
+verified, so no session has to re-derive it or trust training data. Read before
+touching an integration.
+
+## Platforms and environments
+
+| Name | Kind | ID | Endpoint | Explorer | Verified |
+|---|---|---|---|---|---|
+| BNB Smart Chain | EVM chain | 56 | `https://bsc-rpc.publicnode.com` (serves eth_getLogs for ~10,000 recent blocks; older needs an archive token) | bscscan.com | eth_getLogs probes 2026-12-20 |
+| Ethereum Sepolia | EVM testnet | 11155111 | `https://ethereum-sepolia-rpc.publicnode.com` (old logs pruned: "pruned history unavailable") | sepolia.etherscan.io | E-002, 2026-12-20 |
+| 0xbow ASP (production) | HTTP API | serves chain 56 | `https://api-v2.0xbow.io` | — | E-001; snapshot + leaves fetched 2026-12-20 |
+| 0xbow ASP (dev) | HTTP API | serves Sepolia | `https://api-dev.0xbow.io` | — | E-002 |
+| 0xbow relayer (production) | HTTP API | chain 56 | `https://relayer-v2-prod-149184580131.us-east1.run.app` | — | E-001, E-003 |
+| 0xbow relayer (testing) | HTTP API | Sepolia (and others) | `https://relayer-v2-testing-149184580131.us-east1.run.app` | — | E-002 |
+| Nym directory | HTTP API (clearnet bootstrap) | — | `https://validator.nymtech.net` | — | E-003 network log |
+
+## SDKs and APIs
+
+| Package / API | Pinned version | Calls we use | Verified in |
+|---|---|---|---|
+| Privacy Pools evm-sdk + core-sdk | 1.2.0, sdk-1.2.0 @ c06c4b9 (vendored, not on npm) | `PoolSessionBuilder.fromConfig({ chainId, deployment, rpcUrl, ownerAddress, protocolKeys, circuitArtifactsDir, relayers, persistentStorage, walletInteractor, deploymentBlock, stateLeafCacheSeed, keystoreLeafCacheSeed })` · `.withRpcInteractor(new ViemRPCInteractor({ publicClient }))` · `.withHttpClient(new HTTPClient({ timeout, retryAttempts }))` · `.withAspDataProvider(p)` · `session.registerKeystore()` · `prepareDeposit({ tokenId, value })` · `executeDeposit(prepared)` · `discoverNotes({ fromBlock })` · `exportAccount().notes` · `relayWithdraw({ inputCommitments, amount, tokenId, recipientAddress, selectedQuote })` · `new RelayerInteractor({ relayers, httpClient, addressSchema: AddressSchema }).getWithdrawalQuote(info, { asset, commit: true, recipient, extraGas: false, amount })` · `new CryptoService().deriveKeysFromSignature({ signature, signerAddress, revocableKeyIndex, addressHash })` · `PoseidonHashService.create()` | vendored source; exercised in `spikes/sepolia-gate/run.mjs` (E-002) |
+| @nymproject/mix-fetch | 3.1.2 (mix-tunnel 0.3.7) | `setupMixTunnel({ connectTimeoutMs, preferredGateway, storagePassphrase })` · `mixFetch(url, init)` · `getTunnelState()` · `disconnectMixTunnel()` | `node_modules/@nymproject/mix-tunnel/dist/esm/types.d.ts`; E-001, E-003 |
+| viem | 2.45.3 (the SDK's exact pin) | `http(url, { fetchFn, timeout })` · `createPublicClient` · `createWalletClient` | E-002 |
+| ASP HTTP | — | `/association-set/root?chainId&entrypoint` · `/association-set/leaves?chainId&entrypoint` · `/{chainId}/public/event-snapshot/payload?entrypoint` · `/labels/{labelHash}/status` · `/public-key` | vendored `HttpASPDataProvider.ts`; live calls 2026-12-20 |
+| Relayer HTTP | — | `GET /v1/details` · `POST /v1/quote/evm/{chainId}/receive` · `POST /v1/relay/evm/{chainId}/withdrawal` | E-002 call timeline |
+
+## Contracts we call
+
+| Name | Address | Source of address | Verified how |
+|---|---|---|---|
+| BSC Entrypoint | 0xca1e072236D231130059eeA6Bfceb7F4e9a1F0C3 | docs.privacypools.com/deployments/bnb | `poolVault()` → PoolVault below (cast, 2026-12-20) |
+| BSC PoolVault | 0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed | docs + Entrypoint | `keystore()`, `aspRegistry()` read onchain |
+| BSC Keystore | 0x6E463391c79b7e1A88eF26E0B023f9A6C9938a71 | PoolVault.keystore() | onchain read |
+| BSC ASPRegistry | 0x259C0BEa1d783c202509BD3b2688d23b8AEf58B0 | PoolVault.aspRegistry() | onchain read |
+| BSC PrivacyPoolRelay | 0x01a8Fa4dbb60187aD8d3c3d08E7Fb8C14198A461 | docs | unverified onchain |
+| BSC RelaySwaps | docs say 0xd0395c08DD8eA7671a7A65bDca8E473e8E8260a8; the team's own test file says 0x5936aEfB2134550F3f526d65E984620582D270E7 | conflicting | **unresolved**; not needed for withdrawals |
+| BSC native asset config | `assets(0xEeee…EEeE)` = enabled, min 0.02 BNB, vetting fee 0, max relay fee 2 BNB | Entrypoint | cast, 2026-12-20 |
+| Sepolia Entrypoint (testing relayer's) | 0x3191ED61Bc961667f368600caf147F08CffA2559 | relayer `/v1/details` | onchain; native min 1 wei |
+| Sepolia PoolVault | 0x4DECEef285a24CA05999870887C895042731D7cB (deployed block 10956341) | Entrypoint.poolVault(); Blockscout creation tx | E-002 |
+| Sepolia Keystore | 0x5b8883a2F8339560d8ebFeaabf93Ce4e7056c4cA | PoolVault.keystore() | E-002 |
+| Sepolia ASPRegistry | 0x836aCbf56832FD11492E4a4ba1BA40F6e361df66 | PoolVault.aspRegistry() | E-002 |
+| Sepolia relay contract / relayer EOA | 0x87a5BFbAd7cA6B1FF3d9E631877B5930f17C24B0 / 0x4Ba5fF376865b370790A56276C63e7984DCFf1f7 | `/v1/details` | E-002 withdrawal receipt |
+
+Note: the SDK's built-in Sepolia table (`DEPLOYMENTS`, "v9", Entrypoint 0xEB3e…ca9a) is a different deployment from the one the testing relayer serves. Always pass `deployment` explicitly.
+
+## Traps
+
+- The SDK's chain allowlist (`SUPPORTED_CHAIN_IDS`: Sepolia, Arbitrum, Base) is enforced only in `ViemRPCInteractor.create` when `chain` is passed. Build the interactor with `new ViemRPCInteractor({ publicClient })` and pass `deployment` explicitly; the team's own BSC mainnet test does the same. (vendored `ViemRPCInteractor.ts`, `schemas/RPCInteractor.ts`)
+- `PoolSessionBuilder` refuses `aspUrl` together with `withAspDataProvider`: pass one. (E-002 run 7)
+- Relayer quotes expire 60 s after issue. Anything slow (ASP approved list, state sync, proof) must happen before the quote. (E-002 run 5: refused with `FeeCommitmentExpired` after 137 s)
+- Over Nym, the SDK marks an approved note `PENDING` until its approved-list download succeeds ("Unreadable evidence keeps the note PENDING"). (E-002 run 1; `PoolSessionNoteDiscovery.ts`)
+- The ASP approved list holds label **hashes** (Poseidon of the label). `/labels/{x}/status` expects the hash; the raw label returns `"unknown"`.
+- The production ASP snapshot has no `poolState`; verify with the last leaf's `root`. Sizes 2026-12-20: BSC snapshot 1.03 MB, approved list 127 KB; Sepolia snapshot 4.9 MB, list 0.7 MB.
+- mix-fetch throughput measured ~12 KB/s for large bodies (4.9 MB in 407 s). A first request to a new host costs 9–23 s.
+- `hyper error: operation was canceled` within ~1 ms = a pooled connection the server already closed; the request was not sent. Retry once. (E-002 runs 3, 5, 8)
+- A Nym exit can be dead (every request times out) while the internet is fine. Rebuild the tunnel. (E-002 run 6)
+- The SDK's default HTTP timeout (15 s) retries POST relay and can re-submit a landed transaction (the team's own test notes). Use `retryAttempts: 0` and a long timeout.
+- Public IPFS gateways (ipfs.io, dweb.link) return 429 for circuit artifacts; self-host them. SHA-256 pins are in the SDK's `DEFAULT_CIRCUIT_MANIFEST`.
+- Chrome does not deliver a Web Worker's CSP violations to the page, so a report-only CSP shows nothing for mix-fetch. Test in enforce mode. (E-003)
+- mix-tunnel restores client keys from IndexedDB unencrypted by default; reusing them lets a gateway link sessions. Use `storagePassphrase` or a fresh identity. (E-003 console)
+- A static Next.js 16.5.3 export contains 7 inline scripts. (D-003)
+
+## Environment
+
+| Var | Purpose | Where to get it |
+|---|---|---|
+| `WORK_DIR` | sepolia-gate spike working dir (throwaway key, notes, artifacts); outside the repo | local |
+| `PP_SDK` | path to the monorepo `packages/` at c06c4b9, built | `git clone` 0xbow-io/privacy-pools-v2-monorepo, checkout `sdk-1.2.0` |
+| `NYM_MIX_FETCH` | path to mix-fetch 3.1.2 `dist/index.js` for the Node spike | `spikes/nym-connectivity` after `npm install` |

@@ -1,0 +1,50 @@
+# Decisions
+
+Append-only. To change a decision, add a new entry that supersedes it.
+
+## D-001 · Build Cutout: a Privacy Pools v2 client for BNB Chain with every request over Nym · 2026-12-20 · accepted
+
+**Context:** The BNB Privacy Hackathon offers a Nym track (network-flow coverage, routing report, end-to-end on BNB Chain) and a Privacy Pools track (usefulness, v2 features). Privacy Pools hides the onchain link between deposit and withdrawal, but the RPC, ASP and relayer still see the user's IP on every request. A Privacy Pools user reported (Telegram, 2026-12-13) that opening the site over Tor often crashes their Tor client.
+**Decision:** Build Cutout, a Privacy Pools v2 client for BNB Chain (chain 56) that routes every network request through the Nym mixnet with `@nymproject/mix-fetch`, enforced by a strict CSP, failing closed, with a live routing report. Claim: "No server sees both your IP and your withdrawal."
+**Alternatives:** Zama confidential payments on BSC testnet with Nym routing (kept as fallback); a NEAR Intents confidential-intents app via OutLayer (testable on mainnet only, and its docs state that solvers see plaintext intents).
+**Consequences:** Depends on 0xbow's live BSC deployment, ASP and relayer, and on Nym's network. Revisit if the BSC pool is paused, or the proof system changes with no SDK release, by 2027-01-05 (BN254 warning, 2026-12-06).
+**Evidence:** E-001, E-002, E-003.
+
+## D-002 · Sprint foundation profile · 2026-12-20 · accepted
+
+**Context:** One builder.
+**Decision:** Work items as a checklist in docs/PLAN.md; small commits to `main` that pass the gate; no GitHub labels or milestones.
+**Alternatives:** Full profile (issues, branches, PRs), which adds overhead with no second builder to coordinate.
+**Consequences:** Switch to full if a second builder joins.
+
+## D-003 · Vite 8 + React 19 static single-page app, not the Next.js starter · 2026-12-20 · accepted
+
+**Context:** The claim rests on a strict CSP with no `unsafe-inline`. A static export of Next.js 16.5.3 (built 2026-12-20 to check) contains 7 inline scripts, which would need per-build hashes in the policy.
+**Decision:** A Vite static SPA with no backend. `script-src 'self' 'wasm-unsafe-eval'`. The thesis, context line and lede are written into the static `index.html`, so AI screens and link previews read them without JavaScript.
+**Alternatives:** Next.js with build-time script hashes (fragile, changes every build); Next.js with nonces (needs a server, and a server would see the user's IP).
+**Consequences:** No server rendering; the starter's CI, audit and link-preview pieces are adopted by hand.
+
+## D-004 · License: GPL-3.0-or-later · 2026-12-20 · accepted (builder's decision)
+
+**Context:** The Privacy Pools SDK (MIT) depends on snarkjs (GPL-3.0), and Cutout self-hosts the circuit artifacts (GPL-3.0-or-later per the monorepo LICENSE).
+**Decision:** Cutout is GPL-3.0-or-later. The vendored SDK keeps its MIT notice.
+**Alternatives:** MIT for our code, which is incompatible in practice once bundled with GPL components.
+
+## D-005 · Vendor the Privacy Pools SDK at sdk-1.2.0 c06c4b9 · 2026-12-20 · accepted
+
+**Context:** SDK 1.2.0 is not published to npm (`@privacy-pools-v2/evm-sdk` returns 404). The code checked in E-002 is branch `sdk-1.2.0`, commit c06c4b9 (2026-12-10).
+**Decision:** Vendor `core-sdk` and `evm-sdk` source at that commit into `vendor/pp-sdk`, unmodified; any patch gets its own DECISIONS entry.
+**Consequences:** Upgrades are manual; watch the monorepo for circuit or contract changes (BN254).
+
+## D-006 · Seed the state and keystore trees from the ASP snapshot, verified onchain · 2026-12-20 · accepted
+
+**Context:** A withdrawal rebuilds the state tree from logs since deployment. The free Sepolia RPC has pruned them; free RPCs cap getLogs at 50–1400 blocks; the free BSC RPC serves only ~10,000 recent blocks without an archive token.
+**Decision:** Seed `stateLeafCacheSeed` and `keystoreLeafCacheSeed` from the ASP event snapshot, accepted only if the latest roots pass `isKnownRoot` on PoolVault and Keystore. Cache the snapshot locally; refresh when older than ~1 h.
+**Alternatives:** A paid archive RPC (needs an account, and its provider would see the scan pattern); scanning in small chunks (~1,000 calls over the mixnet).
+**Consequences:** A wrong snapshot can only produce an invalid proof, not a theft: the contracts check the root. The ASP learns nothing new: the snapshot is the same public file for every user.
+**Evidence:** E-002 (Sepolia), CONTEXT.md (BSC check).
+
+## D-007 · Hold the BSC mainnet deposit · 2026-12-20 · accepted (builder's decision)
+
+**Context:** Approval time on BSC can only be measured with our own deposit (~0.02 BNB float, recoverable by withdrawal or ragequit, minus cents). Risks while parked: BN254, upgradeable contracts, key loss.
+**Decision:** No mainnet deposit until the builder says go. Before it: ragequit tested on Sepolia, keys backed up, the money parked for the shortest time possible.

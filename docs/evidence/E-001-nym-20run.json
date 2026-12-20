@@ -1,0 +1,74 @@
+{
+ "started": "2026-12-20T02:35:01.697Z",
+ "finished": "2026-12-20T02:39:30.566Z",
+ "runs": 20,
+ "node": "v26.14.0",
+ "package": "@nymproject/mix-fetch@3.1.2",
+ "tunnel_setup_ms": 15708,
+ "first_request": {
+  "name": "echo_ip",
+  "ok": true,
+  "status": 200,
+  "ms": 10427
+ },
+ "mixnet": {
+  "echo_ip": {
+   "ok": "20/20",
+   "p50_ms": 1381,
+   "p95_ms": 1688,
+   "max_ms": 1688,
+   "errors": []
+  },
+  "relayer_details": {
+   "ok": "20/20",
+   "p50_ms": 1818,
+   "p95_ms": 10189,
+   "max_ms": 10189,
+   "errors": []
+  },
+  "asp_public_key": {
+   "ok": "20/20",
+   "p50_ms": 1414,
+   "p95_ms": 13930,
+   "max_ms": 13930,
+   "errors": []
+  },
+  "rpc_block_number": {
+   "ok": "20/20",
+   "p50_ms": 1305,
+   "p95_ms": 8664,
+   "max_ms": 8664,
+   "errors": []
+  },
+  "rpc_get_logs": {
+   "ok": "20/20",
+   "p50_ms": 1300,
+   "p95_ms": 3928,
+   "max_ms": 3928,
+   "errors": []
+  }
+ },
+ "ip_differs_from_clearnet": true,
+ "sequential_user_action": [
+  {
+   "ok": true,
+   "total_ms": 9281
+  },
+  {
+   "ok": true,
+   "total_ms": 6831
+  },
+  {
+   "ok": true,
+   "total_ms": 6234
+  },
+  {
+   "ok": true,
+   "total_ms": 6403
+  },
+  {
+   "ok": true,
+   "total_ms": 6200
+  }
+ ]
+}
