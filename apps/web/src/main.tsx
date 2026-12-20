@@ -15,7 +15,13 @@ createRoot(root).render(
 );
 
 // Every visitor downloads the proving files, whatever they came to do, so asking for them tells
-// this site's host nothing. A file that fails here is tried again when a proof needs it.
+// this site's host nothing. The wallet's code comes first and the files one at a time, because a
+// slow line that carries them all at once keeps the wallet waiting. One that fails here is tried
+// again when it is needed.
+async function downloadAhead() {
+  await import("./wallet/keys").catch(() => undefined);
+  for (const path of CIRCUIT_FILES) await ownFile(path).catch(() => undefined);
+}
 addEventListener("load", () => {
-  for (const path of CIRCUIT_FILES) ownFile(path).catch(() => undefined);
+  void downloadAhead();
 });

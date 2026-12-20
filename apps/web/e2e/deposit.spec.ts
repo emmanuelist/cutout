@@ -56,16 +56,24 @@ test("makes a wallet, keeps it sealed, and opens it again after a reload, sendin
   expect([...hosts]).toEqual([]);
 });
 
-test("every visitor downloads the proving files, whatever they came to do", async ({ page }) => {
+test("every visitor downloads the wallet's code, then the proving files, whatever they came to do", async ({ page }) => {
   test.setTimeout(90_000);
   const files: string[] = [];
+  let codeArrived = false;
+  let tooEarly = false;
+  page.on("requestfinished", (request) => {
+    if (/\/assets\/sdk-.*\.js$/.test(request.url())) codeArrived = true;
+  });
   page.on("request", (request) => {
-    if (request.url().includes("/circuits/")) files.push(new URL(request.url()).pathname.replace("/circuits/", ""));
+    if (!request.url().includes("/circuits/")) return;
+    tooEarly ||= !codeArrived;
+    files.push(new URL(request.url()).pathname.replace("/circuits/", ""));
   });
   await page.goto("/");
   await expect.poll(() => files.sort(), { timeout: 60_000 }).toEqual(
     ["deposit", "ragequit"].flatMap((name) => [`${name}/${name}.wasm`, `${name}/groth16_pkey.zkey`, `${name}/groth16_vkey.json`]).sort(),
   );
+  expect(tooEarly).toBe(false);
 });
 
 // A real deposit of free test ETH over the real Nym network. Runs on request, not in CI:
