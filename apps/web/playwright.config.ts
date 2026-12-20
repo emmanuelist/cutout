@@ -15,10 +15,19 @@ export default defineConfig({
   // Tests the production build under the enforced CSP. Set CUTOUT_URL to test a deployed origin.
   webServer: process.env.CUTOUT_URL
     ? undefined
-    : {
-        command: `pnpm build && pnpm preview --port ${PORT} --strictPort`,
-        url: `http://localhost:${PORT}`,
-        reuseExistingServer: !process.env.CI,
-        timeout: 120_000,
-      },
+    : [
+        {
+          command: `pnpm build && pnpm preview --port ${PORT} --strictPort`,
+          url: `http://localhost:${PORT}`,
+          reuseExistingServer: !process.env.CI,
+          timeout: 120_000,
+        },
+        {
+          command:
+            "pnpm exec vite build -c vite.sdk-test.config.ts && pnpm exec vite preview -c vite.sdk-test.config.ts --port 4174 --strictPort",
+          url: "http://localhost:4174",
+          reuseExistingServer: !process.env.CI,
+          timeout: 120_000,
+        },
+      ],
 });

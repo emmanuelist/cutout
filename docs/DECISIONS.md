@@ -83,3 +83,11 @@ Append-only. To change a decision, add a new entry that supersedes it.
 **Context:** The line said Cutout sends "every request" over the mixnet. Opening the tunnel makes direct requests to the Nym directory (10 in the E-002 run), and the page itself loads directly.
 **Decision:** "Cutout — a Privacy Pools wallet for BNB Chain that sends every wallet request over the Nym mixnet." Wallet requests are the RPC, approval service and relayer calls. The direct ones stay listed in the routing report. The thesis is unchanged.
 **Consequences:** C-2 now carries this wording. Same-origin circuit files are not wallet requests: they are preloaded and identical for every visitor.
+
+## D-013 · How the SDK is bundled for the browser · 2026-12-20 · accepted
+
+**Context:** Bundled as is, the vendored SDK crashed the page on load: circomlibjs's entry point pulls in an EdDSA module that needs Node's `Buffer`. The app and the SDK also resolved two copies of viem 2.45.3, and zod's probe for `new Function` raised a policy violation on every load.
+**Decision:** The SDK source stays unmodified. `apps/web/vite.sdk.ts` points `circomlibjs` at its own Poseidon module, the only part the SDK uses. `pnpm-workspace.yaml` drops the optional, types-only peers that split viem. The app imports the SDK only through `src/sdk.ts`, which turns on zod's `jitless` mode first; lint enforces it. Circuit files come from our origin through `src/circuits.ts`, checked against the SDK's pinned SHA-256.
+**Alternatives:** A `Buffer` polyfill: more code in the bundle to keep code we never call. Patching the SDK: breaks the byte-for-byte check against upstream.
+**Consequences:** The SDK adds about 1.3 MB gzipped, so it loads after the first screen, not with it. The app's own policy gains the two sources when the app first runs the SDK (D-010).
+**Evidence:** E-006.

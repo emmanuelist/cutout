@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { CSP } from "./src/csp.ts";
+import { sdkResolve } from "./vite.sdk.ts";
 
 // The commit this bundle was built from, shown in the page footer as build provenance.
 function buildCommit(): string {
@@ -16,6 +17,7 @@ function buildCommit(): string {
 
 export default defineConfig({
   plugins: [react()],
+  resolve: sdkResolve,
   define: {
     __BUILD_COMMIT__: JSON.stringify(buildCommit()),
   },

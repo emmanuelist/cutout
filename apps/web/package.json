@@ -13,11 +13,11 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@privacy-pools-v2/core-sdk": "workspace:*",
     "@privacy-pools-v2/evm-sdk": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "viem": "2.45.3"
+    "viem": "2.45.3",
+    "zod": "4.4.3"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

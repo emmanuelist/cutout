@@ -18,6 +18,18 @@ export const CSP_DIRECTIVES = {
   "frame-ancestors": ["'none'"],
 } as const satisfies Record<string, readonly string[]>;
 
-export const CSP = Object.entries(CSP_DIRECTIVES)
-  .map(([directive, sources]) => `${directive} ${sources.join(" ")}`)
-  .join("; ");
+function serialize(directives: Record<string, readonly string[]>): string {
+  return Object.entries(directives)
+    .map(([directive, sources]) => `${directive} ${sources.join(" ")}`)
+    .join("; ");
+}
+
+export const CSP = serialize(CSP_DIRECTIVES);
+
+// What the Privacy Pools SDK needs on top: WebAssembly, and the prover's blob: workers. Only the
+// SDK test page is served with this until the app itself runs the SDK (e2e/sdk.spec.ts).
+export const CSP_WITH_SDK = serialize({
+  ...CSP_DIRECTIVES,
+  "script-src": [...CSP_DIRECTIVES["script-src"], "'wasm-unsafe-eval'"],
+  "worker-src": ["blob:"],
+});

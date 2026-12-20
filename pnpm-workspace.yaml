@@ -6,3 +6,13 @@ packages:
 allowBuilds:
   blake-hash: false
   esbuild: false
+
+# One copy of viem for the app and the vendored SDK. Both use 2.45.3, but the SDK compiles with
+# TypeScript 5.9.2 and the app with 6.0.3, and pnpm makes one copy per optional peer it finds
+# (typescript, zod). Two copies break the types and double the bundle. These peers are optional
+# and types-only, so drop them.
+overrides:
+  "viem>typescript": "-"
+  "abitype>typescript": "-"
+  "abitype>zod": "-"
+  "ox>typescript": "-"

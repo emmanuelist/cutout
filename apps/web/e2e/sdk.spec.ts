@@ -1,0 +1,44 @@
+import { expect, test } from "@playwright/test";
+import type { SdkTest } from "./sdk/page";
+
+// The vendored SDK in a production browser bundle, under the enforced policy.
+test.use({ baseURL: "http://localhost:4174" });
+test.skip(!!process.env.CUTOUT_URL, "the SDK test page is never deployed");
+
+type Page = { sdkTest: SdkTest; violations: string[] };
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const store: string[] = [];
+    (globalThis as unknown as Page).violations = store;
+    document.addEventListener("securitypolicyviolation", (event) => {
+      store.push(`${event.effectiveDirective} ${event.blockedURI}`);
+    });
+  });
+});
+
+test("creates a BNB Chain session, and no request leaves without a tunnel", async ({ page }) => {
+  const outside: string[] = [];
+  page.on("request", (request) => {
+    if (/^(https?|wss?):/.test(request.url()) && new URL(request.url()).hostname !== "localhost") {
+      outside.push(request.url());
+    }
+  });
+  await page.goto("/");
+  const result = await page.evaluate(() => (globalThis as unknown as Page).sdkTest.createSession());
+  console.log(`session created in ${String(result.ms)} ms`);
+  expect(result.notes).toBe(0);
+  // The session tried to read the chain and was refused at our fetch, not by the CSP.
+  expect(result.refused).toBeGreaterThan(0);
+  expect(outside).toEqual([]);
+  expect(await page.evaluate(() => (globalThis as unknown as Page).violations)).toEqual([]);
+});
+
+test("proves a deposit with the real circuit, and the proof verifies", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto("/");
+  const result = await page.evaluate(() => (globalThis as unknown as Page).sdkTest.proveDeposit());
+  console.log(`deposit proof in ${String(result.ms)} ms`);
+  expect(result).toMatchObject({ verified: true, tamperedVerified: false, commitsToNote: true });
+  expect(await page.evaluate(() => (globalThis as unknown as Page).violations)).toEqual([]);
+});

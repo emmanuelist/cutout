@@ -1,4 +1,4 @@
-import { PoseidonHashService } from "@privacy-pools-v2/core-sdk";
+import { PoseidonHashService } from "./sdk";
 import { describe, expect, it } from "vitest";
 
 // The vendored SDK builds and runs: its Poseidon matches circomlibjs's own test vector

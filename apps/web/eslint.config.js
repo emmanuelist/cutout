@@ -12,7 +12,7 @@ const NETWORK_GLOBALS = ["fetch", "XMLHttpRequest", "WebSocket", "EventSource"].
 }));
 
 export default tseslint.config(
-  { ignores: ["dist", "playwright-report", "test-results"] },
+  { ignores: ["dist", "dist-sdk-test", "playwright-report", "test-results"] },
   {
     files: ["**/*.{ts,tsx}"],
     extends: [js.configs.recommended, ...tseslint.configs.strictTypeChecked],
@@ -25,6 +25,15 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
       "react-refresh/only-export-components": ["error", { allowConstantExport: true }],
       "no-restricted-globals": ["error", ...NETWORK_GLOBALS],
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: ["@privacy-pools-v2/evm-sdk", "@privacy-pools-v2/core-sdk"].map((name) => ({
+            name,
+            message: "Import the SDK from src/sdk.ts, which prepares it for our CSP first.",
+          })),
+        },
+      ],
       "no-restricted-properties": [
         "error",
         ...["window", "globalThis", "self"].map((object) => ({
@@ -35,10 +44,11 @@ export default tseslint.config(
       ],
     },
   },
+  { files: ["src/sdk.ts"], rules: { "no-restricted-imports": "off" } },
   {
     // Node-side config and the e2e suite run outside the app; the e2e suite deliberately
     // tries direct requests to prove the CSP blocks them.
-    files: ["*.config.ts", "e2e/**/*.ts"],
+    files: ["*.config.ts", "vite.sdk.ts", "e2e/**/*.ts"],
     languageOptions: { globals: globals.node },
     rules: { "no-restricted-globals": "off", "no-restricted-properties": "off" },
   },

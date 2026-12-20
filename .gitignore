@@ -9,6 +9,7 @@
 # build and tooling
 node_modules/
 dist/
+dist-sdk-test/
 .vite/
 coverage/
 .playwright-mcp/

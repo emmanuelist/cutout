@@ -27,7 +27,7 @@ Buffer: 10% of the window, at least 2 hours and at most 24. Freeze: 80% of the w
 
 ### M1 · Walking skeleton
 
-- [ ] The SDK runs in a browser bundle — done when a production build creates a session in Chrome under the CSP (riskiest unknown, so first)
+- [x] The SDK runs in a browser bundle — done: session and real deposit proof in Chromium under the enforced policy (E-006, D-013)
 - [ ] Routed fetch and tunnel in the app — done when the tunnel opens in the deployed app, the CSP test covers the Nym hosts, and a test shows nothing is sent with the tunnel down
 - [ ] Live routing report — done when every request shows host, route, status and time from the routed fetch itself
 - [ ] BSC pool state seeded from the ASP snapshot — done when both roots pass `isKnownRoot` in the deployed app

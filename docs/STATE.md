@@ -3,8 +3,8 @@
 Last verified: 2026-12-20 (CI on main; production checked from outside).
 
 **Thesis:** No server sees both your IP and your withdrawal.
-**Milestone:** M0 done 2026-12-20; next is M1 · Walking skeleton (checkpoint 2026-12-30 16:33 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
-**Next action:** prove the vendored SDK runs in a browser bundle under the CSP (docs/PLAN.md, M1, first item). Design direction: D-011, `docs/DESIGN.md`.
+**Milestone:** M0 done 2026-12-20; now in M1 · Walking skeleton (checkpoint 2026-12-30 16:33 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
+**Next action:** the routed fetch and the Nym tunnel in the app, with our own HTTP client for the SDK (docs/PLAN.md, M1, second item). Design direction: D-011, `docs/DESIGN.md`.
 **Blocked on:** nothing
 
 ## Works (verified 2026-12-20)
@@ -17,6 +17,7 @@ Last verified: 2026-12-20 (CI on main; production checked from outside).
 | BSC snapshot seeding: roots pass `isKnownRoot` on PoolVault and Keystore | cast calls | docs/CONTEXT.md |
 | `apps/web` gate green from a clean clone: lint, typecheck, tests, build, CSP suite in enforce mode | CI on every push | E-004 |
 | Vendored SDK builds on install, `src/` byte-for-byte upstream c06c4b9; its Poseidon matches circomlibjs's reference | CI tree-hash check; `src/sdk.test.ts` | E-004, D-009 |
+| SDK in a browser bundle under the enforced policy: BSC session and a real deposit proof (Chromium) | `e2e/sdk.spec.ts` in CI | E-006, D-013 |
 
 ## Deployed
 
@@ -29,10 +30,9 @@ Last verified: 2026-12-20 (CI on main; production checked from outside).
 
 - The app is a static thesis page; no network code, tunnel or wallet yet. Its "Source" link 404s for visitors until the repo is public (D-008).
 - The chosen design (D-011) is a prototype, not in the app yet. No link-preview image yet.
-- The SDK in a browser bundle: unverified (tests run it in Node/jsdom; the app does not import it yet).
+- The SDK runs on its own test page; the app does not import it yet. Withdrawal proofs (18–28 MB keys), phones, Safari and Firefox: unverified.
 - BSC mainnet flow from Cutout: unverified (deposit held, D-007).
 - BSC ASP approval time: unknown; only our own deposit can measure it.
-- BSC RelaySwaps address: docs and the team's test file disagree (not needed for withdrawals).
 
 ## Claims not yet verified
 

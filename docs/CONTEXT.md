@@ -35,7 +35,7 @@ touching an integration.
 | BSC Keystore | 0x6E463391c79b7e1A88eF26E0B023f9A6C9938a71 | PoolVault.keystore() | onchain read |
 | BSC ASPRegistry | 0x259C0BEa1d783c202509BD3b2688d23b8AEf58B0 | PoolVault.aspRegistry() | onchain read |
 | BSC PrivacyPoolRelay | 0x01a8Fa4dbb60187aD8d3c3d08E7Fb8C14198A461 | docs | unverified onchain |
-| BSC RelaySwaps | docs say 0xd0395c08DD8eA7671a7A65bDca8E473e8E8260a8; the team's own test file says 0x5936aEfB2134550F3f526d65E984620582D270E7 | conflicting | **unresolved**; not needed for withdrawals |
+| BSC RelaySwaps | docs say 0xd0395c08DD8eA7671a7A65bDca8E473e8E8260a8; the team's own test file says 0x5936aEfB2134550F3f526d65E984620582D270E7 | docs; production relayer `/v1/details` agrees with the docs (2026-12-20) | unverified onchain; not needed for withdrawals |
 | BSC native asset config | `assets(0xEeeeâ€¦EEeE)` = enabled, min 0.02 BNB, vetting fee 0, max relay fee 2 BNB | Entrypoint | cast, 2026-12-20 |
 | Sepolia Entrypoint (testing relayer's) | 0x3191ED61Bc961667f368600caf147F08CffA2559 | relayer `/v1/details` | onchain; native min 1 wei |
 | Sepolia PoolVault | 0x4DECEef285a24CA05999870887C895042731D7cB (deployed block 10956341) | Entrypoint.poolVault(); Blockscout creation tx | E-002 |
@@ -66,6 +66,9 @@ Note: the SDK's built-in Sepolia table (`DEPLOYMENTS`, "v9", Entrypoint 0xEB3eâ€
 - Vite 8 loads `vite.config.ts` natively and warns on extensionless relative imports: write `./src/csp.ts` (needs `allowImportingTsExtensions` in the node tsconfig).
 - Playwright 1.66.1 needs Chromium build 1260 (`playwright install chromium`); browsers live in the shared `~/Library/Caches/ms-playwright`, one build per Playwright release.
 - Vercel: builds from the repo root with pnpm taken from `packageManager` (12.30.1 confirmed in the build log); Node 26.x is its default. Pushes to `main` deploy production through the Git integration (`VERCEL_GIT_COMMIT_SHA` set); CLI deploys have no git metadata. `vercel link` writes a short-lived OIDC token to `.env.local` and appends `.vercel`/`.env*` to `.gitignore` (the `.env*` line would cancel `!.env.example`; removed). Vercel adds HSTS itself.
+- The SDK's `HTTPClient` calls the global `fetch` directly, so it cannot go over Nym. Pass our own `IHTTPClient` (get, post, getBinary) to `.withHttpClient()` and to `RelayerInteractor`. (vendored `HTTPClient.ts`)
+- If `blob:` workers are blocked, snarkjs never settles: the proof hangs with no error. Give every proof a timeout. (E-006 control)
+- `RelayerInteractor` refuses an empty relayer list. The BSC relayer EOA is 0x9e2f1B234953F46c6091636290E9035618EA3C07 and its processor is the PrivacyPoolRelay above. (production `/v1/details`, 2026-12-20)
 - In Vitest's jsdom environment `import.meta.url` is not a `file:` URL; resolve test fixtures from `process.cwd()`.
 - The SDK's own toolchain is TypeScript 5.9.2 + tsup 8.5.1 (upstream lockfile); the app uses TypeScript 6.0.3. pnpm keeps both: the vendored packages compile with theirs.
 
