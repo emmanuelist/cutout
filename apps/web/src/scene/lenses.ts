@@ -98,6 +98,76 @@ function clearBehind({ g }: Frame, box: Pt & { w: number; h: number }) {
   g.restore();
 }
 
+/** Seconds before the light on the glass changes its way of moving, and how long the change takes. */
+const ACT_S = 5.5;
+const CHANGE_S = 1.5;
+
+type Act = (f: Frame, p: Pt, i: number, alpha: number) => void;
+function arc(f: Frame, p: Pt, size: number, from: number, long: number, alpha: number) {
+  const { g, wide } = f;
+  const R = radius(f) * size;
+  for (const [width, part] of [[10, 0.2], [2.5, 0.95]] as const) {
+    g.strokeStyle = `rgba(${WHITE},${String(part * alpha)})`;
+    g.lineWidth = width;
+    g.beginPath();
+    g.ellipse(p.x, p.y, wide ? R * 0.3 : R, wide ? R : R * 0.31, 0, from, from + long);
+    g.stroke();
+  }
+}
+// White, the colour of a sealed packet: this is the glass at work, not anyone's IP or withdrawal.
+const ACTS: readonly Act[] = [
+  // One glint runs round each lens, the next a little behind.
+  (f, p, i, alpha) => {
+    arc(f, p, 1, f.flights.time * 1.3 - i * 0.7, 1.3, alpha);
+  },
+  // Rings open from the middle of each lens in turn.
+  (f, p, i, alpha) => {
+    for (const second of [0, 0.5]) {
+      const u = (f.flights.time * 0.35 - i * 0.2 + second + 1) % 1;
+      arc(f, p, 0.2 + 0.8 * u, 0, Math.PI * 2, alpha * Math.sin(Math.PI * u) * 0.75);
+    }
+  },
+  // Two glints on each lens, and neighbours turn opposite ways.
+  (f, p, i, alpha) => {
+    const turn = f.flights.time * (i === 1 ? -0.8 : 0.8);
+    for (const half of [0, Math.PI]) arc(f, p, 0.94, turn + half, 0.8, alpha);
+  },
+];
+function glass(f: Frame) {
+  if (f.lit < 0.02) return;
+  const { g, w, h } = f;
+  const at = f.flights.time / ACT_S;
+  const act = Math.floor(at);
+  const into = Math.min(1, ((at - act) * ACT_S) / CHANGE_S);
+  const v = node(f, "verdict");
+  g.save();
+  // Never behind the words.
+  g.beginPath();
+  g.rect(0, 0, w, h);
+  g.rect(v.x - 8, v.y - 8, v.w + 16, v.h + 16);
+  g.clip("evenodd");
+  g.lineCap = "round";
+  for (let i = 0; i < 3; i++) {
+    const p = node(f, `m${String(i + 1)}`);
+    ACTS[act % ACTS.length]?.(f, p, i, f.lit * into);
+    if (into < 1 && act > 0) ACTS[(act - 1) % ACTS.length]?.(f, p, i, f.lit * (1 - into));
+  }
+  g.restore();
+}
+// Opening the tunnel: your light goes out to the directory, then the gateway, and no further.
+function reaching(f: Frame) {
+  const a = node(f, "you");
+  for (const [name, late] of [["dir", 0], ["gate", 0.5]] as const) {
+    const b = node(f, name);
+    const [x1, y1, x2, y2] = curve(f, a, b);
+    const u = (f.flights.time * 0.7 + late) % 1;
+    const q = 1 - u;
+    const on = (p0: number, p1: number, p2: number, p3: number) =>
+      q * q * q * p0 + 3 * q * q * u * p1 + 3 * q * u * u * p2 + u * u * u * p3;
+    glow(f.g, { x: on(a.x, x1, x2, b.x), y: on(a.y, y1, y2, b.y) }, 34, AMBER, 1.6 * Math.sin(Math.PI * u));
+  }
+}
+
 export const lenses: Painter = {
   still(f) {
     const { g, lit } = f;
@@ -134,21 +204,27 @@ export const lenses: Painter = {
     }
   },
   moving(f) {
+    if (f.mode === "opening") reaching(f);
+    glass(f);
     for (const name of SERVICES) {
       const flash = f.flights.flash[name];
       if (flash < 0.02) continue;
       beam(f, node(f, "exit"), node(f, name), TIDE, flash);
       glow(f.g, node(f, name), 60, TIDE, flash);
+      // An answer lands as one ring, kept small enough to stay off the label.
+      f.g.strokeStyle = `rgba(${TIDE},${String(flash)})`;
+      f.g.lineWidth = 2;
+      f.g.beginPath();
+      f.g.arc(node(f, name).x, node(f, name).y, 7 + 9 * (1 - flash), 0, Math.PI * 2);
+      f.g.stroke();
     }
   },
-  point(f, { s, seed, service }) {
+  point(f, { s, off, service }) {
     const names = ["you", "gate", "m1", "m2", "m3", "exit", service];
     const p = along(names.map((name) => node(f, name)), s);
-    if (s > 1 && s < 5) {
-      const spread = Math.sin(Math.PI * ((s - 1) / 4)) * radius(f) * 0.62 * (seed * 2 - 1);
-      if (f.wide) p.y += spread;
-      else p.x += spread;
-    }
+    const aside = off * radius(f) * 0.72;
+    if (f.wide) p.y += aside;
+    else p.x += aside;
     return { ...p, ink: s < 1 ? AMBER : s > 5 ? TIDE : WHITE };
   },
 };

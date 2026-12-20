@@ -146,3 +146,11 @@ Append-only. To change a decision, add a new entry that supersedes it.
 **Alternatives:** The SDK session's own ragequit: it reads the keys from logs the RPC no longer has. Asking the Nym client for compressed answers: it always asks for uncompressed ones.
 **Consequences:** About 5 MB over Nym the first time on Sepolia, about 1 MB on BNB Chain. The exit skips approval but still needs the approval service's server, or a saved copy that is recent enough. It is public, and the app says so before it asks. The wallet keeps back enough for this fee when it works out the largest deposit. Every visitor downloads the ragequit proving files too, 9 MB, after the wallet's code and one file at a time.
 **Evidence:** E-015.
+
+## D-021 · The scene's motion changes as you watch · 2026-12-20 · accepted (builder's request)
+
+**Context:** In D-017 every waiting packet drifted the same way and the glass never moved, so the scene looked like one short loop.
+**Decision:** Packets launched one after another take different routes, and a waiting packet changes how it drifts every 3.5 s. The light on the three lenses moves in three ways, 5.5 s each: a glint that runs round, rings that open, and pairs that turn opposite ways. Each state has its own motion: while opening, your light reaches out to the directory and the gateway; an answer lands as a ring; a failed request breaks apart where it stopped; with the tunnel down the glass is dark and still. D-017's rule stands: a waiting packet stays among the mix layers, and only an answered one reaches its service. The routes and drifts are drawings, not readings. The light on the glass is white, so it cannot be read as an IP (amber) or a withdrawal (teal).
+**Alternatives:** Making the lenses themselves move: the whole background would be redrawn every frame, which phones would pay for.
+**Consequences:** Pause and reduced motion still hold everything still. Headless Chromium on a laptop draws 60 frames/s; on a phone this version is not measured yet.
+**Evidence:** `apps/web/src/scene/flights.test.ts`, `apps/web/e2e/tunnel.spec.ts`.

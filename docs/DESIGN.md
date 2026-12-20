@@ -12,6 +12,8 @@ the dark is "Neither."
 
 - **Signature:** the lens scene. Each moving packet is a recorded request. A replay says it is a replay. A waiting packet
   stays among the mix layers, because the app cannot see where it is (D-017).
+- **Motion changes:** packets cross by different routes and drift in four ways while they wait. The light on the glass
+  moves in three ways, 5.5 s each. Opening, answered, failed and down each look different (D-021).
 - **Accuracy:** the page host, the Nym directory and the entry gateway see your IP. The RPC, the approval service
   and the relayer are separate branches from the exit. Only the relayer leads to BNB Chain.
 - **Tunnel down:** the lenses go dark, packets stop, and the screen says nothing was sent and how to reconnect.

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { RequestLog } from "../net/requestLog";
 import { caption } from "./caption";
 import { Flights } from "./flights";
+import { DRIFT_S, route } from "./wander";
 
 const run = (flights: Flights, seconds: number) => {
   for (let t = 0; t < seconds; t += 0.02) flights.step(0.02);
@@ -19,6 +20,34 @@ describe("packets in the scene", () => {
       expect(flights.list[0]?.s).toBeLessThanOrEqual(4);
     }
     expect(flights.flash.rpc).toBe(0);
+  });
+
+  it("changes how a waiting packet moves, without ever jumping", () => {
+    const log = new RequestLog();
+    const flights = new Flights();
+    log.start("bsc-rpc.publicnode.com", "POST");
+    flights.sync(log.records);
+    run(flights, 2);
+    const reach: number[] = [];
+    for (let part = 0; part < 4; part++) {
+      let [low, high] = [9, 0];
+      for (let t = 0; t < DRIFT_S; t += 0.02) {
+        const before = { ...flights.list[0] };
+        flights.step(0.02);
+        const { s = 0, off = 0 } = flights.list[0] ?? {};
+        expect(Math.abs(s - (before.s ?? 0))).toBeLessThan(0.15);
+        expect(Math.abs(off - (before.off ?? 0))).toBeLessThan(0.15);
+        [low, high] = [Math.min(low, s), Math.max(high, s)];
+      }
+      reach.push(Math.round((high - low) * 10));
+    }
+    expect(new Set(reach).size).toBeGreaterThan(2);
+  });
+
+  it("sends packets one after another by different ways", () => {
+    const ways = [0, 1, 2, 3, 4, 5].map((n) => [2, 2.5, 3, 3.5, 4].map((s) => route(n, s).toFixed(2)).join());
+    expect(new Set(ways).size).toBe(6);
+    for (const n of [0, 1, 2, 3, 4, 5]) expect([route(n, 1), route(n, 5)]).toEqual([0, 0]);
   });
 
   it("reaches the service that was asked only once it has answered", () => {

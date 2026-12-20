@@ -76,6 +76,15 @@ export function packets(f: Frame, painter: Painter) {
     const v = node(f, "verdict");
     const behind = p.x > v.x - 6 && p.x < v.x + v.w + 6 && p.y > v.y - 6 && p.y < v.y + v.h + 6;
     const alpha = flight.fade * (behind ? 0.3 : 1);
+    if (flight.ending === "failed") {
+      // A failed request breaks apart where it was stopped.
+      const out = 4 + 30 * (1 - flight.fade);
+      for (let i = 0; i < 6; i++) {
+        const turn = (i / 6) * Math.PI * 2 + flight.n;
+        dot(f.g, { x: p.x + Math.cos(turn) * out, y: p.y + Math.sin(turn) * out }, 2, ink, alpha);
+      }
+      continue;
+    }
     glow(f.g, p, 16, ink, 0.55 * alpha);
     dot(f.g, p, 3.5, ink, alpha);
   }

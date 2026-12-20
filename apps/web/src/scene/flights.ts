@@ -1,5 +1,6 @@
 import type { RequestOutcome, RequestRecord } from "../net/requestLog";
 import { REPLAY, REPLAY_SPEED } from "./replay";
+import { drift, route } from "./wander";
 
 export type Service = "rpc" | "asp" | "relayer";
 export type SceneMode = "replay" | "opening" | "live" | "down";
@@ -8,12 +9,14 @@ export type SceneMode = "replay" | "opening" | "live" | "down";
  * One request as a packet. `s` is its place on the path: 0 you, 1 entry gateway, 2 to 4 the mix
  * layers, 5 the exit, 6 the service. We know when a request left and when it was answered, not where
  * it is in between, so a waiting packet drifts among the mix layers until there is an answer.
+ * `off` is how far it is to the side of the path, and `n` counts launches, so no two in a row move alike.
  */
 export type Flight = {
   id: number;
   service: Service;
-  seed: number;
+  n: number;
   s: number;
+  off: number;
   waited: number;
   ending: "open" | "answered" | "failed" | "not-sent";
   fade: number;
@@ -34,7 +37,10 @@ export class Flights {
   list: Flight[] = [];
   /** 1 when a service has just answered, fading to 0. */
   readonly flash: Record<Service, number> = { rpc: 0, asp: 0, relayer: 0 };
+  /** Seconds the scene has been moving. */
+  time = 0;
   #seen = 0;
+  #launched = 0;
   #clock = 0;
   #next = 0;
   #replayEnds: { flight: Flight; at: number }[] = [];
@@ -76,6 +82,9 @@ export class Flights {
   }
 
   step(dt: number) {
+    this.time += dt;
+    // Everything eases towards where it should be, so a change of motion is never a jump.
+    const pull = Math.min(1, dt * 3.5);
     for (const f of this.list) {
       if (f.ending === "failed" || f.ending === "not-sent") {
         if (f.ending === "failed" && f.s < ENTER) f.s = Math.min(ENTER, f.s + dt * SPEED);
@@ -83,7 +92,9 @@ export class Flights {
       } else if (f.s < ENTER) f.s = Math.min(ENTER, f.s + dt * SPEED);
       else if (f.ending === "open") {
         f.waited += dt;
-        f.s = 3 - Math.cos(f.waited * 0.8);
+        const spot = drift(f.n, f.waited);
+        f.s += (spot.s - f.s) * pull;
+        f.off += (spot.off - f.off) * pull;
       } else {
         f.s += dt * SPEED;
         if (f.s >= 6) {
@@ -91,14 +102,14 @@ export class Flights {
           f.fade = 0;
         }
       }
+      if (f.ending !== "open" || f.s < ENTER) f.off += (route(f.n, f.s) - f.off) * Math.min(1, dt * 9);
     }
     this.list = this.list.filter((f) => f.fade > 0);
     for (const key of ["rpc", "asp", "relayer"] as const) this.flash[key] *= Math.exp(-dt * 2.2);
   }
 
   #take(id: number, service: Service): Flight {
-    const seed = (Math.abs(id) * 0.618034) % 1;
-    const flight: Flight = { id, service, seed, s: 0, waited: 0, ending: "open", fade: 1 };
+    const flight: Flight = { id, service, n: this.#launched++, s: 0, off: 0, waited: 0, ending: "open", fade: 1 };
     this.list.push(flight);
     return flight;
   }
