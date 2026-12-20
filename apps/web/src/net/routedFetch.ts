@@ -1,5 +1,5 @@
-import { requestLog, type RequestLog } from "./requestLog";
-import { tunnel, TunnelNotOpen, type Tunnel, type TunnelResponse } from "./tunnel";
+import { requestLog, type RequestLog, type RequestOutcome } from "./requestLog";
+import { RequestInterrupted, tunnel, TunnelNotOpen, type Tunnel, type TunnelResponse } from "./tunnel";
 
 export const DEFAULT_TIMEOUT_MS = 90_000;
 const NULL_BODY = new Set([204, 205, 304]);
@@ -28,19 +28,16 @@ export function createRoutedFetch(via: Pick<Tunnel, "send">, log: RequestLog): t
         done({ kind: "answered", status: response.status });
         return { response };
       } catch (error) {
-        done(
-          error instanceof TunnelNotOpen
-            ? { kind: "not-sent" }
-            : { kind: "failed", message: error instanceof Error ? error.message : String(error) },
-        );
-        return { error, ms: performance.now() - started };
+        const ms = performance.now() - started;
+        done(outcomeOf(error, ms));
+        return { error, ms };
       }
     };
 
     let result = await attempt();
     // A pooled connection the server already closed fails at once, before the request is written.
     // That is the only failure safe to repeat: any other may have reached the server.
-    if ("error" in result && result.ms < 1_000 && isStaleConnection(result.error)) {
+    if ("error" in result && isStaleConnection(result.error, result.ms)) {
       result = await attempt();
     }
     if ("error" in result) throw result.error;
@@ -49,8 +46,21 @@ export function createRoutedFetch(via: Pick<Tunnel, "send">, log: RequestLog): t
   };
 }
 
-const isStaleConnection = (error: unknown) =>
-  error instanceof Error && error.message.includes("operation was canceled");
+const isStaleConnection = (error: unknown, ms: number) =>
+  ms < 1_000 && error instanceof Error && error.message.includes("operation was canceled");
+
+// Only our own words reach the log: the Nym client's messages can contain the full address.
+function outcomeOf(error: unknown, ms: number): RequestOutcome {
+  if (error instanceof TunnelNotOpen) return { kind: "not-sent" };
+  if (error instanceof DOMException && error.name === "AbortError") return { kind: "not-sent" };
+  if (error instanceof RequestInterrupted) return { kind: "failed", message: error.message };
+  return {
+    kind: "failed",
+    message: isStaleConnection(error, ms)
+      ? "The connection had already closed, so the request never left."
+      : "The tunnel could not complete it. The request may still have gone through.",
+  };
+}
 
 async function readBody(body: BodyInit | null): Promise<string | Uint8Array | undefined> {
   if (body === null) return undefined;

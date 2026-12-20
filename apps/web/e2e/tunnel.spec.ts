@@ -31,6 +31,14 @@ test("when Nym cannot be reached, it says nothing is sent and offers a way back"
   expect([...hosts].filter((host) => host !== new URL(NYM_DIRECTORY).hostname)).toEqual([]);
 });
 
+test("on a phone, the button to open the tunnel is fully on the first screen", async ({ page }) => {
+  // Chrome on Android with its address bar and navigation bar showing.
+  await page.setViewportSize({ width: 360, height: 620 });
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.getByRole("button", { name: "Open the tunnel" })).toBeInViewport({ ratio: 1 });
+});
+
 // Uses the real Nym network, so it runs on request, not in CI: NYM_LIVE=light or NYM_LIVE=full.
 const live = process.env.NYM_LIVE;
 test("live: opens, reads BNB Chain through Nym, closes, and opens again", async ({ page }) => {
@@ -48,6 +56,9 @@ test("live: opens, reads BNB Chain through Nym, closes, and opens again", async 
     await page.getByRole("button", { name: action }).click();
     await expect(page.getByRole("heading", { name: "Tunnel open." })).toBeVisible({ timeout: 75_000 });
     await expect(facts).toContainText(/[\d,]{9,} at \d\d:\d\d:\d\d UTC/, { timeout: 60_000 });
+    const answered = page.getByRole("row", { name: /bsc-rpc\.publicnode\.com.*Nym mixnet.*Answered 200/ });
+    await expect(answered.first()).toBeVisible();
+    console.log("report:", (await page.locator(".report").innerText()).replace(/\n+/g, " | "));
     console.log((await facts.innerText()).replace(/\n+/g, " | "));
     const stored = await page.evaluate(async () => (await indexedDB.databases()).map((db) => db.name));
     console.log("stored by the client:", stored.join(", "));

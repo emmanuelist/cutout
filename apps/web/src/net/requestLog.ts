@@ -16,7 +16,8 @@ export type RequestRecord = {
   outcome: RequestOutcome;
 };
 
-const LIMIT = 500;
+/** Older requests are dropped past this many. The report says so when it happens. */
+export const LIMIT = 500;
 
 export class RequestLog {
   #records: readonly RequestRecord[] = [];
@@ -35,7 +36,7 @@ export class RequestLog {
   };
 
   /** Adds a request and returns the function that records how it ended. */
-  start(host: string, method: string): (outcome: RequestOutcome) => void {
+  readonly start = (host: string, method: string): ((outcome: RequestOutcome) => void) => {
     const record: RequestRecord = {
       id: this.#nextId++,
       host,
@@ -50,7 +51,7 @@ export class RequestLog {
       const ms = Date.now() - record.startedAt;
       this.#update(this.#records.map((r) => (r.id === record.id ? { ...r, ms, outcome } : r)));
     };
-  }
+  };
 
   #update(records: readonly RequestRecord[]) {
     this.#records = records;

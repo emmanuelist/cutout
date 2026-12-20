@@ -14,6 +14,9 @@ export type TunnelState =
   | { phase: "open"; gateway: Gateway; cover: Cover; openedInMs: number }
   | { phase: "down"; reason: string };
 
+/** A gateway the Nym client was told to connect to. It can see your IP even if the attempt failed. */
+export type GatewayAttempt = { host: string; at: number };
+
 /** Nothing was sent: the tunnel was not open when the request was made. */
 export class TunnelNotOpen extends Error {
   override name = "TunnelNotOpen";
@@ -59,6 +62,7 @@ export class Tunnel {
   #state: TunnelState = { phase: "closed" };
   #worker: WorkerLike | undefined;
   #run = 0;
+  #attempts: readonly GatewayAttempt[] = [];
   #nextId = 1;
   readonly #pending = new Map<number, Pending>();
   readonly #listeners = new Set<() => void>();
@@ -72,6 +76,11 @@ export class Tunnel {
 
   get state(): TunnelState {
     return this.#state;
+  }
+
+  /** Every gateway attempt since the page loaded. Closing the tunnel does not clear it. */
+  get attempts(): readonly GatewayAttempt[] {
+    return this.#attempts;
   }
 
   readonly subscribe = (listener: () => void) => {
@@ -177,6 +186,7 @@ export class Tunnel {
           timer = setTimeout(() => {
             resolve("The gateway did not answer in time.");
           }, OPEN_TIMEOUT_MS);
+          this.#attempts = [...this.#attempts, { host: gateway.host, at: Date.now() }];
           onLoaded();
           worker.postMessage({
             type: "open",

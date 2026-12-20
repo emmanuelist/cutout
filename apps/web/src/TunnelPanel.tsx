@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { Elapsed } from "./Elapsed";
+import { clock, seconds } from "./format";
 import type { Cover, TunnelState } from "./net/tunnel";
 import { tunnel } from "./net/tunnel";
 
@@ -6,8 +8,6 @@ type BlockRead =
   | { status: "reading" }
   | { status: "read"; block: bigint; at: Date; ms: number }
   | { status: "failed" };
-
-const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
 export function TunnelPanel() {
   const state = useSyncExternalStore(tunnel.subscribe, () => tunnel.state);
@@ -33,8 +33,8 @@ export function TunnelPanel() {
           />
           Lighter tunnel, for slow connections
           <small>
-            Uses about 18 KB/s of upload instead of 98. Someone watching your own internet line could
-            tell when you send a request, but not what it is or where it goes.
+            About 18 KB/s of upload, not 98. Someone watching your internet line could tell when you
+            send a request, but not what or where.
           </small>
         </label>
       )}
@@ -71,8 +71,8 @@ function Explanation({ state }: { state: TunnelState }) {
     case "closed":
       return (
         <p>
-          Opening it shows your IP to Nym’s directory and to one entry gateway. Neither sees where
-          your requests go. The Nym client downloads first, about 6 MB.
+          Opening it shows your IP to Nym’s directory and an entry gateway, never where your requests
+          go. It downloads about 6 MB first.
         </p>
       );
     case "opening":
@@ -94,19 +94,6 @@ function Explanation({ state }: { state: TunnelState }) {
         </p>
       );
   }
-}
-
-function Elapsed({ since }: { since: number }) {
-  const [now, setNow] = useState(since);
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setNow(Date.now());
-    }, 1000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, []);
-  return <span aria-hidden="true">{Math.max(0, Math.round((now - since) / 1000))} s</span>;
 }
 
 function OpenFacts({ state }: { state: Extract<TunnelState, { phase: "open" }> }) {
@@ -147,7 +134,7 @@ function OpenFacts({ state }: { state: Extract<TunnelState, { phase: "open" }> }
         <dd aria-live="polite">
           {read.status === "reading" && "Reading…"}
           {read.status === "read" &&
-            `${read.block.toLocaleString("en-US")} at ${read.at.toISOString().slice(11, 19)} UTC, in ${seconds(read.ms)}`}
+            `${read.block.toLocaleString("en-US")} at ${clock(read.at)}, in\u00a0${seconds(read.ms)}`}
           {read.status === "failed" &&
             "No answer. The exit may be overloaded or your connection slow. Close the tunnel and open it again, or use the lighter one."}
         </dd>

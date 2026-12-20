@@ -127,6 +127,9 @@ describe("opening", () => {
     if (a?.type !== "open" || b?.type !== "open") throw new Error("expected open messages");
     expect(new Set([a.gateway, b.gateway])).toEqual(new Set(["one", "two"]));
     expect(a.clientId).not.toBe(b.clientId);
+    // Both gateways could see the IP, so both stay on record, even after closing.
+    tunnel.close();
+    expect(new Set(tunnel.attempts.map(({ host }) => host))).toEqual(new Set(["one.example", "two.example"]));
   });
 
   it("reports down when every gateway fails, and can be opened again", async () => {
@@ -237,6 +240,19 @@ describe("requests", () => {
     const client = new RoutedHttpClient(routed);
     await expect(client.post(URL_WITH_SECRET, {})).rejects.toThrow("timed out");
     expect(requests(workers[0])).toHaveLength(1);
+  });
+
+  it("keeps the address out of the log when the client's error contains it", async () => {
+    const { tunnel, routed, log } = setup((message, worker) => {
+      opens(message, worker);
+      if (message.type === "fetch") {
+        worker.emit({ type: "error", id: message.id, message: `error sending request for ${URL_WITH_SECRET}` });
+      }
+    });
+    await tunnel.open();
+    await expect(routed(URL_WITH_SECRET)).rejects.toThrow();
+    expect(log.records[0]?.outcome.kind).toBe("failed");
+    expect(JSON.stringify(log.records)).not.toContain("recipient");
   });
 
   it("says a request that timed out may have gone through", async () => {

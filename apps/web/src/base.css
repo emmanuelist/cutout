@@ -24,7 +24,7 @@ main {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin: 0 0 clamp(1.5rem, 5vw, 3.5rem);
+  margin: 0 0 clamp(1rem, 5vw, 3.5rem);
   font: 600 1.625rem/1 var(--voice);
 }
 
@@ -62,13 +62,14 @@ h1 {
 
 .tunnel {
   display: grid;
-  gap: 1.25rem;
-  margin-block: clamp(2rem, 6vw, 4rem);
-  padding-block-start: clamp(1.25rem, 3vw, 2rem);
+  gap: clamp(0.75rem, 3vw, 1.25rem);
+  margin-block: clamp(1.25rem, 6vw, 4rem);
+  padding-block-start: clamp(1rem, 3vw, 2rem);
   border-block-start: 1px solid var(--rule);
 }
 
-.tunnel h2 {
+.tunnel h2,
+.report h2 {
   margin: 0;
   font: 600 clamp(2.25rem, 1.8rem + 2vw, 3.5rem) / 1 var(--voice);
 }
@@ -77,14 +78,16 @@ h1 {
   color: var(--doused);
 }
 
-.tunnel p {
+.tunnel p,
+.report > p {
   max-inline-size: 38rem;
   margin: 0.5rem 0 0;
   color: var(--dusk);
   text-wrap: pretty;
 }
 
-.tunnel button {
+.tunnel button,
+.report button {
   justify-self: start;
   min-block-size: 3.25rem;
   padding-inline: 1.75rem;
@@ -97,13 +100,13 @@ h1 {
   transition: transform 160ms ease-out;
 }
 
-.tunnel button.quiet {
+button.quiet {
   border-color: var(--hand);
   background: var(--glass);
   color: var(--text);
 }
 
-.tunnel button:active {
+button:active {
   transform: scale(0.97);
 }
 
@@ -117,7 +120,7 @@ h1 {
   grid-template-columns: auto 1fr;
   gap: 0.25rem 0.75rem;
   max-inline-size: 38rem;
-  padding-block: 0.625rem;
+  padding-block: clamp(0.25rem, 1vw, 0.625rem);
   cursor: pointer;
 }
 
@@ -149,6 +152,112 @@ h1 {
   margin: 0;
   font: 1rem/1.45 var(--value);
   overflow-wrap: anywhere;
+}
+
+.report {
+  display: grid;
+  gap: 1.25rem;
+  container-type: inline-size;
+  margin-block: clamp(2rem, 6vw, 4rem);
+  padding-block-start: clamp(1.25rem, 3vw, 2rem);
+  border-block-start: 1px solid var(--rule);
+}
+
+.report > p {
+  margin: -0.5rem 0 0;
+}
+
+.routes {
+  inline-size: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.routes caption {
+  padding-block-end: 0.5rem;
+  font-weight: 700;
+  font-size: 1.0625rem;
+  text-align: start;
+}
+
+.routes :is(th, td) {
+  padding: 0.625rem 1.5rem 0.625rem 0;
+  border-block-end: 1px solid var(--rule);
+  font-weight: 400;
+  text-align: start;
+  vertical-align: top;
+}
+
+.routes thead th {
+  color: var(--dusk);
+  font-size: 0.9375rem;
+}
+
+.routes tbody th,
+.routes .value {
+  font-family: var(--value);
+  overflow-wrap: anywhere;
+}
+
+.routes .value {
+  white-space: nowrap;
+}
+
+.through tbody th {
+  color: var(--tide);
+}
+
+.direct tbody th {
+  color: var(--amber);
+}
+
+.routes small {
+  display: block;
+  max-inline-size: 28rem;
+  color: var(--dusk);
+  font: 0.9375rem/1.45 var(--read);
+}
+
+.routes .bad {
+  color: var(--doused);
+}
+
+/* Narrow: each request becomes a block, its host first and the rest labelled in two columns. */
+@container (width < 44rem) {
+  .routes,
+  .routes caption,
+  .routes tbody {
+    display: block;
+  }
+
+  .routes thead {
+    display: none;
+  }
+
+  .routes tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem 1rem;
+    padding-block: 0.75rem;
+    border-block-end: 1px solid var(--rule);
+  }
+
+  .routes :is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+
+  .routes tbody th,
+  .direct td {
+    grid-column: 1 / -1;
+  }
+
+  .through td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--dusk);
+    font: 0.9375rem/1.45 var(--read);
+  }
 }
 
 footer {
