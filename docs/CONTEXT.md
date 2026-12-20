@@ -83,6 +83,9 @@ Note: the SDK's built-in Sepolia table (`DEPLOYMENTS`, "v9", Entrypoint 0xEB3eâ€
 - The Nym client always sends `Accept-Encoding: identity`, so the 1 MB pool snapshot cannot arrive compressed (351 KB with gzip). Through Nym it took 52 s on the lighter tunnel. (mix-fetch README; measured 2026-12-20)
 - The pool tree's leaves are not note commitments: 1,042 leaves and 628 notes on 2026-12-20, with no value in common. Do not call them notes or deposits.
 - `parseEventSnapshotTolerant` appears in the SDK's type file but is not exported at run time. Read snapshots through `HttpASPDataProvider.getEventSnapshot()`.
+- The same is true of `sealValue`, `openSealed` and `POOL_VAULT_DEPOSITED_EVENT_ABI`: typed, but `undefined` at run time. TypeScript will not notice, so cover every new SDK import with a test that calls it. Use `EncryptedStorageService` for sealing. (2026-12-20)
+- `executeDeposit` only adds the note in memory; it is saved when `flush()` runs. Cutout uses `prepareDeposit` alone and does its own saving, sending and waiting (D-018).
+- IndexedDB databases whose name contains `cutout-` are deleted each time the tunnel opens. Keep the wallet out of them.
 
 ## Environment
 

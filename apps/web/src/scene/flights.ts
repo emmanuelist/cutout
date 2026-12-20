@@ -23,7 +23,7 @@ const SPEED = 2.4;
 const ENTER = 2;
 
 export function serviceOf(host: string): Service {
-  if (host.startsWith("bsc-rpc")) return "rpc";
+  if (host.includes("-rpc.")) return "rpc";
   return host.startsWith("api-") ? "asp" : "relayer";
 }
 

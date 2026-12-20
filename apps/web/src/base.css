@@ -62,6 +62,7 @@ h1 {
 
 .panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: clamp(0.75rem, 3vw, 1.25rem);
   margin-block: clamp(1.25rem, 6vw, 4rem);
   padding-block-start: clamp(1rem, 3vw, 2rem);
@@ -170,6 +171,99 @@ button:active {
   grid-column: 2;
   color: var(--dusk);
   font-size: 0.9375rem;
+}
+
+.wallet h3 {
+  margin: 0;
+  font: 600 clamp(1.5rem, 1.35rem + 0.7vw, 2rem) / 1.1 var(--voice);
+}
+
+.panel .bad {
+  color: var(--doused);
+}
+
+.wallet form {
+  display: grid;
+  gap: 1rem;
+  max-inline-size: 38rem;
+}
+
+.wallet label:not(.lighter) {
+  display: grid;
+  gap: 0.375rem;
+  font-weight: 700;
+}
+
+.wallet :is(input:not([type="checkbox"]), textarea) {
+  inline-size: 100%;
+  min-block-size: 3.25rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--hand);
+  border-radius: 0.875rem;
+  background: var(--glass);
+  color: var(--text);
+  font: 1.0625rem/1.5 var(--value);
+}
+
+.wallet button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.actions,
+.address {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.address {
+  align-items: end;
+  gap: 0.75rem 2rem;
+}
+
+.address .facts {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+
+.wallet :is(.address button, .actions .quiet) {
+  min-block-size: 2.75rem;
+  padding-inline: 1.125rem;
+  font-size: 1rem;
+}
+
+.wallet form button[type="submit"] {
+  min-inline-size: min(100%, 16rem);
+}
+
+.progress:empty {
+  display: none;
+}
+
+.words {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.5rem 1rem;
+  max-inline-size: 42rem;
+  margin: 0;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--hand);
+  border-radius: 0.875rem;
+  background: var(--glass);
+  font: 1.0625rem/1.5 var(--value);
+  list-style-position: inside;
+}
+
+.words ::marker {
+  color: var(--dusk);
+}
+
+.receipt {
+  display: grid;
+  gap: 0.75rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--rule);
 }
 
 .facts {

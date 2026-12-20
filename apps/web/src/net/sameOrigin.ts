@@ -8,3 +8,16 @@ export async function fetchOwnFile(path: string, timeoutMs = 60_000): Promise<Ui
   if (!response.ok) throw new Error(`${url.pathname} returned ${String(response.status)}`);
   return new Uint8Array(await response.arrayBuffer());
 }
+
+const kept = new Map<string, Promise<Uint8Array>>();
+
+/** One of our own files, downloaded once per visit. A failed download is tried again next time. */
+export function ownFile(path: string): Promise<Uint8Array> {
+  let file = kept.get(path);
+  if (!file) {
+    file = fetchOwnFile(path);
+    kept.set(path, file);
+    file.catch(() => kept.delete(path));
+  }
+  return file;
+}

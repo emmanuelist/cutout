@@ -1,0 +1,347 @@
+import type { Hex } from "viem";
+import type { PendingNote } from "../sdk";
+
+export type Purpose = "keys" | "viewing-key" | "deposit";
+export type Call = { to: Hex; data: Hex; value: bigint };
+export type Signed = { raw: Hex; hash: Hex; nonce: number };
+
+/** One transaction we signed. Saved before it is sent, so a lost answer never loses a deposit. */
+export type SentTransaction = Signed & {
+  purpose: Purpose;
+  sentAt: number;
+  /** The note's secrets, for a deposit. Saved sealed. */
+  note?: PendingNote;
+  /** Unset until the chain has settled it. "replaced" means another transaction took its place. */
+  outcome?: "succeeded" | "reverted" | "replaced";
+};
+
+/** Everything here was read from the chain's receipt. */
+export type Receipt = {
+  succeeded: boolean;
+  block: bigint;
+  fee: bigint;
+  /** What the pool itself recorded, if it recorded a deposit. */
+  deposited?: { value: bigint; commitment: bigint };
+};
+
+export type AccountFacts = { balance: bigint; minimum: bigint; maxFeePerGas: bigint; block: bigint; readAt: number };
+
+/** The chain, as the deposit needs it. */
+export type DepositChain = {
+  /** False when the tunnel is not open, so there is no point in waiting for an answer. */
+  reachable(): boolean;
+  readAccount(): Promise<Omit<AccountFacts, "readAt">>;
+  /** Signs for the account's next place in the queue, or `nonceFloor` if a slow node lags behind it. */
+  sign(call: Call, nonceFloor: number): Promise<Signed>;
+  /** Resolves once a node has taken it. Throws Refused if a node turned it down. */
+  broadcast(raw: Hex): Promise<void>;
+  receipt(hash: Hex): Promise<Receipt | undefined>;
+  /** How many of the account's transactions are in a block. */
+  settledNonce(): Promise<number>;
+  /** Registration steps still missing onchain. */
+  prepareKeys(): Promise<{ purpose: Purpose; call: Call }[]>;
+  prepareDeposit(value: bigint): Promise<{ call: Call; note: PendingNote }>;
+};
+
+export type Journal = {
+  read(): Promise<SentTransaction[]>;
+  write(transactions: SentTransaction[]): Promise<void>;
+};
+
+/** A node read the transaction and would not take it, so it is not going to be mined. */
+export class Refused extends Error {
+  override name = "Refused";
+  readonly lacksFunds: boolean;
+  constructor(message: string, lacksFunds: boolean) {
+    super(message);
+    this.lacksFunds = lacksFunds;
+  }
+}
+export class ProofFailed extends Error {
+  override name = "ProofFailed";
+}
+
+export type Step = "checking" | Purpose | "proving" | "confirming";
+export type Problem =
+  /** Nothing was signed. */
+  | "unreachable"
+  | "proof"
+  | "lacks-funds"
+  | "refused"
+  | "reverted"
+  | "replaced"
+  /** It was sent, or may have been, and there is no receipt yet. */
+  | "unconfirmed"
+  /** The receipt is there, but does not record our deposit. */
+  | "mismatch"
+  | "other-tab"
+  /** This device would not save the record, so nothing was sent. */
+  | "unsaved";
+
+export type DepositsState = {
+  loaded: boolean;
+  account: AccountFacts | undefined;
+  accountFailed: boolean;
+  reading: boolean;
+  working: { step: Step; startedAt: number } | undefined;
+  problem: Problem | undefined;
+  transactions: readonly SentTransaction[];
+  receipts: ReadonlyMap<Hex, Receipt>;
+};
+
+// Gas used by the same three calls in the Sepolia run (E-002), plus a fifth. Only for telling the
+// user what to keep back; each transaction is estimated again before it is signed.
+const KEYS_GAS = 873_000n;
+const DEPOSIT_GAS = 1_050_000n;
+
+/** The most a deposit's network fees should come to. */
+export const feeReserve = ({ maxFeePerGas }: Pick<AccountFacts, "maxFeePerGas">, keysDone: boolean) =>
+  maxFeePerGas * (DEPOSIT_GAS + (keysDone ? 0n : KEYS_GAS));
+
+class Stop extends Error {
+  readonly problem: Problem;
+  constructor(problem: Problem, cause?: unknown) {
+    super(problem, { cause });
+    this.problem = problem;
+  }
+}
+
+type Options = { pollMs?: number; receiptMs?: number; exclusive?: <T>(work: () => Promise<T>) => Promise<T | undefined> };
+
+/** Makes deposits and keeps the record of them. A deposit counts only once its receipt says so. */
+export class Deposits {
+  #state: DepositsState = {
+    loaded: false,
+    account: undefined,
+    accountFailed: false,
+    reading: false,
+    working: undefined,
+    problem: undefined,
+    transactions: [],
+    receipts: new Map(),
+  };
+  readonly #listeners = new Set<() => void>();
+  readonly #chain: DepositChain;
+  readonly #journal: Journal;
+  readonly #pollMs: number;
+  readonly #receiptMs: number;
+  readonly #exclusive: <T>(work: () => Promise<T>) => Promise<T | undefined>;
+
+  constructor(chain: DepositChain, journal: Journal, options: Options = {}) {
+    this.#chain = chain;
+    this.#journal = journal;
+    this.#pollMs = options.pollMs ?? 4_000;
+    this.#receiptMs = options.receiptMs ?? 180_000;
+    this.#exclusive = options.exclusive ?? oneTabAtATime;
+  }
+
+  get state(): DepositsState {
+    return this.#state;
+  }
+
+  /** A transaction that was sent and has no receipt yet. Nothing new is sent until it is settled. */
+  get open(): SentTransaction | undefined {
+    return this.#state.transactions.find((tx) => tx.outcome === undefined);
+  }
+
+  readonly subscribe = (listener: () => void) => {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  };
+
+  /** Reads this device's own records. Needs no tunnel. */
+  async load(): Promise<void> {
+    if (!this.#state.loaded) await this.#load().catch(() => undefined);
+  }
+
+  /** Reads the account, and every receipt we do not have yet. Sends nothing to be mined. */
+  async refresh(): Promise<void> {
+    if (this.#state.reading || this.#state.working) return;
+    this.#set({ reading: true, accountFailed: false });
+    try {
+      await this.#load();
+      await Promise.all([this.#readAccount(), this.#readReceipts()]);
+    } catch {
+      this.#set({ accountFailed: true });
+    } finally {
+      this.#set({ reading: false });
+    }
+  }
+
+  /** Registers the wallet's pool keys if they are missing, then deposits. */
+  deposit(value: bigint): Promise<void> {
+    return this.#run(async () => {
+      const unsettled = this.open;
+      await this.#settleOpen();
+      // The one we were waiting for was itself a deposit. Making another is the user's call.
+      if (unsettled?.purpose === "deposit") return;
+      for (const { purpose, call } of await before(this.#chain.prepareKeys())) {
+        await this.#send(purpose, call);
+      }
+      this.#step("proving");
+      const { call, note } = await before(this.#chain.prepareDeposit(value));
+      await this.#send("deposit", call, note);
+    });
+  }
+
+  /** Sends an unconfirmed transaction again, byte for byte, and waits. It can only be mined once. */
+  settle(): Promise<void> {
+    return this.#run(() => this.#settleOpen());
+  }
+
+  async #run(work: () => Promise<void>): Promise<void> {
+    if (this.#state.working) return;
+    // The balance is about to change, so the old one is not shown as if it were current.
+    this.#set({ problem: undefined, account: undefined });
+    this.#step("checking");
+    try {
+      const ran = await this.#exclusive(async () => {
+        await this.#load();
+        await work();
+        return true;
+      });
+      if (!ran) throw new Stop("other-tab");
+    } catch (error) {
+      this.#set({ problem: error instanceof Stop ? error.problem : "unreachable" });
+    } finally {
+      this.#set({ working: undefined });
+    }
+    await this.refresh();
+  }
+
+  async #settleOpen() {
+    const tx = this.open;
+    if (!tx) return;
+    this.#step("confirming");
+    const known = await this.#chain.receipt(tx.hash).catch(() => undefined);
+    if (!known) {
+      const settled = await this.#chain.settledNonce().catch(() => undefined);
+      if (settled !== undefined && settled > tx.nonce) {
+        // The place is taken. Look once more, in case it was taken by this very transaction.
+        if (!(await this.#chain.receipt(tx.hash).catch(() => tx))) {
+          await this.#record({ ...tx, outcome: "replaced" });
+          throw new Stop("replaced");
+        }
+      }
+      await this.#broadcast(tx);
+    }
+    await this.#confirm(tx);
+  }
+
+  async #send(purpose: Purpose, call: Call, note?: PendingNote) {
+    this.#step(purpose);
+    const signed = await before(this.#sign(call));
+    const tx: SentTransaction = { ...signed, purpose, sentAt: Date.now(), ...(note && { note }) };
+    try {
+      await this.#record(tx);
+    } catch (error) {
+      this.#set({ transactions: this.#state.transactions.filter(({ hash }) => hash !== tx.hash) });
+      throw new Stop("unsaved", error);
+    }
+    await this.#broadcast(tx);
+    this.#step("confirming");
+    await this.#confirm(tx);
+  }
+
+  // Nodes behind one address can be a block apart, and one that has not seen our last transaction
+  // yet refuses the next. Nothing is signed until a node accepts it, so asking again is safe.
+  async #sign(call: Call): Promise<Signed> {
+    const ours = this.#state.transactions.filter(({ outcome }) => outcome !== "replaced");
+    const floor = Math.max(0, ...ours.map(({ nonce }) => nonce + 1));
+    for (let left = ours.length > 0 ? 2 : 0; ; left--) {
+      try {
+        return await this.#chain.sign(call, floor);
+      } catch (error) {
+        if (left === 0 || !(error instanceof Refused) || error.lacksFunds) throw error;
+        await new Promise((resolve) => setTimeout(resolve, this.#pollMs));
+      }
+    }
+  }
+
+  async #broadcast(tx: SentTransaction) {
+    try {
+      await this.#chain.broadcast(tx.raw);
+    } catch (error) {
+      // No answer is not a "no": the node may have it. Only its receipt can tell, so go and look.
+      if (!(error instanceof Refused)) return;
+      await this.#save(this.#state.transactions.filter(({ hash }) => hash !== tx.hash));
+      throw new Stop(error.lacksFunds ? "lacks-funds" : "refused", error);
+    }
+  }
+
+  async #confirm(tx: SentTransaction) {
+    const until = Date.now() + this.#receiptMs;
+    let receipt: Receipt | undefined;
+    for (;;) {
+      receipt = await this.#chain.receipt(tx.hash).catch(() => undefined);
+      if (receipt) break;
+      if (Date.now() >= until || !this.#chain.reachable()) throw new Stop("unconfirmed");
+      await new Promise((resolve) => setTimeout(resolve, this.#pollMs));
+    }
+    this.#keepReceipt(tx.hash, receipt);
+    await this.#record({ ...tx, outcome: receipt.succeeded ? "succeeded" : "reverted" });
+    if (!receipt.succeeded) throw new Stop("reverted");
+    if (tx.note && receipt.deposited?.commitment !== BigInt(tx.note.commitment)) throw new Stop("mismatch");
+  }
+
+  async #load() {
+    this.#set({ transactions: await this.#journal.read(), loaded: true });
+  }
+
+  async #readAccount() {
+    const facts = await this.#chain.readAccount();
+    this.#set({ account: { ...facts, readAt: Date.now() }, accountFailed: false });
+  }
+
+  async #readReceipts() {
+    for (const tx of this.#state.transactions) {
+      if (this.#state.receipts.has(tx.hash) || (tx.purpose !== "deposit" && tx.outcome)) continue;
+      const receipt = await this.#chain.receipt(tx.hash);
+      if (!receipt) continue;
+      this.#keepReceipt(tx.hash, receipt);
+      if (!tx.outcome) await this.#record({ ...tx, outcome: receipt.succeeded ? "succeeded" : "reverted" });
+    }
+  }
+
+  #keepReceipt(hash: Hex, receipt: Receipt) {
+    this.#set({ receipts: new Map(this.#state.receipts).set(hash, receipt) });
+  }
+
+  #record(tx: SentTransaction) {
+    const others = this.#state.transactions.filter(({ hash }) => hash !== tx.hash);
+    return this.#save([...others, tx].sort((a, b) => a.sentAt - b.sentAt));
+  }
+
+  async #save(transactions: SentTransaction[]) {
+    this.#set({ transactions });
+    await this.#journal.write(transactions);
+  }
+
+  #step(step: Step) {
+    this.#set({ working: { step, startedAt: this.#state.working?.startedAt ?? Date.now() } });
+  }
+
+  #set(change: Partial<DepositsState>) {
+    this.#state = { ...this.#state, ...change };
+    for (const listener of this.#listeners) listener();
+  }
+}
+
+/** For work done before anything is signed: whatever goes wrong, nothing was sent. */
+async function before<T>(work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (error) {
+    if (error instanceof Refused) throw new Stop(error.lacksFunds ? "lacks-funds" : "refused", error);
+    throw new Stop(error instanceof ProofFailed ? "proof" : "unreachable", error);
+  }
+}
+
+// Two tabs depositing at once would sign two transactions for the same place in the queue.
+async function oneTabAtATime<T>(work: () => Promise<T>): Promise<T | undefined> {
+  return navigator.locks.request("cutout-deposit", { ifAvailable: true }, (lock) =>
+    lock ? work() : Promise.resolve(undefined),
+  );
+}

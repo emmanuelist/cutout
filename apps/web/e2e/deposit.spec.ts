@@ -1,0 +1,135 @@
+import { expect, test, type Page } from "@playwright/test";
+import { createPublicClient, createWalletClient, http, isAddress, parseEther, type Hex } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { sepolia } from "viem/chains";
+import { GATEWAYS, NYM_DIRECTORY } from "../src/net/gateways.ts";
+
+const PASSWORD = "a password for this test";
+
+function outsideHosts(page: Page): Set<string> {
+  const hosts = new Set<string>();
+  const own = new URL(test.info().project.use.baseURL ?? "").hostname;
+  page.context().on("request", (request) => {
+    const url = new URL(request.url());
+    if (/^(https?|wss?):$/.test(url.protocol) && url.hostname !== own) hosts.add(url.hostname);
+  });
+  return hosts;
+}
+
+async function createWallet(page: Page): Promise<string> {
+  await page.getByRole("button", { name: "Create a wallet" }).click();
+  await expect(page.getByRole("list", { name: "Recovery phrase" }).getByRole("listitem")).toHaveCount(12);
+  await page.getByLabel("Choose a password for this device").fill(PASSWORD);
+  await page.getByRole("checkbox", { name: /I have written down/ }).check();
+  await page.getByRole("button", { name: "Save the wallet" }).click();
+  await expect(page.getByRole("heading", { name: "Deposit", exact: true })).toBeVisible({ timeout: 20_000 });
+  return page.locator(".address dd").first().innerText();
+}
+
+async function unlock(page: Page) {
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await expect(page.getByRole("heading", { name: "Deposit", exact: true })).toBeVisible({ timeout: 20_000 });
+}
+
+test("makes a wallet, keeps it sealed, and opens it again after a reload, sending nothing", async ({ page }) => {
+  const hosts = outsideHosts(page);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/");
+  const address = await createWallet(page);
+  expect(isAddress(address)).toBe(true);
+  await page.getByRole("button", { name: "Show the recovery phrase" }).click();
+  const words = await page.getByRole("list", { name: "Recovery phrase" }).getByRole("listitem").allInnerTexts();
+  const stored = await page.evaluate(() => JSON.stringify(Object.entries(localStorage)));
+  expect(stored).not.toContain(words.join(" "));
+  expect(stored.toLowerCase()).not.toContain(address.slice(2).toLowerCase());
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  await page.reload();
+  await page.getByLabel("Password").fill("not the password");
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await expect(page.getByRole("alert")).toContainText("does not open this wallet", { timeout: 20_000 });
+  await unlock(page);
+  expect(await page.locator(".address dd").first().innerText()).toBe(address);
+  await expect(page.getByText("Open the tunnel to read your balance")).toBeVisible();
+  expect([...hosts]).toEqual([]);
+});
+
+test("every visitor downloads the proving files, whatever they came to do", async ({ page }) => {
+  const files: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/circuits/")) files.push(new URL(request.url()).pathname.split("/").pop() ?? "");
+  });
+  await page.goto("/");
+  await expect.poll(() => files.sort()).toEqual(["deposit.wasm", "groth16_pkey.zkey", "groth16_vkey.json"]);
+});
+
+// A real deposit of free test ETH over the real Nym network. Runs on request, not in CI:
+// SEPOLIA_FUNDER_KEY is a throwaway key that holds test ETH. Set SHOTS to a folder for screenshots.
+const funderKey = process.env.SEPOLIA_FUNDER_KEY as Hex | undefined;
+test("live: deposits on Sepolia through Nym and shows the chain's receipt, also after a reload", async ({ page }) => {
+  test.skip(!funderKey, "set SEPOLIA_FUNDER_KEY");
+  test.setTimeout(560_000);
+  const hosts = outsideHosts(page);
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  const shot = async (name: string) => {
+    const folder = process.env.SHOTS;
+    if (!folder) return;
+    for (const [width, height] of [[375, 812], [1440, 900]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.locator("section.wallet").screenshot({ path: `${folder}/${name}-${String(width)}.png` });
+    }
+  };
+  const openTunnel = async () => {
+    await page.getByRole("checkbox", { name: /Lighter tunnel/ }).check();
+    await page.getByRole("button", { name: "Open the tunnel" }).click();
+    await expect(page.getByRole("heading", { name: "Tunnel open." })).toBeVisible({ timeout: 120_000 });
+  };
+
+  await page.goto("/");
+  const address = await createWallet(page);
+  if (!isAddress(address)) throw new Error("no address shown");
+  const account = privateKeyToAccount(funderKey ?? "0x");
+  const transport = http("https://ethereum-sepolia-rpc.publicnode.com");
+  const chain = createPublicClient({ chain: sepolia, transport });
+  const hash = await createWalletClient({ account, chain: sepolia, transport }).sendTransaction({
+    to: address,
+    value: parseEther("0.002"),
+  });
+  await chain.waitForTransactionReceipt({ hash });
+
+  await openTunnel();
+  await expect(page.getByText(/^0\.002\stest ETH at block/)).toBeVisible({ timeout: 120_000 });
+  await shot("ready");
+  const started = Date.now();
+  await page.getByRole("button", { name: "Deposit", exact: true }).click();
+  await expect(page.getByRole("heading", { name: /Registering your pool keys, 2 of 2/ })).toBeVisible({ timeout: 200_000 });
+  await shot("working");
+  const receipt = page.getByRole("heading", { name: /^0\.001\stest ETH is in the pool\.$/ });
+  await expect(receipt.or(page.locator(".progress .bad"))).toBeVisible({ timeout: 300_000 });
+  console.log(`after ${String(Math.round((Date.now() - started) / 1000))} s:`, (await page.locator("section.wallet").innerText()).replace(/\n+/g, " | "));
+  await expect(receipt).toBeVisible();
+  await shot("done");
+
+  // The page's figures against the chain, asked directly from this test.
+  const shown = await page.locator(".receipt").innerText();
+  const deposit = /0x[0-9a-f]{64}/.exec(shown)?.[0] as Hex;
+  const onchain = await chain.getTransactionReceipt({ hash: deposit });
+  expect(onchain.status).toBe("success");
+  expect(onchain.from.toLowerCase()).toBe(address.toLowerCase());
+  expect(shown).toContain(onchain.blockNumber.toLocaleString("en-US"));
+
+  await page.reload();
+  await unlock(page);
+  await expect(page.getByText(/Open the tunnel to read its receipt/)).toBeVisible();
+  await openTunnel();
+  await expect(receipt).toBeVisible({ timeout: 120_000 });
+
+  const allowed = [new URL(NYM_DIRECTORY).hostname, ...GATEWAYS.map((gateway) => gateway.host)];
+  console.log("hosts contacted directly:", [...hosts].join(", "));
+  expect([...hosts].filter((host) => !allowed.includes(host))).toEqual([]);
+  expect(errors).toEqual([]);
+});

@@ -1,0 +1,234 @@
+import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { DepositPanel } from "./DepositPanel";
+import { wallet as appWallet, type Wallet } from "./wallet/wallet";
+
+const SHORTEST_PASSWORD = 10;
+
+type Screen = { name: "start" } | { name: "create"; phrase: string } | { name: "restore" };
+
+/** Makes, restores and unlocks the wallet. Nothing here is sent anywhere. */
+export function WalletPanel({ wallet = appWallet }: { wallet?: Wallet }) {
+  const state = useSyncExternalStore(wallet.subscribe, () => wallet.state);
+  const [screen, setScreen] = useState<Screen>({ name: "start" });
+  const [failed, setFailed] = useState(false);
+  const start = () => {
+    setScreen({ name: "start" });
+  };
+
+  if (state.phase === "open") {
+    return (
+      <DepositPanel
+        key={state.wallet.address}
+        wallet={state.wallet}
+        onLock={() => {
+          start();
+          wallet.lock();
+        }}
+      />
+    );
+  }
+  if (screen.name === "create") {
+    return (
+      <Panel title="Write down these 12 words.">
+        <p>
+          They are your wallet. Anyone who has them can spend from it, and if you lose this device
+          they are the only way back. Cutout never sends them anywhere.
+        </p>
+        <ol className="words" aria-label="Recovery phrase">
+          {screen.phrase.split(" ").map((word, index) => (
+            <li key={`${String(index)}${word}`}>{word}</li>
+          ))}
+        </ol>
+        <PasswordForm
+          isNew
+          confirm="I have written down all 12 words, in order."
+          action="Save the wallet"
+          onSubmit={(password) => wallet.save(screen.phrase, password)}
+          onCancel={start}
+        />
+      </Panel>
+    );
+  }
+  if (screen.name === "restore") {
+    return (
+      <Panel title="Enter your recovery phrase.">
+        {state.phase === "locked" && <p>This replaces the wallet saved on this device.</p>}
+        <PasswordForm
+          isNew
+          withPhrase
+          action={state.phase === "locked" ? "Replace the saved wallet" : "Restore the wallet"}
+          onSubmit={(password, phrase) => wallet.save(phrase, password)}
+          onCancel={start}
+        />
+      </Panel>
+    );
+  }
+  const restore = () => {
+    setScreen({ name: "restore" });
+  };
+  if (state.phase === "locked") {
+    return (
+      <Panel title="Unlock your wallet.">
+        <PasswordForm
+          action="Unlock"
+          onSubmit={(password) => wallet.unlock(password)}
+          onCancel={restore}
+          cancel="Use the recovery phrase"
+        />
+      </Panel>
+    );
+  }
+  return (
+    <Panel title="Your wallet">
+      <p>
+        Cutout has its own wallet, so even a deposit goes out through Nym. A browser wallet would
+        send it from your IP.
+      </p>
+      <div className="actions">
+        <button
+          type="button"
+          onClick={() => {
+            setFailed(false);
+            wallet.newPhrase().then(
+              (phrase) => {
+                setScreen({ name: "create", phrase });
+              },
+              () => {
+                setFailed(true);
+              },
+            );
+          }}
+        >
+          Create a wallet
+        </button>
+        <button type="button" className="quiet" onClick={restore}>
+          Use a recovery phrase
+        </button>
+      </div>
+      {failed && (
+        <p role="alert" className="bad">
+          Part of the app did not download. Check your connection and try again.
+        </p>
+      )}
+    </Panel>
+  );
+}
+
+function Panel({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="panel wallet" aria-labelledby="wallet-title">
+      <h2 id="wallet-title">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+type FormProps = {
+  action: string;
+  onSubmit: (password: string, phrase: string) => Promise<void>;
+  onCancel: () => void;
+  cancel?: string;
+  isNew?: boolean;
+  withPhrase?: boolean;
+  confirm?: string;
+};
+
+function PasswordForm({ action, onSubmit, onCancel, cancel = "Cancel", isNew, withPhrase, confirm }: FormProps) {
+  const [phrase, setPhrase] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [problem, setProblem] = useState<string>();
+
+  const submit = async () => {
+    if (isNew && password.length < SHORTEST_PASSWORD) {
+      setProblem(`Use at least ${String(SHORTEST_PASSWORD)} characters for the password.`);
+      return;
+    }
+    if (confirm && !confirmed) {
+      setProblem("Write the words down first, then tick the box.");
+      return;
+    }
+    setProblem(undefined);
+    setWorking(true);
+    try {
+      await onSubmit(password, phrase);
+    } catch (error) {
+      setWorking(false);
+      setProblem(explain(error));
+    }
+  };
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      {withPhrase && (
+        <label>
+          The 12 words, in order
+          <textarea
+            rows={3}
+            value={phrase}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+            onChange={(event) => {
+              setPhrase(event.target.value);
+            }}
+          />
+        </label>
+      )}
+      <label>
+        {isNew ? "Choose a password for this device" : "Password"}
+        <input
+          type="password"
+          value={password}
+          autoComplete={isNew ? "new-password" : "current-password"}
+          required
+          onChange={(event) => {
+            setPassword(event.target.value);
+          }}
+        />
+      </label>
+      {confirm && (
+        <label className="lighter">
+          <input
+            type="checkbox"
+            checked={confirmed}
+            onChange={(event) => {
+              setConfirmed(event.target.checked);
+            }}
+          />
+          {confirm}
+        </label>
+      )}
+      {problem && (
+        <p role="alert" className="bad">
+          {problem}
+        </p>
+      )}
+      <div className="actions">
+        <button type="submit" disabled={working}>
+          {working ? "One moment…" : action}
+        </button>
+        <button type="button" className="quiet" onClick={onCancel} disabled={working}>
+          {cancel}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function explain(error: unknown): string {
+  const name = error instanceof Error ? error.name : "";
+  if (name === "WrongPassword") return "That password does not open this wallet. You can also use the recovery phrase.";
+  if (name === "InvalidPhrase") return "Those are not a valid recovery phrase. Check the spelling and order of the words.";
+  if (name === "StorageQuotaError" || name === "SecurityError") {
+    return "This browser would not save the wallet. Private windows and blocked storage can cause that.";
+  }
+  return "That did not work. Check your connection and try again.";
+}

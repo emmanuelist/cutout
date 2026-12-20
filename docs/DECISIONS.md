@@ -122,3 +122,10 @@ Append-only. To change a decision, add a new entry that supersedes it.
 **Alternatives:** The mark and the eye: both removed from the code. Showing a packet move hop by hop: the app cannot see the hops, so it would be invented.
 **Consequences:** On a slow request the packets wait in the middle for several seconds, which is what is happening.
 **Evidence:** E-011.
+
+## D-018 · Cutout has its own wallet, not a browser extension · 2026-12-20 · accepted
+
+**Context:** A deposit has to be signed and broadcast by some account. A browser wallet broadcasts through its own RPC, outside Nym, so that RPC sees the user's IP and deposit address. Chrome on Android has no extension wallets at all. Withdrawals were already planned to need no connected wallet.
+**Decision:** Cutout makes its own account from a 12-word recovery phrase. The user sends funds to its address, and Cutout registers the pool keys and deposits from there, every request over Nym. The phrase is stored only sealed under a password (the SDK's scrypt and XChaCha20-Poly1305 store). Pool keys come from the same signed message as Privacy Pools' own sample app, so the phrase alone can derive them again. Each transaction is saved, sealed, before it is sent. If no answer comes back, the app sends the same signed bytes again, which can be mined only once, and signs nothing new until that one is settled.
+**Alternatives:** Connect a browser wallet: familiar, but the deposit would leave from the user's IP and the phone would be left out.
+**Consequences:** Users must keep a recovery phrase and make one transfer to fund the address. That transfer is public and is made outside Cutout. Deposits run on Sepolia for now, and the app says so. The proving files are downloaded by every visitor on page load, so asking for them reveals nothing.
