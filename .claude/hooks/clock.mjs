@@ -1,7 +1,7 @@
 // SessionStart hook: tells every session how much time is left and which phase the build is in.
 // Reads "Build window: <event start> → <deadline>" and, optionally, "Started: <when you began>"
 // from docs/PLAN.md. Times need a timezone: 2026-11-04T12:00Z, 2026-11-04 12:00 UTC or
-// 2026-11-04 13:00 +01:00. Checkpoints match the hackathon skill's clock. It never fails the session.
+// 2026-11-04 13:00 +01:00. Checkpoints: 10%, 40%, 65%, 75%, the freeze, and submission. It never fails the session.
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";

@@ -20,7 +20,7 @@ const { sepolia } = await import(`${REPO}/evm-sdk/node_modules/viem/_esm/chains/
 const { privateKeyToAccount } = await import(`${REPO}/evm-sdk/node_modules/viem/_esm/accounts/index.js`);
 const { setupMixTunnel, mixFetch, disconnectMixTunnel } = await import(NYM);
 
-// ---------- config (every value checked 2026-12-20; see DOSSIER) ----------
+// ---------- config (every value checked 2026-12-20; see docs/CONTEXT.md) ----------
 const RPC = "https://ethereum-sepolia-rpc.publicnode.com";
 const ASP = "https://api-dev.0xbow.io";
 const RELAYER_URL = "https://relayer-v2-testing-149184580131.us-east1.run.app";

@@ -5,7 +5,7 @@ No server sees both your IP and your withdrawal.
 Cutout — a Privacy Pools wallet for BNB Chain that sends every request over the Nym mixnet.
 
 **Read `docs/STATE.md` first.** It is the current truth: what works, what's deployed, what's next.
-Research, strategy and the full evidence trail live in `internal/research/DOSSIER.md` (gitignored).
+Proof for every claim is in `docs/EVIDENCE.md`. Local working notes and raw spike output stay in `internal/` (gitignored).
 
 ## This is NOT the stack you know
 
@@ -23,7 +23,7 @@ apps/web            Vite + React single-page app; static, no backend [phase 1]
 vendor/pp-sdk       Privacy Pools v2 core-sdk + evm-sdk at c06c4b9 (MIT), unmodified except as recorded in DECISIONS
 spikes/             feasibility tests that gated the build (nym-connectivity, sepolia-gate, browser-csp)
 docs/               STATE, PLAN, DECISIONS, EVIDENCE, CONTEXT (see the protocol below)
-internal/           research, strategy, raw spike output: gitignored, never commit
+internal/           local working notes and raw spike output: gitignored, never committed
 ```
 
 Run everything from the root, one command per job: `pnpm dev`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`.
@@ -70,8 +70,8 @@ npm view <pkg> peerDependencies
 5. **Tests cover failure paths:** mixnet down, a dead exit, the ASP unreachable, an expired quote, a
    relayer rejection, a reverted transaction.
 6. **Nothing private is ever committed.** The repo will be public. No keys, no `.env`, no raw spike
-   output, no IP addresses (spikes record only whether IPs differ). Strategy and research stay in
-   `internal/`. Never bypass the pre-commit guard without the user's say-so; never rewrite pushed history.
+   output, no IP addresses (spikes record only whether IPs differ). Working notes stay in
+   `internal/`. Never bypass the pre-commit guard without the maintainer's say-so; never rewrite pushed history.
 7. **Never cut scope silently.** Cuts are the user's decision. Present the tradeoff on technical merit
    and record an accepted cut in `docs/DECISIONS.md`.
 8. **Complete, not just working.** No dead ends, stubs, placeholder text or "coming soon" on any route a
@@ -83,7 +83,7 @@ npm view <pkg> peerDependencies
     ragequit) needs the user's explicit go-ahead in that conversation, with the amount, the recoverable
     float and the non-recoverable cost stated. Sepolia is free and needs no approval.
 
-## Cutout's own non-negotiables (each came from a test; see the dossier)
+## Cutout's own non-negotiables (each came from a failing spike run; see `spikes/` and docs/EVIDENCE.md)
 
 These are what make the claim true. Breaking one breaks the product.
 
@@ -117,7 +117,7 @@ These are what make the claim true. Breaking one breaks the product.
 
 ## Frontend conventions
 
-- **`DESIGN-RULES.md` is the authority for every interface**, above any skill or tool. Build mobile-first
+- **`DESIGN-RULES.md` is the authority for every interface**, above any tool or library default. Build mobile-first
   at 375 px; screenshot 375 and 1440 before committing a UI change. Type sizes use `clamp()` with rem
   floors and ceilings.
 - The design direction is set by `/hackathon direction` before any product UI code. Tokens live in
@@ -149,16 +149,16 @@ artifacts (GPL-3.0-or-later); the vendored SDK is MIT and keeps its own notice. 
 | Work items | the checklist in docs/PLAN.md (sprint profile) |
 | Why we chose what we chose | docs/DECISIONS.md (append-only) |
 | Proof that things work, and every public claim it backs | docs/EVIDENCE.md (raw captures in docs/evidence/) |
-| Demo script, video script, submission draft | docs/RUNOFSHOW.md, docs/VIDEO.md, internal/SUBMISSION.md |
+| Demo and video scripts | docs/RUNOFSHOW.md, docs/VIDEO.md (written once the core claim works) |
 | Verified facts about dependencies, and traps | docs/CONTEXT.md. Read it before touching any integration. |
-| Research, strategy, raw spike output | internal/ (gitignored) |
+| Local working notes, raw spike output | internal/ (gitignored) |
 
 ## Operating protocol
 
 - **Start:** read docs/STATE.md and the clock line, then the open work items for the current milestone and the last 3 entries of docs/DECISIONS.md. Say the next action back before starting.
 - **Work:** one item at a time. A small commit to main that passes the gate, with the evidence in the message.
-- **Everything committed is public from the first commit:** files, messages and branch names. Private material lives in `internal/` from the moment it's created. Before every commit, read `git diff --cached --stat`. The `.githooks/pre-commit` guard blocks private paths and secrets; `--no-verify` needs the user's explicit say-so. If something private is ever committed, stop and tell the user before pushing.
-- **Commit messages are public.** Say what changed and why, plainly. No competitor names or strategy, no remarks about judges, sponsors or other teams, no keys or private URLs, no claims the claims table hasn't verified.
+- **Everything committed is public from the first commit:** files, messages and branch names. Private material lives in `internal/` from the moment it's created. Before every commit, read `git diff --cached --stat`. The `.githooks/pre-commit` guard blocks private paths and secrets; `--no-verify` needs the maintainer's explicit say-so. If something private is ever committed, stop and tell the maintainer before pushing.
+- **Commit messages are public.** Say what changed and why, plainly. No remarks about other people or projects, no keys or private URLs, no claims the claims table hasn't verified.
 - **Parallel agents** only on independent items with their own acceptance criteria, each in its own git worktree, each merged only when its gate is green. Never two agents on the demo path at once.
 - **Before publishing** a post, README change, submission or video: every factual sentence in it has a `verified` row in the claims table in docs/EVIDENCE.md, re-checked against live state today.
 - **Finish** (or `/foundation handoff`): append EVIDENCE and DECISIONS, update CONTEXT and the claims table, close work items with evidence, rewrite docs/STATE.md, commit.

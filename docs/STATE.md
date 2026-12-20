@@ -36,5 +36,5 @@ _Last verified: 2026-12-20 11:40 UTC at the first commit_
 
 ## Open questions
 
-- Can one project win both the Nym and Privacy Pools prizes? AI policy? Eligibility and KYC? — the builder asks the organizers
+- Event rules not yet confirmed by the organizers (AI-assistance disclosure, eligibility) — the maintainer asks; tracked privately
 - Will Privacy Pools change circuits or contracts over BN254 before 2027-01-15? — watch the monorepo and the team's channels weekly
