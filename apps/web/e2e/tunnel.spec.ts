@@ -65,7 +65,7 @@ test("live: opens, reads BNB Chain through Nym, closes, and opens again", async 
   for (const action of ["Open the tunnel", "Open the tunnel"]) {
     await page.getByRole("button", { name: action }).click();
     await expect(page.getByRole("heading", { name: "Tunnel open." })).toBeVisible({ timeout: 75_000 });
-    await expect(facts).toContainText(/[\d,]{9,} at \d\d:\d\d:\d\d UTC/, { timeout: 60_000 });
+    await expect(facts).toContainText(/[\d,]{9,} at \d\d:\d\d:\d\d\sUTC/, { timeout: 60_000 });
     const answered = page.getByRole("row", { name: /bsc-rpc\.publicnode\.com.*Nym mixnet.*Answered 200/ });
     await expect(answered.first()).toBeVisible();
     console.log("report:", (await page.locator(".report").innerText()).replace(/\n+/g, " | "));
