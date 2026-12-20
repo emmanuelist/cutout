@@ -60,7 +60,7 @@ h1 {
   text-wrap: pretty;
 }
 
-.tunnel {
+.panel {
   display: grid;
   gap: clamp(0.75rem, 3vw, 1.25rem);
   margin-block: clamp(1.25rem, 6vw, 4rem);
@@ -68,17 +68,17 @@ h1 {
   border-block-start: 1px solid var(--rule);
 }
 
-.tunnel h2,
+.panel h2,
 .report h2 {
   margin: 0;
   font: 600 clamp(2.25rem, 1.8rem + 2vw, 3.5rem) / 1 var(--voice);
 }
 
-.tunnel[data-phase="down"] h2 {
+.panel:is([data-phase="down"], [data-phase="failed"]) h2 {
   color: var(--doused);
 }
 
-.tunnel p,
+.panel p,
 .report > p {
   max-inline-size: 38rem;
   margin: 0.5rem 0 0;
@@ -86,7 +86,7 @@ h1 {
   text-wrap: pretty;
 }
 
-.tunnel button,
+.panel button,
 .report button {
   justify-self: start;
   min-block-size: 3.25rem;
@@ -275,7 +275,7 @@ a {
 
 @media (min-width: 48rem) {
   .facts {
-    grid-template-columns: repeat(3, auto);
+    grid-template-columns: repeat(auto-fit, minmax(0, max-content));
     justify-content: start;
     gap: 0.75rem 3rem;
   }

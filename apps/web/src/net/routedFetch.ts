@@ -8,7 +8,11 @@ const NULL_BODY = new Set([204, 205, 304]);
  * The one way out of Cutout. Every request to another host goes through the Nym tunnel, or is not
  * sent at all; there is no fallback. Each one is recorded in the request log.
  */
-export function createRoutedFetch(via: Pick<Tunnel, "send">, log: RequestLog): typeof fetch {
+export function createRoutedFetch(
+  via: Pick<Tunnel, "send">,
+  log: RequestLog,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): typeof fetch {
   return async (input, init) => {
     const request = input instanceof Request ? input : undefined;
     const url = new URL(input instanceof Request ? input.url : input);
@@ -17,7 +21,7 @@ export function createRoutedFetch(via: Pick<Tunnel, "send">, log: RequestLog): t
     const headers = Object.fromEntries(new Headers(init?.headers ?? request?.headers));
     const body = await readBody(init?.body ?? (request?.body ? await request.arrayBuffer() : null));
     const caller = init?.signal ?? request?.signal;
-    const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(timeoutMs);
     const signal = caller ? AbortSignal.any([caller, timeout]) : timeout;
 
     const attempt = async (): Promise<{ response: TunnelResponse } | { error: unknown; ms: number }> => {

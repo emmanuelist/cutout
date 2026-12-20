@@ -11,8 +11,11 @@ import { DEFAULT_TIMEOUT_MS, routedFetch } from "./routedFetch";
 export class RoutedHttpClient implements IHTTPClient {
   readonly #fetch: typeof fetch;
 
-  constructor(fetchFn: typeof fetch = routedFetch) {
+  readonly #timeoutMs: number;
+
+  constructor(fetchFn: typeof fetch = routedFetch, timeoutMs = DEFAULT_TIMEOUT_MS) {
     this.#fetch = fetchFn;
+    this.#timeoutMs = timeoutMs;
   }
 
   async get<T>(url: string, options?: HTTPRequestOptions): Promise<T> {
@@ -30,7 +33,7 @@ export class RoutedHttpClient implements IHTTPClient {
   }
 
   async #request(url: string, init: RequestInit, options?: HTTPRequestOptions): Promise<Response> {
-    const timeout = AbortSignal.timeout(options?.timeout ?? DEFAULT_TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(options?.timeout ?? this.#timeoutMs);
     const signal = options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
     let response: Response;
     try {

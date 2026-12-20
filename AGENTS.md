@@ -99,8 +99,8 @@ These are what make the claim true. Breaking one breaks the product.
 - **Routing report is real.** Every request is recorded (host, route, status, time) from the routed
   fetch itself and shown to the user. Nym bootstrap (validator.nymtech.net) is listed as the declared
   clearnet exception.
-- **Seed trees from the ASP snapshot, verified.** Accept snapshot leaves only if the last leaf's root
-  passes `isKnownRoot` on PoolVault and Keystore. Cache it locally; refresh when older than ~1 h (the
+- **Seed trees from the ASP snapshot, verified.** Rebuild both trees from the leaves and accept
+  them only if the roots we compute pass `isKnownRoot` on PoolVault and Keystore (D-016). Cache it locally; refresh when older than ~1 h (the
   free BSC RPC serves only ~10,000 blocks of logs).
 - **Warm before quoting.** Fetch the ASP approved list and sync state before requesting a relayer quote:
   quotes expire after 60 s.

@@ -1,4 +1,5 @@
 import { BUILD_COMMIT, REPO_URL } from "./build";
+import { PoolPanel } from "./PoolPanel";
 import { RoutingReport } from "./RoutingReport";
 import { TunnelPanel } from "./TunnelPanel";
 
@@ -6,6 +7,7 @@ export function App() {
   return (
     <>
       <TunnelPanel />
+      <PoolPanel />
       <RoutingReport />
       <footer>
         <p>

@@ -53,7 +53,7 @@ test("when the app's script does not load, the page says so and offers a reload"
 const live = process.env.NYM_LIVE;
 test("live: opens, reads BNB Chain through Nym, closes, and opens again", async ({ page }) => {
   test.skip(!live, "set NYM_LIVE=light or NYM_LIVE=full");
-  test.setTimeout(170_000);
+  test.setTimeout(330_000);
   const hosts = outsideHosts(page);
   const consoleErrors: string[] = [];
   page.on("console", (message) => {
@@ -61,7 +61,7 @@ test("live: opens, reads BNB Chain through Nym, closes, and opens again", async 
   });
   await page.goto("/");
   if (live === "light") await page.getByRole("checkbox", { name: /Lighter tunnel/ }).check();
-  const facts = page.locator(".facts");
+  const facts = page.locator(".tunnel .facts");
   for (const action of ["Open the tunnel", "Open the tunnel"]) {
     await page.getByRole("button", { name: action }).click();
     await expect(page.getByRole("heading", { name: "Tunnel open." })).toBeVisible({ timeout: 75_000 });
@@ -74,6 +74,17 @@ test("live: opens, reads BNB Chain through Nym, closes, and opens again", async 
     console.log("stored by the client:", stored.join(", "));
     await page.getByRole("button", { name: "Close the tunnel" }).click();
     await expect(page.getByRole("heading", { name: "Tunnel closed." })).toBeVisible();
+  }
+  // The pool's history (about 1 MB) comes through Nym once, then from this browser.
+  const checked = page.getByRole("heading", { name: "Pool checked." });
+  const downloads = page.getByRole("row", { name: /api-v2\.0xbow\.io/ });
+  for (const visit of ["first", "second"]) {
+    await page.reload();
+    if (live === "light") await page.getByRole("checkbox", { name: /Lighter tunnel/ }).check();
+    await page.getByRole("button", { name: "Open the tunnel" }).click();
+    await expect(checked).toBeVisible({ timeout: visit === "first" ? 200_000 : 90_000 });
+    console.log(visit, "pool:", (await page.locator(".panel[data-phase=ready]").innerText()).replace(/\n+/g, " | "));
+    expect(await downloads.count()).toBe(visit === "first" ? 1 : 0);
   }
   const allowed = [new URL(NYM_DIRECTORY).hostname, ...GATEWAYS.map(({ host }) => host)];
   console.log("hosts contacted directly:", [...hosts].join(", "));

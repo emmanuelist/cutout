@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Elapsed } from "./Elapsed";
-import { clock, seconds } from "./format";
+import { clock, count, seconds } from "./format";
 import type { Cover, TunnelState } from "./net/tunnel";
 import { tunnel } from "./net/tunnel";
 
@@ -16,7 +16,7 @@ export function TunnelPanel() {
   const cover: Cover = lighter ? "light" : "full";
 
   return (
-    <section className="tunnel" data-phase={state.phase} aria-labelledby="tunnel-state">
+    <section className="panel tunnel" data-phase={state.phase} aria-labelledby="tunnel-state">
       <div role="status">
         <h2 id="tunnel-state">{HEADING[state.phase]}</h2>
         <Explanation state={state} />
@@ -134,7 +134,7 @@ function OpenFacts({ state }: { state: Extract<TunnelState, { phase: "open" }> }
         <dd aria-live="polite">
           {read.status === "reading" && "Reading…"}
           {read.status === "read" &&
-            `${read.block.toLocaleString("en-US")} at ${clock(read.at)}, in\u00a0${seconds(read.ms)}`}
+            `${count(read.block)} at ${clock(read.at)}, in\u00a0${seconds(read.ms)}`}
           {read.status === "failed" &&
             (state.cover === "full"
               ? "No answer. Your connection may be too slow for the full tunnel. Close it and open the lighter one."

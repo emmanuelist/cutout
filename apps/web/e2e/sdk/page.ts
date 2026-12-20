@@ -15,7 +15,9 @@ import {
 import { createPublicClient, http, keccak256, toBytes, toHex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { bsc } from "viem/chains";
+import { ASP_URL, BSC_DEPLOYMENT } from "../../src/bsc";
 import { SelfHostedCircuits } from "../../src/circuits";
+import { BSC_RPC } from "../../src/chain";
 import { requestLog } from "../../src/net/requestLog";
 import { routedFetch } from "../../src/net/routedFetch";
 import { RoutedHttpClient } from "../../src/net/sdkHttpClient";
@@ -23,13 +25,6 @@ import { RoutedHttpClient } from "../../src/net/sdkHttpClient";
 // Test page for e2e/sdk.spec.ts: the real SDK, the real BSC addresses (docs/CONTEXT.md) and the
 // real deposit circuit, with a key made on the spot. The tunnel is never opened here, so
 // the routed fetch must refuse every RPC call. Built separately; never part of the production bundle.
-const BSC = {
-  entrypointAddress: "0xca1e072236D231130059eeA6Bfceb7F4e9a1F0C3",
-  poolAddress: "0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed",
-  keystoreAddress: "0x6E463391c79b7e1A88eF26E0B023f9A6C9938a71", // public contract address gitleaks:allow
-  aspRegistryAddress: "0x259C0BEa1d783c202509BD3b2688d23b8AEf58B0",
-  relaySwapsAddress: "0x0000000000000000000000000000000000000000",
-} as const;
 const NATIVE = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE";
 const RELAYER = {
   name: "0xbow relayer",
@@ -40,7 +35,6 @@ const RELAYER = {
   address: "0x9e2f1B234953F46c6091636290E9035618EA3C07",
   processorAddress: "0x01a8Fa4dbb60187aD8d3c3d08E7Fb8C14198A461",
 } as const;
-const RPC = "https://bsc-rpc.publicnode.com";
 
 async function createSession() {
   const started = performance.now();
@@ -55,12 +49,12 @@ async function createSession() {
   const httpClient = new RoutedHttpClient();
   const publicClient = createPublicClient({
     chain: bsc,
-    transport: http(RPC, { fetchFn: routedFetch, retryCount: 0 }),
+    transport: http(BSC_RPC, { fetchFn: routedFetch, retryCount: 0 }),
   });
   const session = await PoolSessionBuilder.fromConfig({
     chainId: bsc.id,
-    deployment: BSC,
-    rpcUrl: RPC,
+    deployment: BSC_DEPLOYMENT,
+    rpcUrl: BSC_RPC,
     ownerAddress: account.address,
     protocolKeys: { ...keys, revocableKeyIndex: "0x0" },
     persistentStorage: { type: "memory" },
@@ -72,9 +66,9 @@ async function createSession() {
     )
     .withAspDataProvider(
       new HttpASPDataProvider({
-        aspUrl: "https://api-v2.0xbow.io",
+        aspUrl: ASP_URL,
         chainId: bsc.id,
-        entrypointAddress: BSC.entrypointAddress,
+        entrypointAddress: BSC_DEPLOYMENT.entrypointAddress,
         httpClient,
       }),
     )
