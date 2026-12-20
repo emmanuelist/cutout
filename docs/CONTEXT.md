@@ -65,6 +65,8 @@ Note: the SDK's built-in Sepolia table (`DEPLOYMENTS`, "v9", Entrypoint 0xEB3eâ€
 - TypeScript 6 defaults `types` to `[]`: list `vite/client` / `node` explicitly in each tsconfig or ambient globals vanish.
 - Vite 8 loads `vite.config.ts` natively and warns on extensionless relative imports: write `./src/csp.ts` (needs `allowImportingTsExtensions` in the node tsconfig).
 - Playwright 1.66.1 needs Chromium build 1260 (`playwright install chromium`); browsers live in the shared `~/Library/Caches/ms-playwright`, one build per Playwright release.
+- Vercel: builds from the repo root with pnpm taken from `packageManager` (12.30.1 confirmed in the build log); Node 26.x is its default. Pushes to `main` deploy production through the Git integration (`VERCEL_GIT_COMMIT_SHA` set); CLI deploys have no git metadata. `vercel link` writes a short-lived OIDC token to `.env.local` and appends `.vercel`/`.env*` to `.gitignore` (the `.env*` line would cancel `!.env.example`; removed). Vercel adds HSTS itself.
+- In Vitest's jsdom environment `import.meta.url` is not a `file:` URL; resolve test fixtures from `process.cwd()`.
 - The SDK's own toolchain is TypeScript 5.9.2 + tsup 8.5.1 (upstream lockfile); the app uses TypeScript 6.0.3. pnpm keeps both: the vendored packages compile with theirs.
 
 ## Environment
