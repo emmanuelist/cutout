@@ -4,7 +4,7 @@ Last verified: 2026-12-20 (CI on main; production checked from outside).
 
 **Thesis:** No server sees both your IP and your withdrawal.
 **Milestone:** M0 and M1 done 2026-12-20; now in M2 · Core claim (checkpoint 2027-01-06 11:39 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
-**Next action:** taking a deposit back without approval (ragequit) from the app, on Sepolia (docs/PLAN.md, M2). Wallet: D-018. Approval: D-019. Design: D-011, D-017, `docs/DESIGN.md`.
+**Next action:** the relayed withdrawal from the app, on Sepolia (docs/PLAN.md, M2). Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Design: D-011, D-017, `docs/DESIGN.md`.
 **Blocked on:** nothing
 
 ## Works (verified 2026-12-20)
@@ -24,18 +24,19 @@ Last verified: 2026-12-20 (CI on main; production checked from outside).
 | Lens scene in the deployed app: the user's own requests when the tunnel is open, a labelled replay when it is closed; pause and reduced motion work | `e2e/tunnel.spec.ts` with `NYM_LIVE=light`; unit tests | E-011, E-012, D-017 |
 | A wallet sealed on the device, and a real Sepolia deposit from the deployed app over Nym, shown from the chain's receipt | `e2e/deposit.spec.ts` with `SEPOLIA_FUNDER_KEY`; unit tests | E-013, D-018 |
 | Approval status in the deployed app: a Sepolia deposit seen going from not approved to approved, on a list the chain confirms | `e2e/deposit.spec.ts` with `APPROVAL_MINUTES`; unit tests | E-014, D-019 |
+| A deposit taken back from the pool in the deployed app, without needing approval, on Sepolia over Nym | `e2e/deposit.spec.ts` with `TAKE_BACK`; browser and unit tests | E-015, D-020 |
 | The tunnel opens and reads a block on a real Android phone over mobile data, lighter mode (one run) | builder's phone | E-009 |
 
 ## Deployed
 
 | What | Network or environment | Address / URL | Last checked |
 |---|---|---|---|
-| Thesis page with the lens scene, Nym tunnel, Sepolia deposits with approval status, checked pool state and routing report, enforced CSP header (E-014) | Vercel production, deploys from `main` | https://cutout-zeta.vercel.app | 2026-12-20 |
+| Thesis page with the lens scene, Nym tunnel, Sepolia deposits with approval status and take-back, checked pool state and routing report, enforced CSP header (E-015) | Vercel production, deploys from `main` | https://cutout-zeta.vercel.app | 2026-12-20 |
 | Source (private until submission, D-008) | GitHub | github.com/emmanuelist/cutout | 2026-12-20 |
 
 ## Broken or unverified
 
-- The app deposits on Sepolia only. No withdrawal or ragequit yet, so a deposit made in the app cannot be taken out in the app. Finding deposits again from the phrase alone, on another device: not built. Its "Source" link 404s for visitors until the repo is public (D-008).
+- The app deposits on Sepolia only. A deposit can be taken back to the address that made it, publicly; there is no private withdrawal yet, and the wallet cannot send its own balance to another address. Finding deposits again from the phrase alone, on another device: not built. Its "Source" link 404s for visitors until the repo is public (D-008).
 - No link-preview image yet. Lens scene on a phone: 57 frames/s with the tunnel closed (E-012); with it open, unmeasured.
 - The app uses the SDK to read and check the pool; it also proves and sends Sepolia deposits. The pool read and a deposit on a phone: unverified. Withdrawal proofs (18–28 MB keys), proofs on phones, Safari and Firefox: unverified.
 - The tunnel can drop or fail to connect (2 of 3 live approval runs on 2026-12-20, cause not proven); the app then sends nothing and the user reopens it.

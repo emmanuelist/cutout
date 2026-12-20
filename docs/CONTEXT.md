@@ -54,6 +54,10 @@ Note: the SDK's built-in Sepolia table (`DEPLOYMENTS`, "v9", Entrypoint 0xEB3eâ€
 - The ASP approved list holds label **hashes** (Poseidon of the label). `/labels/{x}/status` expects the hash; the raw label returns `"unknown"`.
 - The production ASP snapshot has no `poolState`; verify with the last leaf's `root`. Sizes 2026-12-20: BSC snapshot 1.03 MB, approved list 127 KB; Sepolia snapshot 4.9 MB, list 0.7 MB.
 - The approved list's computed root equals `latestASPRoot()` on the Sepolia ASPRegistry (8,936 leaves). The SDK's own root computation blocks the main thread for about 0.9 s on a laptop, so the app hashes in short slices. (2026-12-20)
+- Nym's mix-fetch 3.1.2 always sends `Accept-Encoding: identity` and drops any other value, so nothing arrives compressed. (its README; seen in the browser 2026-12-20)
+- PoolVault's `ragequit` checks neither approval nor pause; it needs the caller to be the deposit's owner and a keystore root that is current or superseded less than 1,200 s ago (`keystoreRootLiveness`, both chains). (PoolVault.sol, Keystore.sol, cast, 2026-12-20)
+- Sepolia's public RPC refuses log ranges of 50,000 blocks; 10,000 works.
+- Gas on Sepolia: deposit 883,294; ragequit 823,108 and 840,598. BNB Chain gas price 0.05 gwei, native minimum 0.02 BNB, vetting fee 0. (2026-12-20)
 - Sepolia approval times seen: 4.2 min (E-014) and at most 50 min (E-002). BNB Chain: unknown.
 - mix-fetch throughput measured ~12 KB/s for large bodies (4.9 MB in 407 s). A first request to a new host costs 9â€“23 s.
 - `hyper error: operation was canceled` within ~1 ms = a pooled connection the server already closed; the request was not sent. Retry once. (E-002 runs 3, 5, 8)

@@ -138,3 +138,11 @@ Append-only. To change a decision, add a new entry that supersedes it.
 **Alternatives:** Ask for one deposit's status: a few bytes, but it names the deposit.
 **Consequences:** About 0.7 MB per new list on Sepolia (about 0.13 MB on BNB Chain). The service still sees that someone downloads the list, at what time. An approval shown as approved is not checked again until the page is reloaded.
 **Evidence:** E-014.
+
+## D-020 · Taking a deposit back uses a key list the registry confirms · 2026-12-20 · accepted
+
+**Context:** The contract's ragequit pays a whole deposit back to the address that made it, with no approval. Its proof shows that the owner's key is in the Keystore's tree, so it needs every registered key. Public RPCs no longer serve the old events, and the approval service publishes the keys only inside the pool's full history.
+**Decision:** The app takes the key list from that history, builds the witness itself with the SDK's own service, and goes on only if Keystore says it knows the root. Only the key tree has to pass, so a fault elsewhere in the history cannot block an exit. The history is kept on the device and checked again before each use. The transaction is saved before it is sent, like a deposit (D-018), and counts as a return only when the pool's Ragequit event names that deposit.
+**Alternatives:** The SDK session's own ragequit: it reads the keys from logs the RPC no longer has. Asking the Nym client for compressed answers: it always asks for uncompressed ones.
+**Consequences:** About 5 MB over Nym the first time on Sepolia, about 1 MB on BNB Chain. The exit skips approval but still needs the approval service's server, or a saved copy that is recent enough. It is public, and the app says so before it asks. The wallet keeps back enough for this fee when it works out the largest deposit. Every visitor downloads the ragequit proving files too, 9 MB, after the wallet's code and one file at a time.
+**Evidence:** E-015.
