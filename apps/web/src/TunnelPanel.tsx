@@ -9,35 +9,15 @@ type BlockRead =
   | { status: "read"; block: bigint; at: Date; ms: number }
   | { status: "failed" };
 
-export function TunnelPanel() {
+/** Opens and closes the tunnel, and says what state it is in. */
+export function TunnelControl() {
   const state = useSyncExternalStore(tunnel.subscribe, () => tunnel.state);
   const [lighter, setLighter] = useState(false);
   const canOpen = state.phase === "closed" || state.phase === "down";
   const cover: Cover = lighter ? "light" : "full";
 
   return (
-    <section className="panel tunnel" data-phase={state.phase} aria-labelledby="tunnel-state">
-      <div role="status">
-        <h2 id="tunnel-state">{HEADING[state.phase]}</h2>
-        <Explanation state={state} />
-      </div>
-      {state.phase === "open" && <OpenFacts state={state} />}
-      {canOpen && (
-        <label className="lighter">
-          <input
-            type="checkbox"
-            checked={lighter}
-            onChange={(event) => {
-              setLighter(event.target.checked);
-            }}
-          />
-          Lighter tunnel, for slow connections
-          <small>
-            About 18 KB/s of upload, not 98. Someone watching your internet line could tell when you
-            send a request, but not what or where.
-          </small>
-        </label>
-      )}
+    <section className="control" data-phase={state.phase} aria-labelledby="tunnel-state">
       <button
         type="button"
         className={canOpen ? undefined : "quiet"}
@@ -48,6 +28,39 @@ export function TunnelPanel() {
       >
         {ACTION[state.phase]}
       </button>
+      {canOpen && (
+        <label className="lighter">
+          <input
+            type="checkbox"
+            checked={lighter}
+            onChange={(event) => {
+              setLighter(event.target.checked);
+            }}
+          />
+          Lighter tunnel, for slow connections
+          {lighter && (
+            <small>
+              About 18 KB/s of upload, not 98. Someone watching your internet line could tell when
+              you send a request, but not what or where.
+            </small>
+          )}
+        </label>
+      )}
+      <div role="status">
+        <h2 id="tunnel-state">{HEADING[state.phase]}</h2>
+        <Explanation state={state} />
+      </div>
+    </section>
+  );
+}
+
+export function TunnelFacts() {
+  const state = useSyncExternalStore(tunnel.subscribe, () => tunnel.state);
+  if (state.phase !== "open") return null;
+  return (
+    <section className="panel tunnel" aria-labelledby="connection">
+      <h2 id="connection">Your connection</h2>
+      <OpenFacts state={state} />
     </section>
   );
 }

@@ -9,13 +9,14 @@
 body {
   margin: 0;
   min-block-size: 100svh;
+  overflow-x: clip;
   background: var(--ground);
   color: var(--text);
   font: 1rem/1.5 var(--read);
 }
 
 main {
-  max-inline-size: 72rem;
+  max-inline-size: 80rem;
   margin-inline: auto;
   padding: 1rem clamp(1rem, 4vw, 3rem) 3rem;
 }
@@ -24,7 +25,7 @@ main {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin: 0 0 clamp(1rem, 5vw, 3.5rem);
+  margin: 0 0 clamp(1rem, 2.5vw, 2rem);
   font: 600 1.625rem/1 var(--voice);
 }
 
@@ -38,7 +39,6 @@ main {
 
 h1 {
   margin: 0;
-  max-inline-size: 14ch;
   font: 560 clamp(2.5rem, 1.7rem + 3.5vw, 5.25rem) / 0.98 var(--voice);
   letter-spacing: -0.01em;
   text-wrap: balance;
@@ -54,7 +54,7 @@ h1 {
 
 .lede {
   max-inline-size: 34rem;
-  margin: 1rem 0 0;
+  margin: 0.75rem 0 0;
   color: var(--dusk);
   font-size: clamp(1rem, 0.95rem + 0.3vw, 1.1875rem);
   text-wrap: pretty;
@@ -87,6 +87,7 @@ h1 {
 }
 
 .panel button,
+.control button,
 .report button {
   justify-self: start;
   min-block-size: 3.25rem;
@@ -100,7 +101,41 @@ h1 {
   transition: transform 160ms ease-out;
 }
 
-button.quiet {
+.control {
+  display: grid;
+  gap: 0.25rem;
+  margin-block-start: 1rem;
+}
+
+.control button {
+  inline-size: 100%;
+}
+
+.control h2,
+.control p {
+  display: inline;
+  margin: 0;
+  font: 0.9375rem/1.45 var(--read);
+}
+
+.control h2 {
+  font-weight: 700;
+}
+
+.control h2::after {
+  content: " ";
+}
+
+.control p {
+  color: var(--dusk);
+}
+
+.control[data-phase="down"] h2 {
+  color: var(--doused);
+}
+
+button.quiet,
+.control button.quiet {
   border-color: var(--hand);
   background: var(--glass);
   color: var(--text);
@@ -271,6 +306,40 @@ footer code {
 
 a {
   color: var(--text);
+}
+
+@media (min-width: 60rem) {
+  main {
+    display: grid;
+    grid-template-columns: 1fr 25rem;
+    column-gap: 3rem;
+  }
+
+  main > *,
+  #root > * {
+    grid-column: 1 / -1;
+    min-inline-size: 0;
+  }
+
+  #root {
+    display: contents;
+  }
+
+  h1 {
+    grid-column: 1;
+    grid-row: 2 / 4;
+    max-inline-size: 13ch;
+  }
+
+  .lede,
+  #root > .control {
+    grid-column: 2;
+  }
+
+  .lede {
+    align-self: end;
+    margin: 0;
+  }
 }
 
 @media (min-width: 48rem) {

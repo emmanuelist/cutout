@@ -49,6 +49,38 @@ test("when the app's script does not load, the page says so and offers a reload"
   await expect(page.getByText("Loading the app")).toHaveCount(0);
 });
 
+test("the scene says it is a replay, fits a small phone, and can be paused", async ({ page }) => {
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto("/");
+    await expect(page.getByText(/^Replay at 4× speed: a real withdrawal on Sepolia/)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  const canvas = page.locator(".stage canvas");
+  await canvas.scrollIntoViewIfNeeded();
+  const pixels = () => canvas.evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+  const moving = await pixels();
+  await page.waitForTimeout(400);
+  expect(await pixels()).not.toBe(moving);
+  await page.getByRole("button", { name: "Pause" }).click();
+  await page.waitForTimeout(100);
+  const still = await pixels();
+  await page.waitForTimeout(400);
+  expect(await pixels()).toBe(still);
+});
+
+test("the scene holds still for people who ask for less motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(300);
+  const pixels = () =>
+    page.locator(".stage canvas").evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+  const first = await pixels();
+  await page.waitForTimeout(400);
+  expect(await pixels()).toBe(first);
+});
+
 // Uses the real Nym network, so it runs on request, not in CI: NYM_LIVE=light or NYM_LIVE=full.
 const live = process.env.NYM_LIVE;
 test("live: opens, reads BNB Chain through Nym, closes, and opens again", async ({ page }) => {
