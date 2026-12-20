@@ -17,6 +17,7 @@ import { ownFile } from "../net/sameOrigin";
 import { tunnel } from "../net/tunnel";
 import {
   AddressSchema,
+  createEvmPoolVaultInteractor,
   HttpASPDataProvider,
   PoolSessionBuilder,
   RelayerInteractor,
@@ -24,8 +25,10 @@ import {
   type PoolSession,
   type PreparedTransaction,
 } from "../sdk";
-import { Deposits, ProofFailed, Refused, type Call, type DepositChain, type Journal, type Receipt, type SentTransaction } from "./deposits";
+import { Deposits, ListUnconfirmed, ProofFailed, Refused, type Call, type DepositChain, type Journal, type Receipt, type SentTransaction } from "./deposits";
 import { protocolKeysOf, type OpenWallet } from "./keys";
+import { sepoliaKeyList } from "./sepoliaKeyList";
+import { KeysUnconfirmed, readyTakeBack } from "./takeBack";
 import { NATIVE, SEPOLIA_ASP_URL, SEPOLIA_DEPLOYMENT, SEPOLIA_RELAYER, SEPOLIA_RPC, sepoliaClient } from "./sepolia";
 
 const PROOF_TIMEOUT_MS = 120_000;
@@ -35,9 +38,10 @@ const assets = parseAbi([
   "function assets(address asset) view returns (bool enabled, uint256 minimum, uint256 vettingFeeBps, uint256 maxRelayFee)",
 ]);
 
-// As in the SDK's ContractInteractor.ts, which has it but does not export it.
-export const depositedEvent = parseAbi([
+// As in the pool's IPoolVault.sol. The SDK has them but does not export them.
+export const poolEvents = parseAbi([
   "event Deposited(uint256 outputCommitment, address indexed asset, uint256 depositedValue, address indexed caller)",
+  "event Ragequit(address indexed ragequitter, address indexed asset, uint256 value, uint256 commitment, uint256 nullifierHash, uint256 label)",
 ]);
 
 export const sepoliaDeposits = (wallet: OpenWallet) => new Deposits(sepoliaChain(wallet), journalOf(wallet));
@@ -124,10 +128,18 @@ function sepoliaChain({ account, address }: OpenWallet): DepositChain {
     async prepareDeposit(value) {
       const prepared = (await pool()).prepareDeposit({ tokenId: NATIVE, value: toHex(value) });
       // A prover whose workers are blocked never settles, so it gets a time limit.
-      const { depositTx, pendingNote } = await withTimeout(prepared, PROOF_TIMEOUT_MS).catch((error: unknown) => {
-        throw error instanceof Error && /Proof|Witness/.test(error.name) ? new ProofFailed(error.message) : error;
-      });
+      const { depositTx, pendingNote } = await withTimeout(prepared, PROOF_TIMEOUT_MS).catch(asProblem);
       return { call: asCall(depositTx), note: pendingNote };
+    },
+    async prepareTakeBack(note, deposit, onProving) {
+      const prove = await readyTakeBack(note, deposit, await protocolKeysOf(account), sepoliaKeyList).catch(asProblem);
+      onProving();
+      const proof = await withTimeout(prove(), PROOF_TIMEOUT_MS).catch(asProblem);
+      const vault = createEvmPoolVaultInteractor({
+        rpcInteractor: new ViemRPCInteractor({ publicClient: sepoliaClient }),
+        contractAddress: SEPOLIA_DEPLOYMENT.poolAddress,
+      });
+      return asCall(await vault.encodeRagequit(proof, note.tokenId));
     },
   };
 }
@@ -161,6 +173,11 @@ async function openSession(account: OpenWallet["account"]): Promise<PoolSession>
     .create();
 }
 
+function asProblem(error: unknown): never {
+  if (error instanceof KeysUnconfirmed) throw new ListUnconfirmed();
+  throw error instanceof Error && /Proof|Witness/.test(error.name) ? new ProofFailed(error.message) : error;
+}
+
 const asCall = ({ to, data, value }: PreparedTransaction): Call => ({ to, data, value: BigInt(value) });
 
 /** The node's own refusal, if that is what this error is. A lost connection is not one. */
@@ -181,8 +198,11 @@ export function readReceipt(receipt: TransactionReceipt): Receipt {
   for (const { address, data, topics } of logs) {
     if (!isAddressEqual(address, SEPOLIA_DEPLOYMENT.poolAddress)) continue;
     try {
-      const { args } = decodeEventLog({ abi: depositedEvent, data, topics });
-      return { ...read, deposited: { value: args.depositedValue, commitment: args.outputCommitment } };
+      const { eventName, args } = decodeEventLog({ abi: poolEvents, data, topics });
+      if (eventName === "Deposited") {
+        return { ...read, deposited: { value: args.depositedValue, commitment: args.outputCommitment } };
+      }
+      return { ...read, returned: { value: args.value, commitment: args.commitment, to: args.ragequitter } };
     } catch {
       // Another of the pool's events.
     }

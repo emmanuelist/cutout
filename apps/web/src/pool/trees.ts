@@ -28,7 +28,7 @@ export async function buildTrees(snapshot: EventSnapshot, chainId: number): Prom
   return { state: await build(snapshot.leaves), keystore: await build(snapshot.keystoreLeaves) };
 }
 
-function placeLeaves(rows: EventSnapshot["leaves"]): Hash[] {
+export function placeLeaves(rows: EventSnapshot["leaves"]): Hash[] {
   const byIndex = new Map<number, Hash>();
   for (const { leaf, leafIndex } of rows) {
     if (leaf === null || leafIndex === null) throw new SnapshotUnreadable("A leaf has no value or place");

@@ -71,10 +71,14 @@ export function DepositFlow({ deposits, approvals, via, children }: FlowProps) {
   }, [open, deposits]);
 
   const unsettled = transactions.find((tx) => !tx.outcome);
-  const made = transactions.flatMap(({ hash, note, outcome }): Deposited[] =>
-    note && outcome === "succeeded" ? [{ hash, note }] : [],
+  const made = transactions.flatMap(({ hash, note, outcome }): Made[] =>
+    note && outcome === "succeeded"
+      ? [{ hash, note, takenBack: transactions.find((tx) => tx.takesBack === hash && tx.outcome === "succeeded")?.hash }]
+      : [],
   );
-  useApprovalChecks(approvals, made, open && !working);
+  const inPool = made.filter(({ takenBack }) => !takenBack);
+  useApprovalChecks(approvals, inPool, open && !working);
+  const trouble = problem && { ...PROBLEMS[problem], ...(state.task === "take-back" && TAKE_BACK_PROBLEMS[problem]) };
   const keysDone = transactions.some((tx) => tx.purpose === "viewing-key" && tx.outcome === "succeeded");
   return (
     <>
@@ -83,19 +87,28 @@ export function DepositFlow({ deposits, approvals, via, children }: FlowProps) {
           <>
             <h3>{STEPS[working.step]}</h3>
             <p>
-              Keep this page open. Each step crosses the mixnet, so this takes a minute or two.{" "}
+              {working.step === "key-list"
+                ? "Keep this page open. The proof needs the pool’s public list of keys. It comes with the pool’s whole history, about 5 MB on Sepolia, so the first time can take ten minutes."
+                : "Keep this page open. Each step crosses the mixnet, so this takes a minute or two."}{" "}
               <Elapsed since={working.startedAt} />
             </p>
           </>
         )}
-        {!working && problem && (
+        {!working && trouble && (
           <>
-            <h3 className="bad">{PROBLEMS[problem].title}</h3>
-            <p>{PROBLEMS[problem].help}</p>
+            <h3 className="bad">{trouble.title}</h3>
+            <p>{trouble.help}</p>
           </>
         )}
       </div>
-      <Receipts made={made} receipts={receipts} approvals={approvals} open={open} />
+      <Receipts
+        made={made}
+        receipts={receipts}
+        approvals={approvals}
+        open={open}
+        onCheck={() => void approvals.check(inPool)}
+        onTakeBack={open && !working && !unsettled ? (hash) => void deposits.takeBack(hash) : undefined}
+      />
       {!open && !working && <p>Open the tunnel to read your balance and deposit. Nothing is sent while it is closed.</p>}
       {open && !working && unsettled && (
         <div>
@@ -122,6 +135,8 @@ const STEPS: Record<Step, string> = {
   "viewing-key": "Registering your pool keys, 2 of 2…",
   proving: "Making the proof on this device…",
   deposit: "Sending the deposit…",
+  "key-list": "Getting the pool’s list of keys…",
+  "take-back": "Taking the deposit back…",
   confirming: "Waiting for the receipt…",
 };
 
@@ -129,6 +144,7 @@ const WAITING_FOR = {
   keys: "Your key registration",
   "viewing-key": "Your key registration",
   deposit: "Your deposit",
+  "take-back": "Your request to take the deposit back",
 } satisfies Record<SentTransaction["purpose"], string>;
 
 const PROBLEMS: Record<Problem, { title: string; help: string }> = {
@@ -139,6 +155,10 @@ const PROBLEMS: Record<Problem, { title: string; help: string }> = {
   proof: {
     title: "The proof was not finished.",
     help: "Your device could not make the proof in time, so nothing was deposited. Close other tabs and try again.",
+  },
+  "list-unconfirmed": {
+    title: "The list of keys was not confirmed.",
+    help: "The list 0xbow sent does not match the one Sepolia knows, or your key is not on it yet, so Cutout did not use it. Try again in a few minutes.",
   },
   "lacks-funds": {
     title: "Not enough test ETH.",
@@ -171,6 +191,38 @@ const PROBLEMS: Record<Problem, { title: string; help: string }> = {
   unsaved: {
     title: "Nothing was sent.",
     help: "This browser would not save a record of the transaction, and Cutout does not send one it could lose. Free some storage and try again.",
+  },
+};
+
+// What differs when the money was on its way out. It stays in the pool unless the chain says otherwise.
+const TAKE_BACK_PROBLEMS: Partial<typeof PROBLEMS> = {
+  unreachable: {
+    title: "Your deposit is still in the pool.",
+    help: "0xbow or Sepolia did not answer through the tunnel, so nothing was sent. Try again.",
+  },
+  proof: {
+    title: "The proof was not finished.",
+    help: "Your device could not make the proof in time. Your deposit is still in the pool. Close other tabs and try again.",
+  },
+  "lacks-funds": {
+    title: "Not enough test ETH for the network fee.",
+    help: "Your deposit is still in the pool. Send a little test ETH to the address above, then try again.",
+  },
+  refused: {
+    title: "Sepolia refused it.",
+    help: "The network would not take the transaction, so your deposit is still in the pool. Try again in a minute.",
+  },
+  reverted: {
+    title: "The transaction failed.",
+    help: "Sepolia’s receipt says it was reverted, so your deposit is still in the pool. Only the network fee was spent. Try again.",
+  },
+  replaced: {
+    title: "The transaction was replaced.",
+    help: "Another transaction from this wallet took its place, so this one can no longer happen. Your deposit is still in the pool unless that one took it back.",
+  },
+  mismatch: {
+    title: "The receipt does not match.",
+    help: "The transaction succeeded, but the pool did not record your deposit as paid back. Compare your balance before trying again.",
   },
 };
 
@@ -291,14 +343,29 @@ function Amount({ account, keysDone, onDeposit }: AmountProps) {
   );
 }
 
-type ReceiptsProps = { made: readonly Deposited[]; receipts: ReadonlyMap<Hex, Receipt>; approvals: Approvals; open: boolean };
+type Made = Deposited & { takenBack: Hex | undefined };
+type ReceiptsProps = {
+  made: readonly Made[];
+  receipts: ReadonlyMap<Hex, Receipt>;
+  approvals: Approvals;
+  open: boolean;
+  onCheck: () => void;
+  /** Missing while nothing new may be sent. */
+  onTakeBack: ((deposit: Hex) => void) | undefined;
+};
 
-function Receipts({ made, receipts, approvals, open }: ReceiptsProps) {
-  return [...made].reverse().map(({ hash }) => {
-    const receipt = receipts.get(hash);
+function Receipts({ made, receipts, approvals, open, onCheck, onTakeBack }: ReceiptsProps) {
+  return [...made].reverse().map(({ hash, note, takenBack }) => {
+    const receipt = receipts.get(takenBack ?? hash);
+    const amount = takenBack ? receipt?.returned : receipt?.deposited;
+    const title = takenBack
+      ? `${amount ? eth(amount.value) : "A deposit"} is back at your address.`
+      : amount
+        ? `${eth(amount.value)} is in the pool.`
+        : "A deposit from this wallet";
     return (
       <article key={hash} className="receipt">
-        <h3>{receipt?.deposited ? `${eth(receipt.deposited.value)} is in the pool.` : "A deposit from this wallet"}</h3>
+        <h3>{title}</h3>
         {receipt ? (
           <>
             <dl className="facts">
@@ -312,7 +379,7 @@ function Receipts({ made, receipts, approvals, open }: ReceiptsProps) {
               </div>
               <div>
                 <dt>Transaction</dt>
-                <dd>{hash}</dd>
+                <dd>{takenBack ?? hash}</dd>
               </div>
             </dl>
             <p>Read from Sepolia’s own receipt, through Nym.</p>
@@ -320,10 +387,60 @@ function Receipts({ made, receipts, approvals, open }: ReceiptsProps) {
         ) : (
           <p>{open ? "Reading its receipt from Sepolia…" : "Open the tunnel to read its receipt from Sepolia."}</p>
         )}
-        <ApprovalStatus hash={hash} approvals={approvals} open={open} onCheck={() => void approvals.check(made)} />
+        {!takenBack && <ApprovalStatus hash={hash} approvals={approvals} open={open} onCheck={onCheck} />}
+        {!takenBack && onTakeBack && (
+          <TakeBack
+            amount={eth(BigInt(note.value))}
+            onConfirm={() => {
+              onTakeBack(hash);
+            }}
+          />
+        )}
       </article>
     );
   });
+}
+
+function TakeBack({ amount, onConfirm }: { amount: string; onConfirm: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return (
+      <div className="actions">
+        <button
+          type="button"
+          className="quiet"
+          onClick={() => {
+            setAsking(true);
+          }}
+        >
+          Take this deposit back
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="take-back" role="group" aria-label="Take this deposit back">
+      <p>
+        The pool pays all {amount} back to your deposit address, whether or not 0xbow has approved it.
+        You pay the network fee. It is public: anyone can see that this deposit went back to the address
+        it came from.
+      </p>
+      <div className="actions">
+        <button type="button" onClick={onConfirm}>
+          Take back {amount}
+        </button>
+        <button
+          type="button"
+          className="quiet"
+          onClick={() => {
+            setAsking(false);
+          }}
+        >
+          Keep it in the pool
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function KeepSafe({ phrase, onLock }: { phrase: string; onLock: () => void }) {

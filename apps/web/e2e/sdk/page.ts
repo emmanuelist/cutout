@@ -21,6 +21,8 @@ import { BSC_RPC } from "../../src/chain";
 import { requestLog } from "../../src/net/requestLog";
 import { routedFetch } from "../../src/net/routedFetch";
 import { RoutedHttpClient } from "../../src/net/sdkHttpClient";
+import { readyTakeBack } from "../../src/wallet/takeBack";
+import { depositAndKeys } from "../../src/wallet/takeBack.fixture";
 
 // Test page for e2e/sdk.spec.ts: the real SDK, the real BSC addresses (docs/CONTEXT.md) and the
 // real deposit circuit, with a key made on the spot. The tunnel is never opened here, so
@@ -122,5 +124,43 @@ async function proveDeposit() {
   };
 }
 
-export type SdkTest = { createSession: typeof createSession; proveDeposit: typeof proveDeposit };
-(globalThis as unknown as { sdkTest: SdkTest }).sdkTest = { createSession, proveDeposit };
+/** Taking a deposit back, with the app's own code and the real circuit. */
+async function proveTakeBack() {
+  const { note, keys, rows } = await depositAndKeys();
+  const prove = await readyTakeBack(note, "0x1", keys, {
+    saved: () => Promise.resolve(undefined),
+    download: () => Promise.resolve(rows),
+    isKnownRoot: () => Promise.resolve(true),
+  });
+  const started = performance.now();
+  const { pA, pB, pC, pubSignals } = await prove();
+  const ms = Math.round(performance.now() - started);
+  // Back from the contract's layout to the one the verifier here reads.
+  const proofs = new ProofService({ circuitArtifacts: new SelfHostedCircuits(), groth16Prover: new Groth16Prover() });
+  const verify = (signals: readonly bigint[]) =>
+    proofs.verifyRagequit({
+      proof: {
+        pi_a: [...pA, 1n].map((n) => toHex(n)),
+        pi_b: [...pB.map(([x, y]) => [toHex(y), toHex(x)]), ["0x1", "0x0"]],
+        pi_c: [...pC, 1n].map((n) => toHex(n)),
+        protocol: "groth16",
+        curve: "bn128",
+      },
+      publicSignals: signals.map((n) => toHex(n)),
+    });
+  const owner = BigInt(note.ownerAddress);
+  return {
+    ms,
+    verified: await verify(pubSignals),
+    paysOwner: pubSignals.includes(owner) && pubSignals.includes(BigInt(note.value)),
+    forThisDeposit: pubSignals.includes(BigInt(note.commitment)),
+    verifiedForAnother: await verify(pubSignals.map((n) => (n === owner ? owner + 1n : n))),
+  };
+}
+
+export type SdkTest = {
+  createSession: typeof createSession;
+  proveDeposit: typeof proveDeposit;
+  proveTakeBack: typeof proveTakeBack;
+};
+(globalThis as unknown as { sdkTest: SdkTest }).sdkTest = { createSession, proveDeposit, proveTakeBack };

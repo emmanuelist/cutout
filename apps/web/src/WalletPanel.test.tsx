@@ -47,6 +47,7 @@ describe("the deposit", () => {
     reading: false,
     working: undefined,
     problem: undefined,
+    task: "deposit",
     transactions: [],
     receipts: new Map(),
   };
@@ -61,8 +62,9 @@ describe("the deposit", () => {
   const show = (state: Partial<DepositsState>, phase: "open" | "closed" = "open", approvals = asp()) => {
     const deposit = vi.fn();
     const settle = vi.fn();
+    const takeBack = vi.fn();
     const fixed = { ...base, ...state };
-    const deposits = { state: fixed, subscribe: () => () => undefined, refresh: () => Promise.resolve(), load: () => Promise.resolve(), deposit, settle };
+    const deposits = { state: fixed, subscribe: () => () => undefined, refresh: () => Promise.resolve(), load: () => Promise.resolve(), deposit, settle, takeBack };
     render(
       <DepositFlow
         deposits={deposits as unknown as Deposits}
@@ -70,9 +72,9 @@ describe("the deposit", () => {
         via={{ state: { phase } as TunnelState, subscribe: () => () => undefined }}
       />,
     );
-    return { deposit, settle };
+    return { deposit, settle, takeBack };
   };
-  const sent = { purpose: "deposit", raw: "0xaa", hash: "0xbb", nonce: 1, sentAt: 1, note: {} as PendingNote } as const;
+  const sent = { purpose: "deposit", raw: "0xaa", hash: "0xbb", nonce: 1, sentAt: 1, note: { value: "0x38d7ea4c68000" } as unknown as PendingNote } as const;
 
   it("turns the typed amount into exact wei, or asks again", () => {
     expect(readAmount("0.001")).toBe(1_000_000_000_000_000n);
@@ -109,6 +111,38 @@ describe("the deposit", () => {
       receipts: new Map([["0xbb", { succeeded: true, block: 12n, fee: 1n, deposited }]]),
     });
     expect(screen.getByRole("heading", { name: /^0\.001\stest ETH is in the pool\.$/ })).toBeTruthy();
+  });
+
+  it("asks before taking a deposit back, and offers it only when something can be sent", () => {
+    const done = { transactions: [{ ...sent, outcome: "succeeded" as const }] };
+    const { takeBack } = show(done);
+    fireEvent.click(screen.getByRole("button", { name: "Take this deposit back" }));
+    expect(screen.getByText(/anyone can see that this deposit went back/)).toBeTruthy();
+    expect(takeBack).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Keep it in the pool" }));
+    fireEvent.click(screen.getByRole("button", { name: "Take this deposit back" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Take back 0\.001\stest ETH$/ }));
+    expect(takeBack).toHaveBeenCalledWith("0xbb");
+    cleanup();
+    show(done, "closed");
+    expect(screen.queryByRole("button", { name: "Take this deposit back" })).toBeNull();
+  });
+
+  it("shows a returned deposit from its own receipt, and says where the money is when it failed", () => {
+    const back = { purpose: "take-back", raw: "0xcc", hash: "0xdd", nonce: 2, sentAt: 2, takesBack: "0xbb" } as const;
+    const deposit = { ...sent, outcome: "succeeded" as const };
+    const returned = { value: 1_000_000_000_000_000n, commitment: 1n, to: "0x0a" } as const;
+    show({
+      transactions: [deposit, { ...back, outcome: "succeeded" }],
+      receipts: new Map([["0xdd", { succeeded: true, block: 13n, fee: 1n, returned }]]),
+    });
+    expect(screen.getByRole("heading", { name: /^0\.001\stest ETH is back at your address\.$/ })).toBeTruthy();
+    expect(screen.queryByText(/approv/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Take this deposit back" })).toBeNull();
+    cleanup();
+    show({ transactions: [deposit], problem: "unreachable", task: "take-back" });
+    expect(screen.getByRole("heading", { name: "Your deposit is still in the pool." })).toBeTruthy();
+    expect(screen.queryByText("Nothing was deposited.")).toBeNull();
   });
 
   it("never calls an unfinished or failed check an answer", async () => {

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { InvalidPhrase, protocolKeysOf, walletFrom, WrongPassword } from "./keys";
 import { newPhrase } from "./phrase";
 import { NATIVE, SEPOLIA_DEPLOYMENT } from "./sepolia";
-import { asRefusal, depositedEvent as abi, readReceipt } from "./sepoliaDeposits";
+import { asRefusal, poolEvents as abi, readReceipt } from "./sepoliaDeposits";
 import { Wallet } from "./wallet";
 
 // A well-known public test phrase and its first address, from the Hardhat and Foundry docs.
@@ -59,7 +59,7 @@ describe("the wallet", () => {
 describe("what the chain says", () => {
   const log = (address: string) => ({
     address,
-    topics: encodeEventTopics({ abi, args: { asset: NATIVE, caller: SEPOLIA_DEPLOYMENT.entrypointAddress } }),
+    topics: encodeEventTopics({ abi, eventName: "Deposited", args: { asset: NATIVE, caller: SEPOLIA_DEPLOYMENT.entrypointAddress } }),
     data: encodeAbiParameters([{ type: "uint256" }, { type: "uint256" }], [42n, 5n]),
   });
   const receipt = (...logs: unknown[]) =>
@@ -72,6 +72,12 @@ describe("what the chain says", () => {
       fee: 30n,
       deposited: { value: 5n, commitment: 42n },
     });
+    const back = {
+      address: SEPOLIA_DEPLOYMENT.poolAddress,
+      topics: encodeEventTopics({ abi, eventName: "Ragequit", args: { ragequitter: ADDRESS, asset: NATIVE } }),
+      data: encodeAbiParameters(Array.from({ length: 4 }, () => ({ type: "uint256" })), [5n, 42n, 1n, 2n]),
+    };
+    expect(readReceipt(receipt(back)).returned).toEqual({ value: 5n, commitment: 42n, to: ADDRESS });
     expect(readReceipt(receipt(log(pad("0x1", { size: 20 })))).deposited).toBeUndefined();
   });
 

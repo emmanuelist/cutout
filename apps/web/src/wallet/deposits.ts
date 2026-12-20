@@ -1,7 +1,8 @@
 import type { Hex } from "viem";
 import type { PendingNote } from "../sdk";
 
-export type Purpose = "keys" | "viewing-key" | "deposit";
+export type Purpose = "keys" | "viewing-key" | "deposit" | "take-back";
+export type Task = "deposit" | "take-back";
 export type Call = { to: Hex; data: Hex; value: bigint };
 export type Signed = { raw: Hex; hash: Hex; nonce: number };
 
@@ -11,6 +12,8 @@ export type SentTransaction = Signed & {
   sentAt: number;
   /** The note's secrets, for a deposit. Saved sealed. */
   note?: PendingNote;
+  /** The deposit that this one takes back out of the pool. */
+  takesBack?: Hex;
   /** Unset until the chain has settled it. "replaced" means another transaction took its place. */
   outcome?: "succeeded" | "reverted" | "replaced";
 };
@@ -22,6 +25,8 @@ export type Receipt = {
   fee: bigint;
   /** What the pool itself recorded, if it recorded a deposit. */
   deposited?: { value: bigint; commitment: bigint };
+  /** What the pool recorded as paid back to the depositor, if anything. */
+  returned?: { value: bigint; commitment: bigint; to: Hex };
 };
 
 export type AccountFacts = { balance: bigint; minimum: bigint; maxFeePerGas: bigint; block: bigint; readAt: number };
@@ -41,6 +46,7 @@ export type DepositChain = {
   /** Registration steps still missing onchain. */
   prepareKeys(): Promise<{ purpose: Purpose; call: Call }[]>;
   prepareDeposit(value: bigint): Promise<{ call: Call; note: PendingNote }>;
+  prepareTakeBack(note: PendingNote, deposit: Hex, onProving: () => void): Promise<Call>;
 };
 
 export type Journal = {
@@ -60,12 +66,17 @@ export class Refused extends Error {
 export class ProofFailed extends Error {
   override name = "ProofFailed";
 }
+/** The pool's list of keys could not be confirmed onchain, so no proof was made from it. */
+export class ListUnconfirmed extends Error {
+  override name = "ListUnconfirmed";
+}
 
-export type Step = "checking" | Purpose | "proving" | "confirming";
+export type Step = "checking" | Purpose | "key-list" | "proving" | "confirming";
 export type Problem =
   /** Nothing was signed. */
   | "unreachable"
   | "proof"
+  | "list-unconfirmed"
   | "lacks-funds"
   | "refused"
   | "reverted"
@@ -85,18 +96,21 @@ export type DepositsState = {
   reading: boolean;
   working: { step: Step; startedAt: number } | undefined;
   problem: Problem | undefined;
+  /** What the work, or the problem, is about. */
+  task: Task;
   transactions: readonly SentTransaction[];
   receipts: ReadonlyMap<Hex, Receipt>;
 };
 
-// Gas used by the same three calls in the Sepolia run (E-002), plus a fifth. Only for telling the
+// Gas used by the same calls on Sepolia (E-002, E-015), plus a fifth or more. Only for telling the
 // user what to keep back; each transaction is estimated again before it is signed.
 const KEYS_GAS = 873_000n;
 const DEPOSIT_GAS = 1_050_000n;
+const TAKE_BACK_GAS = 1_050_000n;
 
-/** The most a deposit's network fees should come to. */
+/** The most the network fees should come to, with enough left to take the deposit back again. */
 export const feeReserve = ({ maxFeePerGas }: Pick<AccountFacts, "maxFeePerGas">, keysDone: boolean) =>
-  maxFeePerGas * (DEPOSIT_GAS + (keysDone ? 0n : KEYS_GAS));
+  maxFeePerGas * (DEPOSIT_GAS + TAKE_BACK_GAS + (keysDone ? 0n : KEYS_GAS));
 
 class Stop extends Error {
   readonly problem: Problem;
@@ -117,6 +131,7 @@ export class Deposits {
     reading: false,
     working: undefined,
     problem: undefined,
+    task: "deposit",
     transactions: [],
     receipts: new Map(),
   };
@@ -172,29 +187,48 @@ export class Deposits {
 
   /** Registers the wallet's pool keys if they are missing, then deposits. */
   deposit(value: bigint): Promise<void> {
-    return this.#run(async () => {
+    return this.#run("deposit", async () => {
       const unsettled = this.open;
       await this.#settleOpen();
-      // The one we were waiting for was itself a deposit. Making another is the user's call.
-      if (unsettled?.purpose === "deposit") return;
+      // The one we were waiting for moved money itself. Moving more is the user's call.
+      if (unsettled && movesMoney(unsettled)) return;
       for (const { purpose, call } of await before(this.#chain.prepareKeys())) {
         await this.#send(purpose, call);
       }
       this.#step("proving");
       const { call, note } = await before(this.#chain.prepareDeposit(value));
-      await this.#send("deposit", call, note);
+      await this.#send("deposit", call, { note });
+    });
+  }
+
+  /** Takes a deposit back to the address that made it, approved or not. */
+  takeBack(deposit: Hex): Promise<void> {
+    return this.#run("take-back", async () => {
+      const unsettled = this.open;
+      await this.#settleOpen();
+      if (unsettled && movesMoney(unsettled)) return;
+      const { transactions } = this.#state;
+      const note = transactions.find(({ hash, outcome }) => hash === deposit && outcome === "succeeded")?.note;
+      if (!note || transactions.some((tx) => tx.takesBack === deposit && tx.outcome === "succeeded")) return;
+      this.#step("key-list");
+      const call = await before(
+        this.#chain.prepareTakeBack(note, deposit, () => {
+          this.#step("proving");
+        }),
+      );
+      await this.#send("take-back", call, { takesBack: deposit });
     });
   }
 
   /** Sends an unconfirmed transaction again, byte for byte, and waits. It can only be mined once. */
   settle(): Promise<void> {
-    return this.#run(() => this.#settleOpen());
+    return this.#run(this.open?.purpose === "take-back" ? "take-back" : "deposit", () => this.#settleOpen());
   }
 
-  async #run(work: () => Promise<void>): Promise<void> {
+  async #run(task: Task, work: () => Promise<void>): Promise<void> {
     if (this.#state.working) return;
     // The balance is about to change, so the old one is not shown as if it were current.
-    this.#set({ problem: undefined, account: undefined });
+    this.#set({ task, problem: undefined, account: undefined });
     this.#step("checking");
     try {
       const ran = await this.#exclusive(async () => {
@@ -230,10 +264,10 @@ export class Deposits {
     await this.#confirm(tx);
   }
 
-  async #send(purpose: Purpose, call: Call, note?: PendingNote) {
+  async #send(purpose: Purpose, call: Call, about: Pick<SentTransaction, "note" | "takesBack"> = {}) {
     this.#step(purpose);
     const signed = await before(this.#sign(call));
-    const tx: SentTransaction = { ...signed, purpose, sentAt: Date.now(), ...(note && { note }) };
+    const tx: SentTransaction = { ...signed, purpose, sentAt: Date.now(), ...about };
     try {
       await this.#record(tx);
     } catch (error) {
@@ -283,7 +317,15 @@ export class Deposits {
     this.#keepReceipt(tx.hash, receipt);
     await this.#record({ ...tx, outcome: receipt.succeeded ? "succeeded" : "reverted" });
     if (!receipt.succeeded) throw new Stop("reverted");
-    if (tx.note && receipt.deposited?.commitment !== BigInt(tx.note.commitment)) throw new Stop("mismatch");
+    if (!this.#matches(tx, receipt)) throw new Stop("mismatch");
+  }
+
+  /** Whether the pool recorded what this transaction was for. */
+  #matches({ note, takesBack }: SentTransaction, { deposited, returned }: Receipt): boolean {
+    if (note) return deposited?.commitment === BigInt(note.commitment);
+    if (!takesBack) return true;
+    const taken = this.#state.transactions.find(({ hash }) => hash === takesBack)?.note;
+    return taken !== undefined && returned?.commitment === BigInt(taken.commitment);
   }
 
   async #load() {
@@ -297,7 +339,7 @@ export class Deposits {
 
   async #readReceipts() {
     for (const tx of this.#state.transactions) {
-      if (this.#state.receipts.has(tx.hash) || (tx.purpose !== "deposit" && tx.outcome)) continue;
+      if (this.#state.receipts.has(tx.hash) || (!movesMoney(tx) && tx.outcome)) continue;
       const receipt = await this.#chain.receipt(tx.hash);
       if (!receipt) continue;
       this.#keepReceipt(tx.hash, receipt);
@@ -329,12 +371,15 @@ export class Deposits {
   }
 }
 
+const movesMoney = ({ purpose }: SentTransaction) => purpose === "deposit" || purpose === "take-back";
+
 /** For work done before anything is signed: whatever goes wrong, nothing was sent. */
 async function before<T>(work: Promise<T>): Promise<T> {
   try {
     return await work;
   } catch (error) {
     if (error instanceof Refused) throw new Stop(error.lacksFunds ? "lacks-funds" : "refused", error);
+    if (error instanceof ListUnconfirmed) throw new Stop("list-unconfirmed", error);
     throw new Stop(error instanceof ProofFailed ? "proof" : "unreachable", error);
   }
 }

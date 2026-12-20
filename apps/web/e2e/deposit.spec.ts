@@ -60,20 +60,22 @@ test("every visitor downloads the proving files, whatever they came to do", asyn
   test.setTimeout(90_000);
   const files: string[] = [];
   page.on("request", (request) => {
-    if (request.url().includes("/circuits/")) files.push(new URL(request.url()).pathname.split("/").pop() ?? "");
+    if (request.url().includes("/circuits/")) files.push(new URL(request.url()).pathname.replace("/circuits/", ""));
   });
   await page.goto("/");
-  await expect.poll(() => files.sort(), { timeout: 60_000 }).toEqual(["deposit.wasm", "groth16_pkey.zkey", "groth16_vkey.json"]);
+  await expect.poll(() => files.sort(), { timeout: 60_000 }).toEqual(
+    ["deposit", "ragequit"].flatMap((name) => [`${name}/${name}.wasm`, `${name}/groth16_pkey.zkey`, `${name}/groth16_vkey.json`]).sort(),
+  );
 });
 
 // A real deposit of free test ETH over the real Nym network. Runs on request, not in CI:
 // SEPOLIA_FUNDER_KEY is a throwaway key that holds test ETH. Set SHOTS to a folder for screenshots,
-// and APPROVAL_MINUTES to stay until 0xbow approves the deposit.
+// APPROVAL_MINUTES to stay until 0xbow approves the deposit, and TAKE_BACK to take it out again.
 const approvalMinutes = Number(process.env.APPROVAL_MINUTES ?? 0);
 const funderKey = process.env.SEPOLIA_FUNDER_KEY as Hex | undefined;
 test("live: deposits on Sepolia through Nym and shows the chain's receipt, also after a reload", async ({ page }) => {
   test.skip(!funderKey, "set SEPOLIA_FUNDER_KEY");
-  test.setTimeout(1_300_000 + approvalMinutes * 60_000);
+  test.setTimeout(2_700_000 + approvalMinutes * 60_000);
   const hosts = outsideHosts(page);
   const errors: string[] = [];
   page.on("console", (message) => {
@@ -159,6 +161,30 @@ test("live: deposits on Sepolia through Nym and shows the chain's receipt, also 
     await waitFor(page.getByRole("heading", { name: "Approved by 0xbow." }), approvalMinutes);
     console.log(`approved, seen ${((Date.now() - mined) / 60_000).toFixed(1)} min after the deposit's block:`, deposit);
     await shot("approved");
+  }
+
+  // Back out again, before any approval if it has not come yet. The history is about 5 MB here.
+  if (process.env.TAKE_BACK) {
+    const balanceBefore = await chain.getBalance({ address });
+    await waitFor(page.getByRole("button", { name: "Take this deposit back" }), 3);
+    await page.getByRole("button", { name: "Take this deposit back" }).click();
+    await shot("take-back-ask");
+    const asked = Date.now();
+    await page.getByRole("button", { name: /^Take back 0\.001\stest ETH$/ }).click();
+    await expect(page.getByRole("heading", { name: /Getting the pool’s list of keys/ })).toBeVisible();
+    await shot("take-back-list");
+    const back = page.getByRole("heading", { name: /^0\.001\stest ETH is back at your address\.$/ });
+    await expect(back.or(page.locator(".progress .bad"))).toBeVisible({ timeout: 1_200_000 });
+    console.log(`take-back after ${String(Math.round((Date.now() - asked) / 1000))} s:`, (await page.locator("section.wallet").innerText()).replace(/\n+/g, " | "));
+    await expect(back).toBeVisible();
+    await shot("take-back-done");
+    const returned = /0x[0-9a-f]{64}/.exec(await page.locator(".receipt").innerText())?.[0] as Hex;
+    const settled = await chain.getTransactionReceipt({ hash: returned });
+    const fee = settled.gasUsed * settled.effectiveGasPrice;
+    console.log("take-back gas:", settled.gasUsed, "tx:", returned);
+    expect(settled.status).toBe("success");
+    // The whole deposit came back, less the network fee.
+    expect((await chain.getBalance({ address })) - balanceBefore).toBe(parseEther("0.001") - fee);
   }
 
   const allowed = [new URL(NYM_DIRECTORY).hostname, ...GATEWAYS.map((gateway) => gateway.host)];

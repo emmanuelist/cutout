@@ -7,12 +7,12 @@ const fromDisk = async (path: string) =>
   new Uint8Array(await readFile(resolve(process.cwd(), `public${path}`)));
 
 describe("self-hosted circuit files", () => {
-  it("the deposit files we serve match the SDK's pinned hashes", async () => {
+  it.each(["deposit", "ragequit"])("the %s files we serve match the SDK's pinned hashes", async (circuit) => {
     const circuits = new SelfHostedCircuits(fromDisk);
     const files = await Promise.all([
-      circuits.getWasm("deposit"),
-      circuits.getProvingKey("deposit"),
-      circuits.getVerificationKey("deposit"),
+      circuits.getWasm(circuit),
+      circuits.getProvingKey(circuit),
+      circuits.getVerificationKey(circuit),
     ]);
     for (const file of files) expect(file.length).toBeGreaterThan(0);
   });

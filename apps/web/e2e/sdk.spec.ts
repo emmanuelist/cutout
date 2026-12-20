@@ -43,3 +43,12 @@ test("proves a deposit with the real circuit, and the proof verifies", async ({ 
   expect(result).toMatchObject({ verified: true, tamperedVerified: false, commitsToNote: true });
   expect(await page.evaluate(() => (globalThis as unknown as Page).violations)).toEqual([]);
 });
+
+test("proves that a deposit can go back to its owner, and to nobody else, without approval", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto("/");
+  const { ms, ...result } = await page.evaluate(() => (globalThis as unknown as Page).sdkTest.proveTakeBack());
+  console.log(`take-back proof in ${String(ms)} ms`);
+  expect(result).toEqual({ verified: true, paysOwner: true, forThisDeposit: true, verifiedForAnother: false });
+  expect(await page.evaluate(() => (globalThis as unknown as Page).violations)).toEqual([]);
+});

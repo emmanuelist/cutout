@@ -1,7 +1,7 @@
 import type { Hex } from "viem";
 import { describe, expect, it, vi } from "vitest";
 import type { PendingNote } from "../sdk";
-import { Deposits, ProofFailed, Refused, type DepositChain, type Journal, type Receipt, type SentTransaction } from "./deposits";
+import { Deposits, ListUnconfirmed, ProofFailed, Refused, type DepositChain, type Journal, type Receipt, type SentTransaction } from "./deposits";
 
 const CALL = { to: "0x01", data: "0x", value: 1n } as const;
 const NOTE = { commitment: "0x2a" } as unknown as PendingNote;
@@ -34,6 +34,7 @@ function setup(change: Partial<DepositChain> = {}, saved: SentTransaction[] = []
     settledNonce: () => Promise.resolve(0),
     prepareKeys: () => Promise.resolve([]),
     prepareDeposit: () => Promise.resolve({ call: CALL, note: NOTE }),
+    prepareTakeBack: () => Promise.resolve(CALL),
     ...change,
   };
   const options = { pollMs: 1, receiptMs: 20, exclusive: <T>(work: () => Promise<T>) => work() };
@@ -195,5 +196,68 @@ describe("Deposits", () => {
     );
     await deposits.deposit(5n);
     expect(floors).toEqual([9]);
+  });
+});
+
+describe("taking a deposit back", () => {
+  const made: SentTransaction = { purpose: "deposit", raw: "0x1", hash: "0xd1", nonce: 0, sentAt: 1, note: NOTE, outcome: "succeeded" };
+  const BACK: Receipt = { succeeded: true, block: 9n, fee: 1n, returned: { value: 5n, commitment: 42n, to: "0x0a" } };
+  const receipt = (hash: Hex) => Promise.resolve(hash === "0xd1" ? DONE : BACK);
+
+  it("proves the saved deposit, sends once, and records which deposit came back", async () => {
+    const prepareTakeBack = vi.fn<DepositChain["prepareTakeBack"]>(() => Promise.resolve(CALL));
+    const { deposits, disk, sent } = setup({ prepareTakeBack, receipt }, [made]);
+    await deposits.takeBack("0xd1");
+    expect(deposits.state.problem).toBeUndefined();
+    expect(prepareTakeBack.mock.calls[0]?.slice(0, 2)).toEqual([NOTE, "0xd1"]);
+    expect(disk.saved).toMatchObject([made, { purpose: "take-back", takesBack: "0xd1", outcome: "succeeded" }]);
+    expect(deposits.state.receipts.get("0xbb01")).toEqual(BACK);
+
+    await deposits.takeBack("0xd1");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("does not say the money is back unless the pool recorded this deposit as returned", async () => {
+    for (const returned of [undefined, { value: 5n, commitment: 1n, to: "0x0a" }] as const) {
+      const { deposits } = setup({ receipt: () => Promise.resolve({ ...DONE, ...(returned && { returned }) }) }, [made]);
+      await deposits.takeBack("0xd1");
+      expect(deposits.state).toMatchObject({ problem: "mismatch", task: "take-back" });
+    }
+  });
+
+  it("can be tried again after it failed, and sends nothing for a deposit that never happened", async () => {
+    let fails = true;
+    const { deposits, sent } = setup(
+      { receipt: (hash) => (fails && hash !== "0xd1" ? Promise.resolve({ succeeded: false, block: 9n, fee: 1n }) : receipt(hash)) },
+      [made, { ...made, hash: "0xd2", outcome: "reverted" }],
+    );
+    await deposits.takeBack("0xd1");
+    expect(deposits.state).toMatchObject({ problem: "reverted", task: "take-back" });
+    fails = false;
+    await deposits.takeBack("0xd1");
+    expect(deposits.state.problem).toBeUndefined();
+    expect(sent).toHaveLength(2);
+    await deposits.takeBack("0xd2");
+    expect(sent).toHaveLength(2);
+  });
+
+  it("after a lost answer, settles the same transaction instead of making a second", async () => {
+    const waiting: SentTransaction = { purpose: "take-back", raw: "0xaa", hash: "0xbb", nonce: 1, sentAt: 2, takesBack: "0xd1" };
+    const { deposits, disk, sent } = setup({ receipt }, [made, waiting]);
+    await deposits.takeBack("0xd1");
+    expect(sent.filter((raw) => raw !== "0xaa")).toEqual([]);
+    expect(disk.saved[1]).toMatchObject({ hash: "0xbb", outcome: "succeeded" });
+  });
+
+  it("sends nothing when the key list is not confirmed or does not arrive", async () => {
+    for (const [error, problem] of [
+      [new ListUnconfirmed(), "list-unconfirmed"],
+      [new Error("no answer"), "unreachable"],
+    ] as const) {
+      const { deposits, sent } = setup({ prepareTakeBack: () => Promise.reject(error), receipt }, [made]);
+      await deposits.takeBack("0xd1");
+      expect(deposits.state).toMatchObject({ problem, task: "take-back" });
+      expect(sent).toEqual([]);
+    }
   });
 });
