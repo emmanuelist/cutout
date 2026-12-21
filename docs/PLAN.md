@@ -41,6 +41,7 @@ Buffer: 10% of the window, at least 2 hours and at most 24. Freeze: 80% of the w
 - [x] (E-016) Relayed withdrawal from the UI on Sepolia — done when the recipient receives the funds and the receipt is shown from the chain; every circuit file self-hosted and downloaded on page load
 - [x] (E-019) Restore a wallet from its phrase alone, on a clean browser — done when an earlier deposit is found again; also on the deployed app
 - [x] (E-018) Send the wallet's own balance to another address, over Nym, on Sepolia — done when the recipient has it and the receipt is shown from the chain; needed before any real BNB goes in
+- [x] (E-020, D-025) The wallet on BNB Chain, chosen in the wallet beside Sepolia — done when an empty wallet on the deployed app reads BNB Chain, searches the pool and is refused a payment, all over Nym, with nothing sent
 - [ ] BSC mainnet deposit (~0.02 BNB float) — only with the builder's explicit go-ahead; ragequit tested on Sepolia first
 
 ### M3 · UI pass (the builder's direction, 2026-12-20)

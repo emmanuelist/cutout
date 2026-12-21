@@ -1,10 +1,10 @@
 # State
 
-Last verified: 2026-12-21 (live runs on Sepolia, local and deployed; CI on main).
+Last verified: 2026-12-21 (live runs on Sepolia and, without moving money, on BNB Chain; deployed; CI on main).
 
 **Thesis:** No server sees both your IP and your withdrawal.
 **Milestone:** M0 and M1 done 2026-12-20; now in M2 · Core claim (checkpoint 2027-01-06 11:39 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
-**Next action:** the builder picks the next item: the wallet on BNB Chain itself (needed before any real deposit, which needs the builder's go-ahead) or the M3 journey and UI pass (docs/PLAN.md). Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Withdrawing: D-022. Sending: D-023. Restore: D-024. Design: D-011, D-017, D-021, `docs/DESIGN.md`.
+**Next action:** with the builder's go-ahead and the figures stated, the first real deposit on BNB Chain (docs/PLAN.md, M2); otherwise the M3 journey and UI pass. Networks: D-025. Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Withdrawing: D-022. Sending: D-023. Restore: D-024. Design: D-011, D-017, D-021, `docs/DESIGN.md`.
 **Blocked on:** nothing
 
 ## Works (verified 2026-12-20)
@@ -28,18 +28,19 @@ Last verified: 2026-12-21 (live runs on Sepolia, local and deployed; CI on main)
 | A private withdrawal in the deployed app through 0xbow's relayer, on Sepolia over Nym: the new address got the exact amount and the depositor appears nowhere in the transaction | `e2e/deposit.spec.ts` with `WITHDRAW`; browser and unit tests | E-016, D-022 |
 | Sending from the wallet's own address to another, over Nym, shown from the chain's copy of the transaction | `e2e/deposit.spec.ts` with `SEND`, on the deployed app; unit tests | E-018, D-023 |
 | A fresh browser given only the 12 words finds an earlier deposit in the pool's public record, on the device, and takes it back, on Sepolia over Nym | `e2e/deposit.spec.ts` with `RESTORE`, local build and the deployed app; unit tests | E-019, D-024 |
+| The wallet on BNB Chain beside Sepolia: an empty wallet reads its balance and the pool's minimum, searches the pool from its phrase and is refused a payment, over Nym, sending nothing | `e2e/deposit.spec.ts` with `BSC_READ`, on the deployed app; unit tests | E-020, D-025 |
 | The tunnel opens and reads a block on a real Android phone over mobile data, lighter mode (one run) | builder's phone | E-009 |
 
 ## Deployed
 
 | What | Network or environment | Address / URL | Last checked |
 |---|---|---|---|
-| Thesis page with the lens scene, Nym tunnel, Sepolia deposits with approval status, private withdrawal, take-back, sending and restore from the phrase, checked pool state and routing report, enforced CSP header (E-019) | Vercel production, deploys from `main` | https://cutout-zeta.vercel.app | 2026-12-21 |
+| Thesis page with the lens scene, Nym tunnel, the wallet on BNB Chain or Sepolia (deposits with approval status, private withdrawal, take-back, sending and restore from the phrase; proven on Sepolia), checked pool state and routing report, enforced CSP header (E-020) | Vercel production, deploys from `main` | https://cutout-zeta.vercel.app | 2026-12-21 |
 | Source (private until submission, D-008) | GitHub | github.com/emmanuelist/cutout | 2026-12-20 |
 
 ## Broken or unverified
 
-- The app deposits, withdraws, sends and restores on Sepolia only; the wallet does not run on BNB Chain yet. With a tunnel that opens but carries nothing, a search waits up to 15 minutes before saying so. Its "Source" link 404s for visitors until the repo is public (D-008).
+- Deposits, withdrawals, sending and restore are proven on Sepolia; on BNB Chain only what moves no money is (E-020). The BNB Chain relayer's real quote: not taken yet. With a tunnel that opens but carries nothing, a search waits up to 15 minutes before saying so. Its "Source" link 404s for visitors until the repo is public (D-008).
 - No link-preview image yet. Lens scene on a phone: 56 frames/s with the tunnel closed (E-017); with it open, unmeasured.
 - The app uses the SDK to read and check the pool; it also proves and sends Sepolia deposits and withdrawals. The pool read, a deposit and a withdrawal on a phone: unverified. Proofs on phones, Safari and Firefox: unverified.
 - The tunnel can drop or fail to connect (2 of 3 live approval runs on 2026-12-20, cause not proven); the app then sends nothing and the user reopens it.

@@ -34,7 +34,7 @@ touching an integration.
 | BSC PoolVault | 0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed | docs + Entrypoint | `keystore()`, `aspRegistry()` read onchain |
 | BSC Keystore | 0x6E463391c79b7e1A88eF26E0B023f9A6C9938a71 | PoolVault.keystore() | onchain read |
 | BSC ASPRegistry | 0x259C0BEa1d783c202509BD3b2688d23b8AEf58B0 | PoolVault.aspRegistry() | onchain read |
-| BSC PrivacyPoolRelay | 0x01a8Fa4dbb60187aD8d3c3d08E7Fb8C14198A461 | docs | unverified onchain |
+| BSC PrivacyPoolRelay | 0x01a8Fa4dbb60187aD8d3c3d08E7Fb8C14198A461 | docs; production relayer `/v1/details` (`contracts.relay`) | 6,697 bytes of code; `ENTRYPOINT()` returns the BSC Entrypoint (cast, 2026-12-21) |
 | BSC RelaySwaps | docs say 0xd0395c08DD8eA7671a7A65bDca8E473e8E8260a8; the team's own test file says 0x5936aEfB2134550F3f526d65E984620582D270E7 | docs; production relayer `/v1/details` agrees with the docs (2026-12-20) | unverified onchain; not needed for withdrawals |
 | BSC native asset config | `assets(0xEeee…EEeE)` = enabled, min 0.02 BNB, vetting fee 0, max relay fee 2 BNB | Entrypoint | cast, 2026-12-20 |
 | Sepolia Entrypoint (testing relayer's) | 0x3191ED61Bc961667f368600caf147F08CffA2559 | relayer `/v1/details` | onchain; native min 1 wei |
@@ -98,7 +98,9 @@ Note: the SDK's built-in Sepolia table (`DEPLOYMENTS`, "v9", Entrypoint 0xEB3e�
 - Sepolia's gas for a plain payment is not 21,000: it was 204,600 to a never-used address and 21,000 to a used one; BNB Chain estimated 21,000 for both. Read code with `getCode`, never infer it from gas. (E-018, 2026-12-20)
 - The approval service publishes every encrypted note as one list: `GET {asp}/{chainId}/public/note-events?entrypoint=…`, about 2 MB on Sepolia (3,090 notes) and 0.4 MB on BNB Chain (566), 2026-12-20. A deposit's note and a withdrawal's change are encrypted to the wallet's own viewing key. A note's label must be 32 bytes or decoding fails.
 - That list takes `since` and `until`, both inclusive; with `until` set, `lastSyncedBlock` comes back as `until`. It also takes `limit`, and then answers `hasMore: true` when it held events back; the SDK's `getNoteEvents` drops `hasMore`, so read it from the raw answer. Without `limit`, both chains answered `hasMore: false` on 2026-12-21. One 2 MB answer through the lighter tunnel timed out; parts of about 200 notes did not. (E-019)
-- The Sepolia relayer charged 0.1% of the amount plus gas. The BNB Chain relayer's fee: not checked. (2026-12-20)
+- The Sepolia relayer charged 0.1% of the amount plus gas. The BNB Chain relayer publishes the same for BNB: `feeBPS` 10 and `fixedFeeAmount` 21000 (`/v1/details`, 2026-12-21); a real BNB Chain quote: not taken yet.
+- The relayer's processor address is `contracts.relay` from `/v1/details`, not its `processors` list: the SDK maps it so (`evm-sdk/src/utils/RelayerDetails.ts:27`), and on Sepolia that address is the one in the E-016 withdrawal's logs. (2026-12-21)
+- BNB Chain, 2026-12-21: about 0.45 s a block (1,000 blocks in 452 s; viem's table says 750 ms), base fee 0 and a tip of 0.05 gwei, so EIP-1559 transactions cost 0.05 gwei a gas. The free RPC accepts batched requests and a 9,000-block log range, which is only about an hour of chain time. The relayer's EOA (0x9e2f…3C07) is an EIP-7702 delegated account.
 
 ## Environment
 

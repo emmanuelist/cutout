@@ -178,3 +178,11 @@ Append-only. To change a decision, add a new entry that supersedes it.
 **Alternatives:** One request for the whole list: 2 MB, and it timed out inside the Nym client. Asking from a start block: smaller, but it hints at when the wallet was used. The SDK session's own discovery: it reads logs the free RPCs no longer serve.
 **Consequences:** About 2 MB of notes on Sepolia (0.4 MB on BNB Chain) plus the history, minutes through the mixnet. Anything newer than the history shows up on the next search. When the tunnel opens but carries nothing, the search fails and the app says to reopen it; with a dead tunnel the history download waits out its full 15 minutes first.
 **Evidence:** E-019.
+
+## D-025 · One wallet, two networks: BNB Chain, and Sepolia to try it free · 2026-12-21 · accepted (builder's request)
+
+**Context:** The wallet ran on Sepolia only. The product is for BNB Chain, and the demo uses real BNB; judges and first-time visitors should still be able to try every step for free.
+**Decision:** Each network is one description: chain, Privacy Pools deployment, relayer, RPC, approval service, log window and download sizes. Every part of the wallet takes it. BNB Chain uses 0xbow's production deployment and relayer; the relayer's processor is `contracts.relay` from its `/v1/details`, as the SDK maps it, and was checked onchain. The wallet opens on BNB Chain; the choice is sealed with the wallet and locked while anything is being sent. Each network keeps its own records. The text names the chosen chain and coin, and on BNB Chain it says that whoever funds the address is linked to it in public.
+**Alternatives:** Two separate apps: twice the code to keep true. Opening on Sepolia: safer for a careless visitor, but the product is a BNB Chain wallet and nothing moves until the user funds the address.
+**Consequences:** The same address and keys serve both networks, so a deposit on Sepolia and one on BNB Chain come from the same public address. The RPC code stays out of the first screen's bundle. Until a real deposit is made, deposits and withdrawals on BNB Chain are unproven; the footer says so.
+**Evidence:** E-020.
