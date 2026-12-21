@@ -55,6 +55,22 @@ export function useScene(painter: Painter, mode: SceneMode, paused: boolean): Re
       for (const element of box.querySelectorAll<HTMLElement>("[data-n]")) {
         const r = element.getBoundingClientRect();
         frame.at[element.dataset.n ?? ""] = { x: r.left - outer.left, y: r.top - outer.top, w: r.width, h: r.height };
+        // The label's own words, so a packet crossing them can dim (paint.ts).
+        const parts = [...(element.parentElement?.tagName === "LI" ? element.parentElement.querySelectorAll("b, span") : [])];
+        if (parts.length > 0) {
+          // A range measures the text itself; the elements are blocks as wide as the column.
+          const rects = parts
+            .map((part) => {
+              const range = document.createRange();
+              range.selectNodeContents(part);
+              return range.getBoundingClientRect();
+            })
+            .filter((q) => q.width > 0);
+          if (rects.length === 0) continue;
+          const [left, top] = [Math.min(...rects.map((q) => q.left)), Math.min(...rects.map((q) => q.top))];
+          const [right, bottom] = [Math.max(...rects.map((q) => q.right)), Math.max(...rects.map((q) => q.bottom))];
+          frame.at[`text-${element.dataset.n ?? ""}`] = { x: left - outer.left, y: top - outer.top, w: right - left, h: bottom - top };
+        }
       }
       drawBase();
       draw();
@@ -114,8 +130,10 @@ export function useScene(painter: Painter, mode: SceneMode, paused: boolean): Re
     };
     onLog();
     const unsubscribe = requestLog.subscribe(onLog);
+    // The canvas spans the viewport while the box is capped, so a wider window can resize one alone.
     const resized = new ResizeObserver(measure);
     resized.observe(box);
+    resized.observe(canvas);
     const seen = new IntersectionObserver(([entry]) => {
       visible = entry?.isIntersecting ?? true;
       if (visible) run();

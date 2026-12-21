@@ -4,7 +4,7 @@ Last verified: 2026-12-21 (live runs on Sepolia and, without moving money, on BN
 
 **Thesis:** No server sees both your IP and your withdrawal.
 **Milestone:** M0 and M1 done 2026-12-20; now in M2 · Core claim (checkpoint 2027-01-06 11:39 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
-**Next action:** the cold judges ran (2026-12-21; report in `internal/benchmarks/`). Fixes 2 to 4 are done (D-031, D-032: a withdrawal never fetches a proving file). Next: fix 5, visual (scene dots over labels, error headings, hero jump, route order); then, once the builder has the BNB and gives the go-ahead with the figures stated, the first real deposit and withdrawal on BNB Chain (docs/PLAN.md, M2). No real-phone walk-through (D-028). Tunnel: D-027, D-031. Networks: D-025. Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Withdrawing: D-022. Sending: D-023. Restore: D-024. Design: D-011, D-017, D-021, `docs/DESIGN.md`.
+**Next action:** the cold judges ran (2026-12-21; report in `internal/benchmarks/`). All five fixes are done (D-031, D-032 and the visual pass). Next: once the builder has the BNB and gives the go-ahead with the figures stated, the first real deposit and withdrawal on BNB Chain (docs/PLAN.md, M2). No real-phone walk-through (D-028). Tunnel: D-027, D-031. Networks: D-025. Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Withdrawing: D-022. Sending: D-023. Restore: D-024. Design: D-011, D-017, D-021, `docs/DESIGN.md`.
 **Blocked on:** nothing
 
 ## Works (verified 2026-12-20)

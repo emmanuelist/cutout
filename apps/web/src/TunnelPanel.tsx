@@ -28,7 +28,7 @@ export function TunnelControl() {
       >
         {ACTION[state.phase]}
       </button>
-      {canOpen && <CoverChoice cover={cover} onChange={setCover} />}
+      <CoverChoice cover={"cover" in state ? state.cover : cover} onChange={setCover} disabled={!canOpen} />
       <div role="status">
         <h2 id="tunnel-state">{HEADING[state.phase]}</h2>
         <Explanation state={state} />

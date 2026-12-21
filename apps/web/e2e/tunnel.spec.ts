@@ -69,6 +69,23 @@ test("the scene says it is a replay, fits a small phone, and can be paused", asy
   expect(await pixels()).toBe(still);
 });
 
+test("the scene redraws to fit when the window widens, so light stays on the markers beside the labels", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await page.waitForTimeout(500);
+  // The canvas spans the window while the labels' box is capped: a wider window resizes only the canvas.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const canvas = page.locator(".stage canvas");
+  await expect
+    .poll(() =>
+      canvas.evaluate((c) => {
+        const scale = Math.min(devicePixelRatio || 1, 2);
+        return (c as HTMLCanvasElement).width - Math.round(c.getBoundingClientRect().width * scale);
+      }),
+    )
+    .toBe(0);
+});
+
 test("the scene holds still for people who ask for less motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");

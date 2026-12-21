@@ -76,6 +76,12 @@ h1 {
   font: 600 clamp(2.25rem, 1.8rem + 2vw, 3.5rem) / 1 var(--voice);
 }
 
+/* The pool panel's heading is its status, so it reads at the size of a step, not a section. */
+.panel[data-phase] h2 {
+  font-size: clamp(1.5rem, 1.35rem + 0.7vw, 2rem);
+  line-height: 1.1;
+}
+
 .panel:is([data-phase="down"], [data-phase="failed"]) h2 {
   color: var(--doused);
 }
@@ -111,6 +117,18 @@ h1 {
 
 .control button {
   inline-size: 100%;
+}
+
+/* Room for the longest everyday status, so the scene below does not jump as the tunnel opens. */
+.control [role="status"] {
+  min-block-size: 3lh;
+  font: 0.9375rem/1.45 var(--read);
+}
+
+@media (width < 22rem) {
+  .control [role="status"] {
+    min-block-size: 4lh;
+  }
 }
 
 .control h2,
@@ -172,6 +190,12 @@ button:active {
   grid-column: 2;
   color: var(--dusk);
   font-size: 0.9375rem;
+}
+
+/* Shown, not offered: the mode the open tunnel is using. */
+.lighter:has(input:disabled) {
+  color: var(--dusk);
+  cursor: default;
 }
 
 .wallet h3 {
@@ -414,6 +438,25 @@ button:active {
 .route li[data-mark="down"] {
   --dot: var(--doused);
   color: var(--doused);
+}
+
+.route-key {
+  display: flex;
+  align-items: start;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  color: var(--dusk);
+  font-size: 0.875rem;
+}
+
+.route-key::before {
+  content: "";
+  flex: none;
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  margin-block-start: 0.25lh;
+  border: 2px solid color-mix(in oklch, var(--tide) 55%, var(--rule));
+  border-radius: 50%;
 }
 
 .route-where {

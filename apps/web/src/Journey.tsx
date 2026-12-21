@@ -58,12 +58,14 @@ export function Journey({ now, tunnel, title, step, ledger, tookBack = false }: 
             const state = mark(key, index);
             return (
               <li key={key} data-mark={state} data-side={index >= 5 && !tookBack ? "private" : "public"} aria-current={state === "now" ? "step" : undefined}>
-                <span className="stop-name">{state === "down" ? "Tunnel down" : name}</span>
-                <span className="hidden">, {SAID[state]}</span>
+                {/* The tunnel is a state, not a step to finish first: a wallet is made without it. */}
+                <span className="stop-name">{key === "tunnel" && state !== "done" ? (state === "down" ? "Tunnel down" : "Tunnel closed") : name}</span>
+                <span className="hidden">, {key === "tunnel" && state === "next" ? "nothing is sent until it is open" : SAID[state]}</span>
               </li>
             );
           })}
         </ol>
+        {!tookBack && <p className="route-key">Teal: the private part, paid from the pool to a new address.</p>}
         <p className="route-where" aria-hidden="true">
           Step {here + 1} of {STOPS.length}: {STOPS[here]?.[1]}.{" "}
           {WHERE_NEXT[now]}

@@ -72,9 +72,10 @@ export function packets(f: Frame, painter: Painter) {
     const p = painter.point(f, flight);
     const bad = flight.ending === "failed" || flight.ending === "not-sent";
     const ink = bad ? DOUSED : p.ink;
-    // A packet passing behind the verdict dims, so the words stay easy to read.
-    const v = node(f, "verdict");
-    const behind = p.x > v.x - 6 && p.x < v.x + v.w + 6 && p.y > v.y - 6 && p.y < v.y + v.h + 6;
+    // A packet passing behind the verdict or a label dims, so the words stay easy to read.
+    const behind = Object.entries(f.at).some(
+      ([name, v]) => (name === "verdict" || name.startsWith("text-")) && p.x > v.x - 6 && p.x < v.x + v.w + 6 && p.y > v.y - 6 && p.y < v.y + v.h + 6,
+    );
     const alpha = flight.fade * (behind ? 0.3 : 1);
     if (flight.ending === "failed") {
       // A failed request breaks apart where it was stopped.
