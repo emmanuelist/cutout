@@ -30,6 +30,8 @@ the dark is "Neither."
 | tide | `oklch(.84 .115 192)` | sees the withdrawal side |
 | hand | `oklch(.58 .025 258)` | sees neither; control borders |
 | doused | `oklch(.74 .16 28)` | tunnel down, blocked or failed, always with a word |
+| glass | `oklch(.19 .02 260)` | the face of inputs, quiet buttons and wells |
+| rule | `oklch(.32 .02 258)` | dividers, the route line, a stop not yet reached |
 
 Type: Truculenta for headlines and verdicts, Atkinson Hyperlegible Next for reading, Fragment Mono for recorded
 values. All are SIL OFL 1.1 and self-hosted.
@@ -42,3 +44,60 @@ values. All are SIL OFL 1.1 and self-hosted.
 - The scene has a text equivalent in HTML. The whole flow works by keyboard with visible focus.
 - Continuous motion can be paused. Under `prefers-reduced-motion` the scene is a still frame.
 - Lines never cross a label. Every value says where and when it was read.
+
+## Components
+
+### The wallet journey (D-026)
+
+Below the scene the wallet is one route, not a stack of panels: a line of stops, the one step being taken
+raised on its own, and everything finished folded into a ledger. From 64rem the slab (up to 46rem) and the
+ledger (at least 18rem) sit side by side under the full-width route; below that the ledger follows the slab.
+
+**The route.** Seven stops in order: Tunnel, Wallet, Fund, Deposit, Approval, Withdraw, Received. Each is an
+18 px ring (2 px border) on a 2 px line in rule grey; the line on to the next stop turns white once a stop is behind you.
+
+| Mark | Looks like | Means |
+|---|---|---|
+| done | filled white dot, white name, white line onward | passed |
+| now | white ring with a second ring 3 px out (40 % of its colour), bold name | you are here |
+| next | rule-grey ring, dusk name | not yet |
+| private | ring outlined in tide (55 % tide into rule); tide ring when it is now | Withdraw and Received, the withdrawal side |
+| down | doused ring, name reads "Tunnel down"; the phone line says so too | the tunnel is down; never colour alone |
+| skipped | dashed hand ring, name struck through in hand | Approval and Withdraw after a take-back |
+
+- The step comes from where the money is, never from the order: withdraw if a deposit in the pool is
+  approved, approval if one is in the pool, deposit while one is being made, received once all is out,
+  deposit if the address holds funds, otherwise fund.
+- The tunnel stop shows the tunnel's real state (open is done, down is down, anything else is not yet), so a
+  dropped tunnel appears on the route.
+- A take-back is public: Approval and Withdraw are marked skipped and no stop keeps the private outline.
+- Every mark also has words for screen readers (", done", ", you are here", ", skipped, the deposit was taken
+  back"); the current stop carries `aria-current="step"`.
+- Under 34rem the names are hidden and the dots tighten; one dusk line under the route says "Step n of 7: X."
+  and what comes after. From 34rem the names show and that line does not.
+
+**The step slab.** The one raised surface in the wallet: 1px rule border, 1.5rem corners, padding
+`clamp(1.25rem, 4.5vw, 2.25rem)`, a glass gradient (`linear-gradient(172deg, oklch(.215 .022 260),
+oklch(.165 .02 262) 75%)`) and a layered shadow: `0 1.75rem 3rem -1.25rem oklch(0 0 0 / .65), 0 .25rem .75rem
+-.25rem oklch(0 0 0 / .4), inset 0 1px 0 oklch(1 0 0 / .07)`. Its title is the step's h2 in Truculenta. On
+Withdraw and Received it takes the withdrawal side's light (border 38 % tide into rule, gradient from
+`oklch(.225 .035 215)`), unless the money was taken back.
+
+**The ledger.** Flat groups, each under a 1px rule line with a smaller Truculenta h3, quieter than the slab:
+
+- **Your connection:** the tunnel's facts when open; one sentence for closed, opening or down, in doused when down.
+- **Behind you:** finished receipts and sent transactions, shown only once there are some. On Received the
+  latest receipt stays in the slab and the earlier ones move here.
+- **Your wallet:** the address row, then the wallet's tools. Before money is in the pool (Fund, Deposit) the
+  tools sit open; after, they fold into a "More with this wallet" disclosure, its summary styled as a quiet button (44 px, hand border, glass) with a two-border chevron that turns up when open. While something
+  is being sent the group says "Locked while something is being sent." and hides its tools.
+
+### Journey rules
+
+- One primary (filled, white) button per step, at the slab. Buttons in the ledger are always quiet (glass face,
+  hand border, 44 px), whatever they are elsewhere.
+- What is happening now is news inside the slab: progress headings are Atkinson 700 at 1.0625rem, never a
+  second Truculenta title.
+- An amount breaks between its number and its unit, never inside either (`.facts dd.amount`); other recorded
+  values may break anywhere.
+- Tide on the route and the slab means the private side only; a public step never wears it.

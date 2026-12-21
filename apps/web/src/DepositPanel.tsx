@@ -234,6 +234,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
               ? "deposit"
               : "fund";
   const early = now === "fund" || now === "deposit";
+  const tookBack = now === "received" && finished.every(({ takenBack }) => takenBack !== undefined);
 
   const receiptsOf = (list: readonly Made[]) => (
     <Receipts
@@ -255,7 +256,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
       {account && !state.offer && <Amount account={account} keysDone={keysDone} onDeposit={(value) => void deposits.deposit(value)} />}
     </>
   );
-  const find = <FindNotes recovery={recovery} open={open} busy={busy || unsettled !== undefined} first={made.length === 0} />;
+  const find = <FindNotes recovery={recovery} open={open} busy={busy || unsettled !== undefined} first={made.length === 0 && !funded} />;
 
   const step = (
     <>
@@ -302,12 +303,20 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
   );
 
   const behind = now === "received" ? finished.slice(0, -1) : finished;
+  const tools = (
+    <>
+      {open && !unsettled && !out.offer && (
+        <Send deposits={deposits} from={address} withdrewTo={withdrewTo} inPool={holding.length > 0} busy={busy} />
+      )}
+      {!busy && children}
+    </>
+  );
   const sent = transactions.some(({ sends, outcome }) => sends && outcome);
   return (
     <Journey
       now={now}
       tunnel={phase}
-      tookBack={now === "received" && finished.every(({ takenBack }) => takenBack !== undefined)}
+      tookBack={tookBack}
       title={TITLES[now]}
       step={step}
       ledger={
@@ -320,20 +329,25 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
             </LedgerGroup>
           )}
           <LedgerGroup title="Your wallet">
-            {!early && choice}
+            {busy && <p>Locked while something is being sent.</p>}
             {!early && shown}
-            {!early && balance}
-            {!(early && made.length === 0) && find}
-            {open && !unsettled && !out.offer && (
-              <Send
-                deposits={deposits}
-                from={address}
-                withdrewTo={withdrewTo}
-                inPool={holding.length > 0}
-                busy={busy}
-              />
+            {early ? (
+              <>
+                {made.length > 0 && find}
+                {tools}
+              </>
+            )
+            : (
+              !busy && (
+                <details className="ledger-more">
+                  <summary>More with this wallet</summary>
+                  {choice}
+                  {balance}
+                  {find}
+                  {tools}
+                </details>
+              )
             )}
-            {!busy && children}
           </LedgerGroup>
         </>
       }
@@ -637,6 +651,8 @@ function Receipts({ made, receipts, approvals, open, onCheck, withdrawals, addre
   const { network, amount: eth } = useNetwork();
   const out = useSyncExternalStore(withdrawals.subscribe, () => withdrawals.state);
   const { answers } = useSyncExternalStore(approvals.subscribe, () => approvals.state);
+  // While a take-back is being confirmed, it is the receipt's only action.
+  const [asking, setAsking] = useState<Hex>();
   return [...made].reverse().map(({ hash, note, takenBack, found }) => {
     const receipt = receipts.get(takenBack ?? hash);
     const { note: left, path } = remaining(note, out.withdrawals);
@@ -675,7 +691,7 @@ function Receipts({ made, receipts, approvals, open, onCheck, withdrawals, addre
               {path.length > 0 && amount && !takenBack && (
                 <div>
                   <dt>Deposited</dt>
-                  <dd>{eth(amount.value)}</dd>
+                  <dd className="amount">{eth(amount.value)}</dd>
                 </div>
               )}
               <div>
@@ -684,7 +700,7 @@ function Receipts({ made, receipts, approvals, open, onCheck, withdrawals, addre
               </div>
               <div>
                 <dt>Network fee</dt>
-                <dd>{eth(receipt.fee)}</dd>
+                <dd className="amount">{eth(receipt.fee)}</dd>
               </div>
               <div>
                 <dt>Transaction</dt>
@@ -698,7 +714,7 @@ function Receipts({ made, receipts, approvals, open, onCheck, withdrawals, addre
         )}
         <WithdrawalReceipts path={path} />
         {inPool && <ApprovalStatus hash={hash} approvals={approvals} open={open} onCheck={onCheck} />}
-        {inPool && (
+        {inPool && asking !== hash && (
           <Withdraw
             deposit={{ hash, note }}
             held={held}
@@ -711,6 +727,10 @@ function Receipts({ made, receipts, approvals, open, onCheck, withdrawals, addre
         )}
         {inPool && open && !busy && !waiting && out.offer?.deposit !== hash && (
           <TakeBack
+            asking={asking === hash}
+            onAsk={(yes) => {
+              setAsking(yes ? hash : undefined);
+            }}
             amount={eth(held)}
             exposes={path.length > 0 || found?.kind === "change"}
             onConfirm={() => {
@@ -724,14 +744,15 @@ function Receipts({ made, receipts, approvals, open, onCheck, withdrawals, addre
 }
 
 type TakeBackProps = {
+  asking: boolean;
+  onAsk: (asking: boolean) => void;
   amount: string;
   /** Part of it was withdrawn privately, and the pool would publish the note that links the two. */
   exposes: boolean;
   onConfirm: () => void;
 };
 
-function TakeBack({ amount, exposes, onConfirm }: TakeBackProps) {
-  const [asking, setAsking] = useState(false);
+function TakeBack({ asking, onAsk: setAsking, amount, exposes, onConfirm }: TakeBackProps) {
   if (!asking) {
     return (
       <div className="actions">

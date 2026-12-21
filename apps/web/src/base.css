@@ -469,10 +469,15 @@ button:active {
     inset 0 1px 0 oklch(1 0 0 / 0.07);
 }
 
-/* The private stops take the withdrawal side's light. */
-.step:is([data-stop="withdraw"], [data-stop="received"]) {
+/* The private stops take the withdrawal side's light; a take-back is public, so it does not. */
+.step:is([data-stop="withdraw"], [data-stop="received"]):not([data-took-back]) {
   border-color: color-mix(in oklch, var(--tide) 38%, var(--rule));
   background: linear-gradient(172deg, oklch(0.225 0.035 215), oklch(0.165 0.02 250) 75%);
+}
+
+/* What is happening now is news inside the step, not a second title. */
+.wallet .step .progress h3 {
+  font: 700 1.0625rem/1.4 var(--read);
 }
 
 .step > p,
@@ -522,6 +527,53 @@ button:active {
 
 .ledger p {
   margin: 0;
+}
+
+/* The wallet's other tools, folded away once money is in the pool. */
+.ledger-more {
+  display: grid;
+  gap: 1rem;
+}
+
+.ledger-more > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 0.75rem;
+  min-block-size: 2.75rem;
+  padding-inline: 1.125rem;
+  border: 1px solid var(--hand);
+  border-radius: 0.875rem;
+  background: var(--glass);
+  color: var(--text);
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+}
+
+.ledger-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A chevron drawn with two borders: it points down when closed and up when open. */
+.ledger-more > summary::after {
+  content: "";
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  margin-block-start: -0.25rem;
+  border-inline-end: 2px solid currentcolor;
+  border-block-end: 2px solid currentcolor;
+  rotate: 45deg;
+  transition: rotate 160ms ease-out, margin 160ms ease-out;
+}
+
+.ledger-more[open] > summary::after {
+  margin-block-start: 0.25rem;
+  rotate: 225deg;
+}
+
+.ledger-more[open] > summary {
+  margin-block-end: 0.25rem;
 }
 
 /* One step leads: the ledger's buttons never compete with it. */
@@ -621,6 +673,11 @@ button:active {
   margin: 0;
   font: 1rem/1.45 var(--value);
   overflow-wrap: anywhere;
+}
+
+/* An amount breaks between its number and its unit, never inside either. */
+.facts dd.amount {
+  overflow-wrap: normal;
 }
 
 .report {

@@ -14,6 +14,15 @@ const STOPS = [
   ["received", "Received"],
 ] as const;
 
+const WHERE_NEXT: Record<Stop, string> = {
+  wallet: "Then fund it, deposit, and withdraw privately.",
+  fund: "Then deposit, wait for approval, and withdraw privately.",
+  deposit: "Then approval, then the private withdrawal.",
+  approval: "Then the private withdrawal.",
+  withdraw: "Then it arrives at the new address.",
+  received: "The money is out of the pool.",
+};
+
 type Mark = "done" | "now" | "next" | "down" | "skipped";
 
 const SAID: Record<Mark, string> = { done: "done", now: "you are here", next: "not yet", down: "down", skipped: "skipped, the deposit was taken back" };
@@ -48,19 +57,20 @@ export function Journey({ now, tunnel, title, step, ledger, tookBack = false }: 
           {STOPS.map(([key, name], index) => {
             const state = mark(key, index);
             return (
-              <li key={key} data-mark={state} data-side={index >= 5 ? "private" : "public"} aria-current={state === "now" ? "step" : undefined}>
-                <span className="stop-name">{name}</span>
+              <li key={key} data-mark={state} data-side={index >= 5 && !tookBack ? "private" : "public"} aria-current={state === "now" ? "step" : undefined}>
+                <span className="stop-name">{state === "down" ? "Tunnel down" : name}</span>
                 <span className="hidden">, {SAID[state]}</span>
               </li>
             );
           })}
         </ol>
         <p className="route-where" aria-hidden="true">
-          Step {here + 1} of {STOPS.length}
-          {here + 1 < STOPS.length && <>, then {STOPS[here + 1]?.[1].toLowerCase()}</>}
+          Step {here + 1} of {STOPS.length}: {STOPS[here]?.[1]}.{" "}
+          {WHERE_NEXT[now]}
+          {tunnel === "down" ? " The tunnel is down, so nothing is sent." : tunnel !== "open" && now !== "wallet" ? " The tunnel is closed, so nothing is sent." : ""}
         </p>
       </div>
-      <div className="step" data-stop={now}>
+      <div className="step" data-stop={now} data-took-back={tookBack || undefined}>
         <h2 id="wallet-title">{title}</h2>
         {step}
       </div>
