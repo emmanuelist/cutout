@@ -98,7 +98,7 @@ test("live: opens, reads BNB Chain through Nym, closes, and opens again", async 
     await page.getByRole("button", { name: action }).click();
     await expect(page.getByRole("heading", { name: "Tunnel open." })).toBeVisible({ timeout: 75_000 });
     await expect(facts).toContainText(/[\d,]{9,} at \d\d:\d\d:\d\d\sUTC/, { timeout: 60_000 });
-    const answered = page.getByRole("row", { name: /bsc-rpc\.publicnode\.com.*Nym mixnet.*Answered 200/ });
+    const answered = page.locator(".report").getByRole("row", { name: /bsc-rpc\.publicnode\.com.*Nym mixnet.*Answered 200/ });
     await expect(answered.first()).toBeVisible();
     console.log("report:", (await page.locator(".report").innerText()).replace(/\n+/g, " | "));
     console.log((await facts.innerText()).replace(/\n+/g, " | "));
@@ -109,7 +109,7 @@ test("live: opens, reads BNB Chain through Nym, closes, and opens again", async 
   }
   // The pool's history (about 1 MB) comes through Nym once, then from this browser.
   const checked = page.getByRole("heading", { name: "Pool checked." });
-  const downloads = page.getByRole("row", { name: /api-v2\.0xbow\.io/ });
+  const downloads = page.locator(".report").getByRole("row", { name: /api-v2\.0xbow\.io/ });
   for (const visit of ["first", "second"]) {
     await page.reload();
     if (live === "full") await page.getByRole("checkbox", { name: /Constant cover traffic/ }).check();

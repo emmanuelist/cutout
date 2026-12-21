@@ -201,7 +201,7 @@ test("live: deposits on Sepolia through Nym and shows the chain's receipt, also 
     const review = page.getByRole("group", { name: "Check the withdrawal" });
     const gone = page.getByRole("heading", { name: /^0\.0005\stest ETH was withdrawn privately\.$/ });
     const trouble = page.locator(".progress .bad");
-    const toRelayer = page.getByRole("row", { name: /relayer/ });
+    const toRelayer = page.locator(".report").getByRole("row", { name: /relayer/ });
     // A request can be lost in the mixnet. The app says so and sends nothing twice; a person tries again.
     for (let tries = 1; tries <= 4 && !(await gone.isVisible()); tries++) {
       const asked = Date.now();
