@@ -4,7 +4,7 @@ Last verified: 2026-12-21 (live runs on Sepolia and, without moving money, on BN
 
 **Thesis:** No server sees both your IP and your withdrawal.
 **Milestone:** M0 and M1 done 2026-12-20; now in M2 · Core claim (checkpoint 2027-01-06 11:39 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
-**Next action:** with the builder's go-ahead and the figures stated, the first real deposit on BNB Chain (docs/PLAN.md, M2); otherwise the M3 journey and UI pass. Networks: D-025. Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Withdrawing: D-022. Sending: D-023. Restore: D-024. Design: D-011, D-017, D-021, `docs/DESIGN.md`.
+**Next action:** with the builder's go-ahead and the figures stated, the first real deposit on BNB Chain (docs/PLAN.md, M2); otherwise the rest of M3: walking the new route (D-026) unaided on a real phone. Tunnel watchdog: D-027. Networks: D-025. Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Withdrawing: D-022. Sending: D-023. Restore: D-024. Design: D-011, D-017, D-021, `docs/DESIGN.md`.
 **Blocked on:** nothing
 
 ## Works (verified 2026-12-20)
@@ -29,6 +29,7 @@ Last verified: 2026-12-21 (live runs on Sepolia and, without moving money, on BN
 | Sending from the wallet's own address to another, over Nym, shown from the chain's copy of the transaction | `e2e/deposit.spec.ts` with `SEND`, on the deployed app; unit tests | E-018, D-023 |
 | A fresh browser given only the 12 words finds an earlier deposit in the pool's public record, on the device, and takes it back, on Sepolia over Nym | `e2e/deposit.spec.ts` with `RESTORE`, local build and the deployed app; unit tests | E-019, D-024 |
 | The wallet on BNB Chain beside Sepolia: an empty wallet reads its balance and the pool's minimum, searches the pool from its phrase and is refused a payment, over Nym, sending nothing | `e2e/deposit.spec.ts` with `BSC_READ`, on the deployed app; unit tests | E-020, D-025 |
+| The wallet as one route of seven stops, the step chosen from where the money is; the tunnel closes itself when it goes silent. Live on Sepolia: deposit, approval, private withdrawal and take-back, each step on screen at 375 and 1440 | `e2e/deposit.spec.ts` with `APPROVAL_MINUTES`, `WITHDRAW`, `TAKE_BACK`, local build; unit tests | E-021, D-026, D-027 |
 | The tunnel opens and reads a block on a real Android phone over mobile data, lighter mode (one run) | builder's phone | E-009 |
 
 ## Deployed
@@ -40,7 +41,7 @@ Last verified: 2026-12-21 (live runs on Sepolia and, without moving money, on BN
 
 ## Broken or unverified
 
-- Deposits, withdrawals, sending and restore are proven on Sepolia; on BNB Chain only what moves no money is (E-020). The BNB Chain relayer's real quote: not taken yet. With a tunnel that opens but carries nothing, a search waits up to 15 minutes before saying so. Its "Source" link 404s for visitors until the repo is public (D-008).
+- Deposits, withdrawals, sending and restore are proven on Sepolia; on BNB Chain only what moves no money is (E-020). The BNB Chain relayer's real quote: not taken yet. A tunnel that goes silent is now closed within about 2½ minutes (D-027, E-021); a download that stalls while the tunnel still answers small reads still waits out its own limit (up to 15 minutes). Its "Source" link 404s for visitors until the repo is public (D-008).
 - No link-preview image yet. Lens scene on a phone: 56 frames/s with the tunnel closed (E-017); with it open, unmeasured.
 - The app uses the SDK to read and check the pool; it also proves and sends Sepolia deposits and withdrawals. The pool read, a deposit and a withdrawal on a phone: unverified. Proofs on phones, Safari and Firefox: unverified.
 - The tunnel can drop or fail to connect (2 of 3 live approval runs on 2026-12-20, cause not proven); the app then sends nothing and the user reopens it.

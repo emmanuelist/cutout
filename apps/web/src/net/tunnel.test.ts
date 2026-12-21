@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { RoutedHttpClient } from "./sdkHttpClient";
 import { RequestLog } from "./requestLog";
 import { createRoutedFetch } from "./routedFetch";
-import { RequestInterrupted, Tunnel, TunnelNotOpen } from "./tunnel";
+import { PROBE_MS, QUIET_MS, RequestInterrupted, Tunnel, TunnelNotOpen } from "./tunnel";
 import type { FromWorker, ToWorker } from "./tunnelMessages";
 
 const GATEWAYS = [
@@ -274,5 +274,55 @@ describe("requests", () => {
       status: 400,
       body: "FeeCommitmentExpired",
     });
+  });
+});
+
+describe("a tunnel that goes silent", () => {
+  const request = { url: "https://asp.example/history", method: "GET", headers: {}, body: undefined };
+  const opened = async () => {
+    vi.useFakeTimers();
+    const { tunnel, workers } = setup(opens);
+    await tunnel.open("light");
+    const probe = vi.fn<() => Promise<void>>();
+    tunnel.watchWith(probe);
+    return { tunnel, workers, probe };
+  };
+
+  it("is tested once nothing has come back for a while, and closed when the test gets no answer", async () => {
+    const { tunnel, workers, probe } = await opened();
+    probe.mockReturnValue(new Promise(() => undefined));
+    const waiting = tunnel.send(request, new AbortController().signal);
+    const failed = expect(waiting).rejects.toBeInstanceOf(RequestInterrupted);
+    await vi.advanceTimersByTimeAsync(QUIET_MS + 10_000);
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(tunnel.state.phase).toBe("open");
+    await vi.advanceTimersByTimeAsync(PROBE_MS);
+    expect(tunnel.state).toEqual({ phase: "down", reason: "exit_silent" });
+    expect(workers[0]?.terminated).toBe(true);
+    await failed;
+    vi.useRealTimers();
+  });
+
+  it("stays open while a slow download is still arriving and the test answers", async () => {
+    const { tunnel, probe } = await opened();
+    probe.mockResolvedValue(undefined);
+    void tunnel.send(request, new AbortController().signal).catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(QUIET_MS + 10_000);
+    expect(probe).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(PROBE_MS * 2);
+    expect(tunnel.state.phase).toBe("open");
+    // An answer resets the quiet time: one small read per quiet minute, at 60, 120, 180 and 240 s.
+    expect(probe).toHaveBeenCalledTimes(4);
+    tunnel.close();
+    vi.useRealTimers();
+  });
+
+  it("is never tested while nothing is waiting", async () => {
+    const { tunnel, probe } = await opened();
+    await vi.advanceTimersByTimeAsync(QUIET_MS * 5);
+    expect(probe).not.toHaveBeenCalled();
+    expect(tunnel.state.phase).toBe("open");
+    tunnel.close();
+    vi.useRealTimers();
   });
 });

@@ -1,8 +1,9 @@
 import { createPublicClient, http } from "viem";
 import { bsc } from "viem/chains";
+import { BSC_RPC } from "./net/probe";
 import { DEFAULT_TIMEOUT_MS, routedFetch } from "./net/routedFetch";
 
-export const BSC_RPC = "https://bsc-rpc.publicnode.com";
+export { BSC_RPC };
 
 /** Reads and writes BNB Chain through the tunnel, or not at all. */
 export const bscClient = createPublicClient({

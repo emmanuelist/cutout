@@ -675,9 +675,9 @@ button:active {
   overflow-wrap: anywhere;
 }
 
-/* An amount breaks between its number and its unit, never inside either. */
-.facts dd.amount {
-  overflow-wrap: normal;
+/* A long amount may wrap inside its digits, never inside its unit. */
+.facts dd .unit {
+  white-space: nowrap;
 }
 
 .report {

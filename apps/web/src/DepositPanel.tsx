@@ -234,7 +234,9 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
               ? "deposit"
               : "fund";
   const early = now === "fund" || now === "deposit";
-  const tookBack = now === "received" && finished.every(({ takenBack }) => takenBack !== undefined);
+  // Only when nothing left privately: a take-back after a partial private withdrawal still had both.
+  const withdrewPrivately = (deposit: Hex) => out.withdrawals.some((one) => one.deposit === deposit && one.outcome === "succeeded");
+  const tookBack = now === "received" && finished.every(({ hash, takenBack }) => takenBack !== undefined && !withdrewPrivately(hash));
 
   const receiptsOf = (list: readonly Made[]) => (
     <Receipts
@@ -352,6 +354,18 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
         </>
       }
     />
+  );
+}
+
+/** A long number may wrap; its unit ("test ETH") stays in one piece. */
+function unitWhole(amount: string) {
+  const at = amount.search(/\s/);
+  if (at < 0) return amount;
+  return (
+    <>
+      {amount.slice(0, at + 1)}
+      <span className="unit">{amount.slice(at + 1)}</span>
+    </>
   );
 }
 
@@ -691,7 +705,7 @@ function Receipts({ made, receipts, approvals, open, onCheck, withdrawals, addre
               {path.length > 0 && amount && !takenBack && (
                 <div>
                   <dt>Deposited</dt>
-                  <dd className="amount">{eth(amount.value)}</dd>
+                  <dd className="amount">{unitWhole(eth(amount.value))}</dd>
                 </div>
               )}
               <div>
@@ -700,7 +714,7 @@ function Receipts({ made, receipts, approvals, open, onCheck, withdrawals, addre
               </div>
               <div>
                 <dt>Network fee</dt>
-                <dd className="amount">{eth(receipt.fee)}</dd>
+                <dd className="amount">{unitWhole(eth(receipt.fee))}</dd>
               </div>
               <div>
                 <dt>Transaction</dt>

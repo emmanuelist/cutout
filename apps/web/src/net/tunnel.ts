@@ -44,6 +44,11 @@ type WorkerLike = Pick<Worker, "postMessage" | "terminate" | "addEventListener">
 // Separate limits: the client is a 5.5 MB download, which a slow line may need minutes for.
 export const LOAD_TIMEOUT_MS = 240_000;
 export const OPEN_TIMEOUT_MS = 60_000;
+/** How long the tunnel may stay quiet, with a request waiting, before it is tested. */
+export const QUIET_MS = 60_000;
+/** How long the test read may take before the tunnel counts as silent and is closed. */
+export const PROBE_MS = 90_000;
+const WATCH_EVERY_MS = 10_000;
 const CLIENT_PREFIX = "cutout-";
 
 const startWorker = (): WorkerLike =>
@@ -65,6 +70,10 @@ export class Tunnel {
   #attempts: readonly GatewayAttempt[] = [];
   #nextId = 1;
   readonly #pending = new Map<number, Pending>();
+  #lastHeard = 0;
+  #probing = false;
+  #watcher: ReturnType<typeof setInterval> | undefined;
+  #probe: (() => Promise<void>) | undefined;
   readonly #listeners = new Set<() => void>();
   readonly #start: () => WorkerLike;
   readonly #gateways: readonly Gateway[];
@@ -90,6 +99,16 @@ export class Tunnel {
     };
   };
 
+  /**
+   * A big download sends nothing back until it is whole, so a tunnel that has gone silent looks
+   * the same as a slow one. When a request is waiting and nothing has come back for QUIET_MS, this
+   * small read is sent too: if it answers, the tunnel is alive; if not, the tunnel is closed and
+   * says so, rather than leaving the user waiting out the long download's time limit.
+   */
+  watchWith(probe: () => Promise<void>): void {
+    this.#probe = probe;
+  }
+
   /** Opens the tunnel, trying each pinned gateway once in random order. */
   async open(cover: Cover = "full"): Promise<void> {
     if (this.#state.phase === "opening" || this.#state.phase === "open") return;
@@ -108,6 +127,10 @@ export class Tunnel {
       if (run !== this.#run) return; // closed while opening
       if (failure === undefined) {
         this.#set({ phase: "open", gateway, cover, openedInMs: Date.now() - startedAt });
+        this.#lastHeard = Date.now();
+        this.#watcher = setInterval(() => {
+          this.#check(run);
+        }, WATCH_EVERY_MS);
         return;
       }
       reason = failure;
@@ -201,12 +224,40 @@ export class Tunnel {
           finish(message.reason);
           this.#drop(message.reason);
         } else if (message.type === "response") {
+          this.#lastHeard = Date.now();
           this.#pending.get(message.id)?.resolve(message);
         } else {
+          this.#lastHeard = Date.now();
           this.#pending.get(message.id)?.reject(new Error(message.message));
         }
       });
     });
+  }
+
+  #check(run: number) {
+    const probe = this.#probe;
+    if (run !== this.#run || this.#state.phase !== "open" || !probe || this.#probing) return;
+    if (this.#pending.size === 0 || Date.now() - this.#lastHeard < QUIET_MS) return;
+    this.#probing = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error("silent"));
+      }, PROBE_MS);
+    });
+    Promise.race([probe(), late])
+      .then(
+        () => {
+          if (run === this.#run) this.#lastHeard = Date.now();
+        },
+        () => {
+          if (run === this.#run) this.#drop("exit_silent");
+        },
+      )
+      .finally(() => {
+        clearTimeout(timer);
+        this.#probing = false;
+      });
   }
 
   /** An open tunnel failed. It stays down until the user reopens it. */
@@ -217,6 +268,8 @@ export class Tunnel {
   }
 
   #kill(reason: string) {
+    clearInterval(this.#watcher);
+    this.#watcher = undefined;
     this.#worker?.terminate();
     this.#worker = undefined;
     for (const { reject } of [...this.#pending.values()]) {

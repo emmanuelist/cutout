@@ -282,6 +282,33 @@ describe("the deposit", () => {
     expect(takeBack).toHaveBeenCalledWith("0xbb", change, undefined);
   });
 
+  it("while a take-back is being confirmed, hides the withdrawal; after the rest comes back, the route keeps the private withdrawal", async () => {
+    const change = { commitment: "0x2", value: "0x1c6bf52634000" } as unknown as PendingNote;
+    const done = {
+      deposit: "0xbb", spends: "0x1", nullifier: "0x3", recipient: "0x0a", amount: "0x1", fee: "0x1", change, sentAt: 1, fromBlock: "0x1", fromTime: 1,
+      outcome: "succeeded",
+      withdrawn: { hash: "0xee", block: "0x14", total: "0x1", paid: { to: "0x0c", received: "0x1b48eb57e0000", fee: "0x1" } },
+    } as const satisfies Withdrawal;
+    show(inPool, "open", asp(), relayer([done]));
+    await screen.findByRole("heading", { name: /withdrawn privately/ });
+    fireEvent.click(screen.getByRole("button", { name: "Take the rest back" }));
+    expect(screen.queryByRole("button", { name: "Withdraw privately" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Keep it in the pool" }));
+    cleanup();
+
+    const back = { purpose: "take-back", raw: "0xcc", hash: "0xdd", nonce: 2, sentAt: 2, takesBack: "0xbb", outcome: "succeeded" } as const;
+    const returned = { value: 500_000_000_000_000n, commitment: 2n, to: "0x0a" } as const;
+    show(
+      { ...inPool, transactions: [...inPool.transactions, back], receipts: new Map([["0xdd", { succeeded: true, block: 21n, fee: 1n, returned }]]) },
+      "open",
+      asp(),
+      relayer([done]),
+    );
+    await screen.findByRole("heading", { name: /is back at your address/ });
+    expect(screen.queryByText(/skipped/)).toBeNull();
+    expect(screen.getByRole("listitem", { current: "step" }).textContent).toMatch(/^Received/);
+  });
+
   const FRIEND = "0x00000000000000000000000000000000000000cd";
   const toFriend = {
     call: { to: FRIEND, data: "0x", value: 500_000_000_000_000n },
