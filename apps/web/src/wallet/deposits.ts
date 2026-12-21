@@ -229,14 +229,17 @@ export class Deposits {
     });
   }
 
-  /** Takes a deposit, or what is left of it, back to the address that made it, approved or not. */
-  takeBack(deposit: Hex, left?: PendingNote): Promise<void> {
+  /**
+   * Takes a deposit, or what is left of it, back to the address that made it, approved or not.
+   * `found` is the deposit's note when this device did not make it but found it with the phrase.
+   */
+  takeBack(deposit: Hex, left?: PendingNote, found?: PendingNote): Promise<void> {
     return this.#run("take-back", async () => {
       const unsettled = this.open;
       await this.#settleOpen();
       if (unsettled && movesMoney(unsettled)) return;
       const { transactions } = this.#state;
-      const made = transactions.find(({ hash, outcome }) => hash === deposit && outcome === "succeeded")?.note;
+      const made = transactions.find(({ hash, outcome }) => hash === deposit && outcome === "succeeded")?.note ?? found;
       const note = left ?? made;
       if (!made || !note || transactions.some((tx) => tx.takesBack === deposit && tx.outcome === "succeeded")) return;
       this.#step("key-list");

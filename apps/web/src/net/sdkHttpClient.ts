@@ -12,10 +12,17 @@ export class RoutedHttpClient implements IHTTPClient {
   readonly #fetch: typeof fetch;
 
   readonly #timeoutMs: number;
+  readonly #turn: <T>(work: () => Promise<T>) => Promise<T>;
 
-  constructor(fetchFn: typeof fetch = routedFetch, timeoutMs = DEFAULT_TIMEOUT_MS) {
+  /** `turn` can make a request wait before it starts; its time limit begins once it does. */
+  constructor(
+    fetchFn: typeof fetch = routedFetch,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    turn: <T>(work: () => Promise<T>) => Promise<T> = (work) => work(),
+  ) {
     this.#fetch = fetchFn;
     this.#timeoutMs = timeoutMs;
+    this.#turn = turn;
   }
 
   async get<T>(url: string, options?: HTTPRequestOptions): Promise<T> {
@@ -32,7 +39,11 @@ export class RoutedHttpClient implements IHTTPClient {
     return new Uint8Array(await response.arrayBuffer());
   }
 
-  async #request(url: string, init: RequestInit, options?: HTTPRequestOptions): Promise<Response> {
+  #request(url: string, init: RequestInit, options?: HTTPRequestOptions): Promise<Response> {
+    return this.#turn(() => this.#send(url, init, options));
+  }
+
+  async #send(url: string, init: RequestInit, options?: HTTPRequestOptions): Promise<Response> {
     const timeout = AbortSignal.timeout(options?.timeout ?? this.#timeoutMs);
     const signal = options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
     let response: Response;

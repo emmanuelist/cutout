@@ -2,10 +2,7 @@ import { parseAbi } from "viem";
 import { bsc } from "viem/chains";
 import { ASP_URL, BSC_DEPLOYMENT } from "../bsc";
 import { bscClient } from "../chain";
-import { requestLog } from "../net/requestLog";
-import { createRoutedFetch } from "../net/routedFetch";
-import { RoutedHttpClient } from "../net/sdkHttpClient";
-import { tunnel } from "../net/tunnel";
+import { downloadClient } from "../net/downloads";
 import { HttpASPDataProvider } from "../sdk";
 import type { PoolSources } from "./poolState";
 import { snapshotCache } from "./snapshotCache";
@@ -21,10 +18,7 @@ const asp = new HttpASPDataProvider({
   aspUrl: ASP_URL,
   chainId: bsc.id,
   entrypointAddress: BSC_DEPLOYMENT.entrypointAddress,
-  httpClient: new RoutedHttpClient(
-    createRoutedFetch(tunnel, requestLog, DOWNLOAD_TIMEOUT_MS),
-    DOWNLOAD_TIMEOUT_MS,
-  ),
+  httpClient: downloadClient(DOWNLOAD_TIMEOUT_MS),
 });
 
 export const bscSources: PoolSources = {

@@ -8,6 +8,7 @@ import type { TunnelState } from "./net/tunnel";
 import type { PendingNote } from "./sdk";
 import { Wallet } from "./wallet/wallet";
 import { Withdrawals, type Withdrawal, type WithdrawalChain } from "./wallet/withdrawals";
+import { Recovery, type Search } from "./wallet/recovery";
 import { WalletPanel } from "./WalletPanel";
 
 beforeEach(() => {
@@ -95,7 +96,18 @@ describe("the deposit", () => {
       { pollMs: 1, waitMs: 1, exclusive: (work) => work() },
     );
   const OWN = "0x00000000000000000000000000000000000000AB";
-  const show = (state: Partial<DepositsState>, phase: "open" | "closed" = "open", approvals = asp(), withdrawals = relayer()) => {
+  const searched = (last: Search | null = null, find = () => Promise.resolve([])) =>
+    new Recovery(
+      {
+        reachable: () => true,
+        notes: find,
+        history: () => Promise.resolve({ snapshotBlockNumber: "0x20", deposits: [], transacts: [], ragequits: [] }),
+        keys: () => Promise.reject(new Error("not asked")),
+        owner: OWN,
+      },
+      { read: () => Promise.resolve(last), write: () => Promise.resolve() },
+    );
+  const show = (state: Partial<DepositsState>, phase: "open" | "closed" = "open", approvals = asp(), withdrawals = relayer(), recovery = searched()) => {
     const deposit = vi.fn();
     const settle = vi.fn();
     const takeBack = vi.fn();
@@ -108,13 +120,14 @@ describe("the deposit", () => {
         deposits={deposits as unknown as Deposits}
         approvals={approvals}
         withdrawals={withdrawals}
+        recovery={recovery}
         address={OWN}
         via={{ state: { phase } as TunnelState, subscribe: () => () => undefined }}
       />,
     );
     return { deposit, settle, takeBack, priceSend, send };
   };
-  const sent = { purpose: "deposit", raw: "0xaa", hash: "0xbb", nonce: 1, sentAt: 1, note: { value: "0x38d7ea4c68000" } as unknown as PendingNote } as const;
+  const sent = { purpose: "deposit", raw: "0xaa", hash: "0xbb", nonce: 1, sentAt: 1, note: { commitment: "0x1", value: "0x38d7ea4c68000" } as unknown as PendingNote } as const;
 
   it("turns the typed amount into exact wei, or asks again", () => {
     expect(readAmount("0.001")).toBe(1_000_000_000_000_000n);
@@ -163,7 +176,7 @@ describe("the deposit", () => {
     fireEvent.click(screen.getByRole("button", { name: "Keep it in the pool" }));
     fireEvent.click(screen.getByRole("button", { name: "Take this deposit back" }));
     fireEvent.click(screen.getByRole("button", { name: /^Take back 0\.001\stest ETH$/ }));
-    expect(takeBack).toHaveBeenCalledWith("0xbb", undefined);
+    expect(takeBack).toHaveBeenCalledWith("0xbb", undefined, undefined);
     cleanup();
     show(done, "closed");
     expect(screen.queryByRole("button", { name: "Take this deposit back" })).toBeNull();
@@ -258,7 +271,7 @@ describe("the deposit", () => {
     fireEvent.click(screen.getByRole("button", { name: "Take the rest back" }));
     expect(screen.getByText(/undo your private withdrawal/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Take back 0\.0005/ }));
-    expect(takeBack).toHaveBeenCalledWith("0xbb", change);
+    expect(takeBack).toHaveBeenCalledWith("0xbb", change, undefined);
   });
 
   const FRIEND = "0x00000000000000000000000000000000000000cd";
@@ -332,6 +345,48 @@ describe("the deposit", () => {
     show({ transactions: [paid], receipts: new Map([["0x5e", { succeeded: true, block: 9n, fee: 1n, paid: { to: "0x0c", value: 2_000_000_000_000_000n } }]]) });
     expect(screen.getByRole("heading", { name: /^0\.002\stest ETH was sent\.$/ })).toBeTruthy();
     expect(screen.getByText("0x0c")).toBeTruthy();
+  });
+
+  const foundNote = { commitment: "0x9", value: "0x1c6bf52634000", label: "0x7" } as unknown as PendingNote;
+  const foundOne = (kind: "deposit" | "change"): Search => ({
+    found: [{ hash: "0xf0", kind, note: foundNote, block: "0x14", at: 1 }],
+    spent: 0,
+    upTo: "0x20",
+  });
+
+  it("offers to look for money with the phrase, and says what that downloads", async () => {
+    let asked = 0;
+    show({}, "open", asp(), relayer(), searched(null, () => ((asked += 1), Promise.reject(new Error("timed out")))));
+    expect(screen.getByText(/Nobody learns which are yours/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Find money from this phrase" }));
+    expect(await screen.findByRole("heading", { name: "The search did not finish." })).toBeTruthy();
+    expect(asked).toBe(1);
+  });
+
+  it("shows money found with the phrase from the pool's history, and lets it go out either way", async () => {
+    const { takeBack } = show({}, "open", approvedList(), relayer(), searched(foundOne("deposit")));
+    expect(await screen.findByRole("heading", { name: /^0\.0005\stest ETH is in the pool\.$/ })).toBeTruthy();
+    expect(screen.getByText(/Found with your recovery phrase/)).toBeTruthy();
+    expect(screen.getByText("20")).toBeTruthy();
+    expect(screen.getByText(/1 note in the pool, found with this phrase/)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Withdraw privately" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Take this deposit back" }));
+    expect(screen.queryByText(/undo your private withdrawal/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Take back 0\.0005/ }));
+    expect(takeBack).toHaveBeenCalledWith("0xf0", undefined, foundNote);
+  });
+
+  it("warns that taking back change from a private withdrawal links the two", async () => {
+    show({}, "open", asp(), relayer(), searched(foundOne("change")));
+    fireEvent.click(await screen.findByRole("button", { name: "Take the rest back" }));
+    expect(screen.getByText(/undo your private withdrawal/)).toBeTruthy();
+  });
+
+  it("does not show twice what this device already knows", async () => {
+    const same: Search = { found: [{ hash: "0xbb", kind: "deposit", note: { commitment: "0x1", value: "0x38d7ea4c68000" } as unknown as PendingNote, block: "0x14", at: 1 }], spent: 0, upTo: "0x20" };
+    show(inPool, "open", asp(), relayer(), searched(same));
+    expect(await screen.findByText(/1 note in the pool/)).toBeTruthy();
+    expect(screen.getAllByRole("heading", { name: /is in the pool\.$/ })).toHaveLength(1);
   });
 
   it("looks for an unanswered withdrawal, and offers nothing else for that deposit meanwhile", async () => {

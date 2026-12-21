@@ -1,9 +1,6 @@
 import { parseAbi, toHex } from "viem";
 import { sepolia } from "viem/chains";
-import { requestLog } from "../net/requestLog";
-import { createRoutedFetch } from "../net/routedFetch";
-import { RoutedHttpClient } from "../net/sdkHttpClient";
-import { tunnel } from "../net/tunnel";
+import { downloadClient } from "../net/downloads";
 import { CryptoService, HttpASPDataProvider, NoteComputationService, PoseidonHashService } from "../sdk";
 import { Approvals, rootInSlices } from "./approvals";
 import { SEPOLIA_ASP_URL, SEPOLIA_DEPLOYMENT, sepoliaClient } from "./sepolia";
@@ -17,7 +14,7 @@ const asp = new HttpASPDataProvider({
   aspUrl: SEPOLIA_ASP_URL,
   chainId: sepolia.id,
   entrypointAddress: SEPOLIA_DEPLOYMENT.entrypointAddress,
-  httpClient: new RoutedHttpClient(createRoutedFetch(tunnel, requestLog, DOWNLOAD_TIMEOUT_MS), DOWNLOAD_TIMEOUT_MS),
+  httpClient: downloadClient(DOWNLOAD_TIMEOUT_MS),
 });
 
 export const latestApprovedRoot = () =>

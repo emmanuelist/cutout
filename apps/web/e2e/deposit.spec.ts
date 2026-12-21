@@ -350,3 +350,90 @@ test("live: sends from the wallet's own address, then everything that is left", 
   expect([...hosts].filter((host) => !allowed.includes(host))).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test("live: a fresh browser finds a deposit from the recovery phrase alone, and takes it back", async ({ page, browser }) => {
+  test.skip(!funderKey || !process.env.RESTORE, "set SEPOLIA_FUNDER_KEY and RESTORE");
+  test.setTimeout(2_700_000);
+  const { openTunnel, waitFor } = helpers(page);
+  await page.goto("/");
+  const address = await createWallet(page);
+  if (!isAddress(address)) throw new Error("no address shown");
+  await page.getByRole("button", { name: "Show the recovery phrase" }).click();
+  const words = (await page.getByRole("list", { name: "Recovery phrase" }).getByRole("listitem").allInnerTexts()).join(" ");
+  const funder = privateKeyToAccount(funderKey ?? "0x");
+  const transport = http("https://ethereum-sepolia-rpc.publicnode.com");
+  const chain = createPublicClient({ chain: sepolia, transport });
+  const funded = await createWalletClient({ account: funder, chain: sepolia, transport }).sendTransaction({ to: address, value: parseEther("0.002") });
+  await chain.waitForTransactionReceipt({ hash: funded });
+  await openTunnel();
+  await waitFor(page.getByText(/^0\.002\stest ETH at block/), 5);
+  const deposited = page.getByRole("heading", { name: /^0\.001\stest ETH is in the pool\.$/ });
+  // A request can be lost in the mixnet. The app says nothing was sent; a person presses Deposit again.
+  for (let tries = 1; tries <= 3 && !(await deposited.isVisible()); tries++) {
+    await waitFor(page.getByRole("button", { name: "Deposit", exact: true }), 5);
+    await page.getByRole("button", { name: "Deposit", exact: true }).click();
+    await expect(deposited.or(page.locator(".progress .bad")).first()).toBeVisible({ timeout: 400_000 });
+    if (!(await deposited.isVisible())) console.log(`deposit try ${String(tries)}:`, await page.locator(".progress .bad").first().innerText());
+  }
+  await expect(deposited).toBeVisible();
+  const deposit = /0x[0-9a-f]{64}/.exec(await page.locator(".receipt").first().innerText())?.[0] as Hex;
+  console.log("deposited:", deposit);
+  await page.close();
+
+  // A browser with nothing saved: only the words.
+  const context = await browser.newContext();
+  const fresh = await context.newPage();
+  const hosts = outsideHosts(fresh);
+  const errors: string[] = [];
+  fresh.on("console", (message) => {
+    if (message.type() === "error") errors.push(`${message.text()} ${message.location().url}`);
+  });
+  const { shot, openTunnel: open2, waitFor: wait2 } = helpers(fresh);
+  await fresh.goto("/");
+  await fresh.getByRole("button", { name: "Use a recovery phrase" }).click();
+  await fresh.getByLabel("The 12 words, in order").fill(words);
+  await fresh.getByLabel("Choose a password for this device").fill(PASSWORD);
+  await fresh.getByRole("button", { name: "Restore the wallet" }).click();
+  await expect(fresh.locator(".address dd").first()).toHaveText(address, { timeout: 90_000 });
+  await open2();
+  await shot("restore-ask");
+  const started = Date.now();
+  const found = fresh.getByRole("heading", { name: /^0\.001\stest ETH is in the pool\.$/ });
+  const unfinished = fresh.getByRole("heading", { name: "The search did not finish." });
+  // A list can be lost in the mixnet. The app says nothing was searched; a person reopens the tunnel and searches again.
+  for (let tries = 1; tries <= 3 && !(await found.isVisible()); tries++) {
+    const button = fresh.getByRole("button", { name: /^(Find money from this phrase|Search again)$/ });
+    await wait2(button, 5);
+    await button.click();
+    await expect(found.or(unfinished).first()).toBeVisible({ timeout: 1_500_000 });
+    console.log(`search try ${String(tries)}, after ${String(Math.round((Date.now() - started) / 1000))} s:`, (await fresh.locator("section.wallet").innerText()).replace(/\n+/g, " | "));
+    if (!(await unfinished.isVisible())) continue;
+    console.log("report:", (await fresh.locator(".report").innerText()).replace(/\n+/g, " | ").slice(-3000));
+    // As the app advises when nothing answers: close the tunnel and open it again, with a new identity.
+    await fresh.getByRole("button", { name: "Close the tunnel" }).click();
+    await open2();
+  }
+  await expect(found).toBeVisible();
+  await expect(fresh.locator(".receipt").first()).toContainText(deposit);
+  await shot("restore-found");
+
+  // The found note can be spent: take it back to the address, from this browser.
+  const before = await chain.getBalance({ address });
+  await fresh.getByRole("button", { name: "Take this deposit back" }).click();
+  await fresh.getByRole("button", { name: /^Take back 0\.001\stest ETH$/ }).click();
+  const back = fresh.getByRole("heading", { name: /^0\.001\stest ETH is back at your address\.$/ });
+  await expect(back.or(fresh.locator(".progress .bad")).first()).toBeVisible({ timeout: 1_200_000 });
+  console.log("take-back:", (await fresh.locator("section.wallet").innerText()).replace(/\n+/g, " | "));
+  await expect(back).toBeVisible();
+  await shot("restore-back");
+  const returned = /0x[0-9a-f]{64}/.exec(await fresh.locator(".receipt > .facts").first().innerText())?.[0] as Hex;
+  const settled = await chain.getTransactionReceipt({ hash: returned });
+  console.log("take-back tx:", returned, "gas:", settled.gasUsed);
+  expect(settled.status).toBe("success");
+  expect((await chain.getBalance({ address })) - before).toBe(parseEther("0.001") - settled.gasUsed * settled.effectiveGasPrice);
+  const allowed = [new URL(NYM_DIRECTORY).hostname, ...GATEWAYS.map((gateway) => gateway.host)];
+  console.log("hosts contacted directly:", [...hosts].join(", "));
+  expect([...hosts].filter((host) => !allowed.includes(host))).toEqual([]);
+  expect(errors).toEqual([]);
+  await context.close();
+});

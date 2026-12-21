@@ -1,9 +1,6 @@
 import { parseAbi } from "viem";
 import { sepolia } from "viem/chains";
-import { requestLog } from "../net/requestLog";
-import { createRoutedFetch } from "../net/routedFetch";
-import { RoutedHttpClient } from "../net/sdkHttpClient";
-import { tunnel } from "../net/tunnel";
+import { downloadClient } from "../net/downloads";
 import { snapshotCache } from "../pool/snapshotCache";
 import { HttpASPDataProvider } from "../sdk";
 import { SEPOLIA_ASP_URL, SEPOLIA_DEPLOYMENT, sepoliaClient } from "./sepolia";
@@ -20,7 +17,7 @@ const asp = new HttpASPDataProvider({
   aspUrl: SEPOLIA_ASP_URL,
   chainId: sepolia.id,
   entrypointAddress: SEPOLIA_DEPLOYMENT.entrypointAddress,
-  httpClient: new RoutedHttpClient(createRoutedFetch(tunnel, requestLog, DOWNLOAD_TIMEOUT_MS), DOWNLOAD_TIMEOUT_MS),
+  httpClient: downloadClient(DOWNLOAD_TIMEOUT_MS),
 });
 
 /** Public data, the same for everybody, and checked against the chain again before every use. */

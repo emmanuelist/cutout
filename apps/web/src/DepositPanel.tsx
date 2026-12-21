@@ -11,10 +11,12 @@ import { feeReserve, type AccountFacts, type Deposits, type Problem, type Receip
 import type { PendingNote } from "./sdk";
 import type { OpenWallet } from "./wallet/keys";
 import { remaining, type Withdrawals } from "./wallet/withdrawals";
+import { FindNotes } from "./FindNotes";
 import { Send, SentReceipts } from "./Send";
+import type { Found, Recovery } from "./wallet/recovery";
 import { Withdraw, WithdrawalReceipts } from "./Withdraw";
 
-type Parts = { deposits: Deposits; approvals: Approvals; withdrawals: Withdrawals };
+type Parts = { deposits: Deposits; approvals: Approvals; withdrawals: Withdrawals; recovery: Recovery };
 type Props = { wallet: OpenWallet; onLock: () => void; via?: Pick<Tunnel, "state" | "subscribe"> };
 
 export function DepositPanel({ wallet, onLock, via = appTunnel }: Props) {
@@ -26,11 +28,17 @@ export function DepositPanel({ wallet, onLock, via = appTunnel }: Props) {
       import("./wallet/sepoliaDeposits"),
       import("./wallet/sepoliaApprovals"),
       import("./wallet/sepoliaWithdrawals"),
+      import("./wallet/sepoliaRecovery"),
     ]).then(
-      ([{ sepoliaDeposits }, { sepoliaApprovals }, { sepoliaWithdrawals }]) => {
+      ([{ sepoliaDeposits }, { sepoliaApprovals }, { sepoliaWithdrawals }, { sepoliaRecovery }]) => {
         if (left) return;
         const approvals = sepoliaApprovals();
-        setParts({ deposits: sepoliaDeposits(wallet), approvals, withdrawals: sepoliaWithdrawals(wallet, approvals) });
+        setParts({
+          deposits: sepoliaDeposits(wallet),
+          approvals,
+          withdrawals: sepoliaWithdrawals(wallet, approvals),
+          recovery: sepoliaRecovery(wallet),
+        });
       },
       () => {
         if (!left) setParts("missing");
@@ -69,27 +77,38 @@ export function DepositPanel({ wallet, onLock, via = appTunnel }: Props) {
 type FlowProps = Parts & { address: string; via: Pick<Tunnel, "state" | "subscribe">; children?: ReactNode };
 
 /** The deposit itself, for a wallet that is open. The children wait until nothing is being sent. */
-export function DepositFlow({ deposits, approvals, withdrawals, address, via, children }: FlowProps) {
+export function DepositFlow({ deposits, approvals, withdrawals, recovery, address, via, children }: FlowProps) {
   const state = useSyncExternalStore(deposits.subscribe, () => deposits.state);
   const open = useSyncExternalStore(via.subscribe, () => via.state.phase === "open");
   const out = useSyncExternalStore(withdrawals.subscribe, () => withdrawals.state);
+  const search = useSyncExternalStore(recovery.subscribe, () => recovery.state);
   const { account, problem, transactions, receipts } = state;
   const working = state.working;
-  const busy = working !== undefined || out.working !== undefined;
+  const busy = working !== undefined || out.working !== undefined || search.working !== undefined;
 
   useEffect(() => {
     void (open ? deposits.refresh() : deposits.load());
   }, [open, deposits]);
   useEffect(() => {
+    void recovery.load();
+  }, [recovery]);
+  useEffect(() => {
     void withdrawals.load().then(() => (open ? withdrawals.settle() : undefined));
   }, [open, withdrawals]);
 
   const unsettled = transactions.find((tx) => !tx.outcome);
+  const takenBack = (hash: Hex) => transactions.find((tx) => tx.takesBack === hash && tx.outcome === "succeeded")?.hash;
   const made = transactions.flatMap(({ hash, note, outcome }): Made[] =>
-    note && outcome === "succeeded"
-      ? [{ hash, note, takenBack: transactions.find((tx) => tx.takesBack === hash && tx.outcome === "succeeded")?.hash }]
-      : [],
+    note && outcome === "succeeded" ? [{ hash, note, takenBack: takenBack(hash) }] : [],
   );
+  // Money found with the phrase that this device does not know already, from its own records.
+  const known = new Set([
+    ...made.map(({ note }) => BigInt(note.commitment)),
+    ...out.withdrawals.map(({ change }) => BigInt(change.commitment)),
+  ]);
+  for (const found of search.last?.found ?? []) {
+    if (!known.has(BigInt(found.note.commitment))) made.push({ hash: found.hash, note: found.note, takenBack: takenBack(found.hash), found });
+  }
   const inPool = made.filter(({ takenBack }) => !takenBack);
   useApprovalChecks(approvals, inPool, open && !busy);
   const trouble = problem && { ...PROBLEMS[problem], ...(state.task === "take-back" && TAKE_BACK_PROBLEMS[problem]), ...(state.task === "send" && SEND_PROBLEMS[problem]) };
@@ -127,7 +146,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, address, via, ch
         address={address}
         paidTo={paidTo}
         busy={busy || unsettled !== undefined || state.offer !== undefined}
-        onTakeBack={(hash, left) => void deposits.takeBack(hash, left)}
+        onTakeBack={(hash, left, found) => void deposits.takeBack(hash, left, found)}
       />
       <SentReceipts transactions={transactions} receipts={receipts} open={open} />
       {!open && !working && <p>Open the tunnel to read your balance and deposit. Nothing is sent while it is closed.</p>}
@@ -147,6 +166,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, address, via, ch
           )}
         </>
       )}
+      <FindNotes recovery={recovery} open={open} busy={busy || unsettled !== undefined} first={made.length === 0} />
       {open && !unsettled && !out.offer && (
         <Send
           deposits={deposits}
@@ -413,7 +433,7 @@ function Amount({ account, keysDone, onDeposit }: AmountProps) {
   );
 }
 
-type Made = Deposited & { takenBack: Hex | undefined };
+type Made = Deposited & { takenBack: Hex | undefined; found?: Found };
 type ReceiptsProps = {
   made: readonly Made[];
   receipts: ReadonlyMap<Hex, Receipt>;
@@ -426,19 +446,20 @@ type ReceiptsProps = {
   paidTo: readonly string[];
   /** Nothing new may be sent now. */
   busy: boolean;
-  onTakeBack: (deposit: Hex, left: PendingNote | undefined) => void;
+  onTakeBack: (deposit: Hex, left: PendingNote | undefined, found: PendingNote | undefined) => void;
 };
 
 function Receipts({ made, receipts, approvals, open, onCheck, withdrawals, address, paidTo, busy, onTakeBack }: ReceiptsProps) {
   const out = useSyncExternalStore(withdrawals.subscribe, () => withdrawals.state);
   const { answers } = useSyncExternalStore(approvals.subscribe, () => approvals.state);
-  return [...made].reverse().map(({ hash, note, takenBack }) => {
+  return [...made].reverse().map(({ hash, note, takenBack, found }) => {
     const receipt = receipts.get(takenBack ?? hash);
     const { note: left, path } = remaining(note, out.withdrawals);
     const held = BigInt(left.value);
     const waiting = out.withdrawals.some((one) => one.deposit === hash && !one.outcome);
     const inPool = !takenBack && held > 0n;
-    const amount = takenBack ? receipt?.returned : receipt?.deposited;
+    // A found note's figures come from the pool's history: asking for its receipt would name it.
+    const amount = takenBack ? receipt?.returned : found ? { value: BigInt(note.value) } : receipt?.deposited;
     const title = takenBack
       ? `${amount ? eth(amount.value) : "A deposit"} is back at your address.`
       : held === 0n
@@ -449,7 +470,21 @@ function Receipts({ made, receipts, approvals, open, onCheck, withdrawals, addre
     return (
       <article key={hash} className="receipt">
         <h3>{title}</h3>
-        {receipt ? (
+        {found && !takenBack ? (
+          <>
+            <dl className="facts">
+              <div>
+                <dt>{found.kind === "change" ? "Left by a private withdrawal, in block" : "Deposited in block"}</dt>
+                <dd>{count(BigInt(found.block))}</dd>
+              </div>
+              <div>
+                <dt>Transaction</dt>
+                <dd>{hash}</dd>
+              </div>
+            </dl>
+            <p>Found with your recovery phrase in the pool’s public record, on this device. Nobody was asked about it.</p>
+          </>
+        ) : receipt ? (
           <>
             <dl className="facts">
               {path.length > 0 && amount && !takenBack && (
@@ -492,9 +527,9 @@ function Receipts({ made, receipts, approvals, open, onCheck, withdrawals, addre
         {inPool && open && !busy && !waiting && out.offer?.deposit !== hash && (
           <TakeBack
             amount={eth(held)}
-            exposes={path.length > 0}
+            exposes={path.length > 0 || found?.kind === "change"}
             onConfirm={() => {
-              onTakeBack(hash, path.length > 0 ? left : undefined);
+              onTakeBack(hash, path.length > 0 ? left : undefined, found?.note);
             }}
           />
         )}
