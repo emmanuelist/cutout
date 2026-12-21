@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { TunnelState } from "./net/tunnel";
 
 /** The stops from a public deposit to a private withdrawal, in the order a first-timer walks them. */
@@ -45,6 +45,23 @@ type Props = {
  */
 export function Journey({ now, tunnel, title, step, ledger, tookBack = false }: Props) {
   const here = STOPS.findIndex(([key]) => key === now);
+  // A new step settles into place, so the change of step is seen; the first one is simply there.
+  const stepBox = useRef<HTMLDivElement>(null);
+  const shown = useRef(now);
+  useEffect(() => {
+    if (shown.current === now) return;
+    shown.current = now;
+    const box = stepBox.current;
+    // Without the Web Animations API the step is simply there.
+    if (typeof box?.animate !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    box.animate(
+      [
+        { opacity: 0, translate: "0 0.75rem" },
+        { opacity: 1, translate: "0 0" },
+      ],
+      { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    );
+  }, [now]);
   const mark = (key: (typeof STOPS)[number][0], index: number): Mark => {
     if (key === "tunnel") return tunnel === "open" ? "done" : tunnel === "down" ? "down" : "next";
     if (tookBack && (key === "approval" || key === "withdraw")) return "skipped";
@@ -72,7 +89,7 @@ export function Journey({ now, tunnel, title, step, ledger, tookBack = false }: 
           {tunnel === "down" ? " The tunnel is down, so nothing is sent." : tunnel !== "open" && now !== "wallet" ? " The tunnel is closed, so nothing is sent." : ""}
         </p>
       </div>
-      <div className="step" data-stop={now} data-took-back={tookBack || undefined}>
+      <div ref={stepBox} className="step" data-stop={now} data-took-back={tookBack || undefined}>
         <h2 id="wallet-title">{title}</h2>
         {step}
       </div>

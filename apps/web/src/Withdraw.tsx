@@ -2,7 +2,10 @@ import { useState, useSyncExternalStore } from "react";
 import { isAddress, isAddressEqual, type Hex } from "viem";
 import { readAmount } from "./amount";
 import { Elapsed } from "./Elapsed";
+import { Fee } from "./Fee";
 import { count } from "./format";
+import { Proof } from "./Proof";
+import { unitWhole } from "./Unit";
 import { useNetwork } from "./network";
 import type { Deposited } from "./wallet/approvals";
 import { isPoolAddress } from "./wallet/networks";
@@ -209,17 +212,19 @@ function Review({ offer, withdrawals, onConfirm }: { offer: Offer; withdrawals: 
     <div className="take-back review" role="group" aria-label="Check the withdrawal">
       <h4>Check it before it is sent.</h4>
       <dl className="facts">
-        <div>
+        <div className="arrives">
           <dt>Arrives</dt>
-          <dd>{eth(amount)}</dd>
+          <dd className="sum">{unitWhole(eth(amount))}</dd>
         </div>
-        <div>
+        <div className="arrives">
           <dt>At</dt>
           <dd>{recipient}</dd>
         </div>
         <div>
           <dt>Relayer’s fee, at most</dt>
-          <dd>{eth(maxFee)}</dd>
+          <dd>
+            <Fee wei={maxFee} />
+          </dd>
         </div>
         <div>
           <dt>Stays in the pool, at least</dt>
@@ -255,9 +260,11 @@ export function WithdrawalReceipts({ path }: { path: readonly Withdrawal[] }) {
     withdrawn ? (
       <section key={change.commitment} className="withdrawn">
         <h4 className="approved">
-          {withdrawn.paid ? `${eth(BigInt(withdrawn.paid.received))} was withdrawn privately.` : `${eth(BigInt(withdrawn.total))} left the pool privately.`}
+          <span className="sum">{unitWhole(eth(BigInt(withdrawn.paid ? withdrawn.paid.received : withdrawn.total)))}</span>
+          {withdrawn.paid ? " was withdrawn privately." : " left the pool privately."}
         </h4>
-        <dl className="facts">
+        <Proof says="Found on this device in the pool’s public log, read through Nym.">
+          <dl className="facts">
           {withdrawn.paid && (
             <>
               <div>
@@ -266,7 +273,9 @@ export function WithdrawalReceipts({ path }: { path: readonly Withdrawal[] }) {
               </div>
               <div>
                 <dt>Relayer’s fee</dt>
-                <dd>{eth(BigInt(withdrawn.paid.fee))}</dd>
+                <dd>
+                  <Fee wei={BigInt(withdrawn.paid.fee)} />
+                </dd>
               </div>
             </>
           )}
@@ -278,11 +287,12 @@ export function WithdrawalReceipts({ path }: { path: readonly Withdrawal[] }) {
             <dt>Transaction</dt>
             <dd>{withdrawn.hash}</dd>
           </div>
-        </dl>
-        <p>
-          Found on this device in the pool’s public log, read through Nym. Asking {network.name} about this
-          transaction would show that it is yours; so would opening it in a block explorer without Nym.
-        </p>
+          </dl>
+          <p>
+            Asking {network.name} about this transaction would show that it is yours; so would opening it in a
+            block explorer without Nym.
+          </p>
+        </Proof>
       </section>
     ) : null,
   );

@@ -15,6 +15,9 @@ import type { OpenWallet } from "./wallet/keys";
 import { remaining, type Withdrawals } from "./wallet/withdrawals";
 import { FindNotes } from "./FindNotes";
 import { Journey, LedgerGroup, type Stop } from "./Journey";
+import { Fee } from "./Fee";
+import { unitWhole } from "./Unit";
+import { Proof } from "./Proof";
 import { NoReceipt, type ReceiptRead } from "./NoReceipt";
 import { Send, SentReceipts } from "./Send";
 import type { Found, Recovery } from "./wallet/recovery";
@@ -359,17 +362,6 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
   );
 }
 
-/** A long number may wrap; its unit ("test ETH") stays in one piece. */
-function unitWhole(amount: string) {
-  const at = amount.search(/\s/);
-  if (at < 0) return amount;
-  return (
-    <>
-      {amount.slice(0, at + 1)}
-      <span className="unit">{amount.slice(at + 1)}</span>
-    </>
-  );
-}
 
 const TITLES: Record<Stop, string> = {
   wallet: "Your wallet",
@@ -679,18 +671,22 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
     const inPool = !takenBack && held > 0n;
     // A found note's figures come from the pool's history: asking for its receipt would name it.
     const amount = takenBack ? receipt?.returned : found ? { value: BigInt(note.value) } : receipt?.deposited;
-    const title = takenBack
-      ? `${amount ? eth(amount.value) : "A deposit"} is back at your address.`
+    // The amount is the line's figure, raised on its own; the rest of the sentence follows it.
+    const [sum, rest] = takenBack
+      ? [amount ? eth(amount.value) : "A deposit", " is back at your address."]
       : held === 0n
-        ? "This deposit is withdrawn."
+        ? [undefined, "This deposit is withdrawn."]
         : amount
-          ? `${eth(path.length > 0 ? held : amount.value)} is in the pool.`
-          : "A deposit from this wallet";
+          ? [eth(path.length > 0 ? held : amount.value), " is in the pool."]
+          : [undefined, "A deposit from this wallet"];
     return (
       <article key={hash} className="receipt">
-        <h3>{title}</h3>
+        <h3>
+          {sum && <span className="sum">{unitWhole(sum)}</span>}
+          {rest}
+        </h3>
         {found && !takenBack ? (
-          <>
+          <Proof says="Found with your recovery phrase in the pool’s public record, on this device. Nobody was asked about it.">
             <dl className="facts">
               <div>
                 <dt>{found.kind === "change" ? "Left by a private withdrawal, in block" : "Deposited in block"}</dt>
@@ -701,10 +697,9 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
                 <dd>{hash}</dd>
               </div>
             </dl>
-            <p>Found with your recovery phrase in the pool’s public record, on this device. Nobody was asked about it.</p>
-          </>
+          </Proof>
         ) : receipt ? (
-          <>
+          <Proof says={`Read from ${network.name}’s own receipt, through Nym.`}>
             <dl className="facts">
               {path.length > 0 && amount && !takenBack && (
                 <div>
@@ -718,15 +713,16 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
               </div>
               <div>
                 <dt>Network fee</dt>
-                <dd className="amount">{unitWhole(eth(receipt.fee))}</dd>
+                <dd className="amount">
+                  <Fee wei={receipt.fee} />
+                </dd>
               </div>
               <div>
                 <dt>Transaction</dt>
                 <dd>{takenBack ?? hash}</dd>
               </div>
             </dl>
-            <p>Read from {network.name}’s own receipt, through Nym.</p>
-          </>
+          </Proof>
         ) : (
           <NoReceipt open={open} read={read} />
         )}

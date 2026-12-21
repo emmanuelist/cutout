@@ -15,7 +15,7 @@ export function ApprovalStatus({ hash, approvals, open, onCheck }: Props) {
 
   if (answer?.approved) {
     return (
-      <div role="status" className="approval">
+      <div role="status" className="approval" data-state="approved">
         <h4 className="approved">Approved by 0xbow.</h4>
         <p>It is on 0xbow’s list, and the contracts on {network.name} confirm that list. Checked at {clock(answer.checkedAt)}.</p>
       </div>
@@ -23,7 +23,7 @@ export function ApprovalStatus({ hash, approvals, open, onCheck }: Props) {
   }
   if (!open) {
     return (
-      <div role="status" className="approval">
+      <div role="status" className="approval" data-state="closed">
         <h4>Approval not checked.</h4>
         <p>Open the tunnel to check whether 0xbow has approved it.</p>
       </div>
@@ -31,7 +31,7 @@ export function ApprovalStatus({ hash, approvals, open, onCheck }: Props) {
   }
   if (answer) {
     return (
-      <div role="status" className="approval">
+      <div role="status" className="approval" data-state="waiting">
         <h4>Not approved yet.</h4>
         <p>
           0xbow reviews each deposit before it can be withdrawn privately, which can take an hour or
@@ -44,7 +44,7 @@ export function ApprovalStatus({ hash, approvals, open, onCheck }: Props) {
   }
   if (failure && !checking) {
     return (
-      <div role="status" className="approval">
+      <div role="status" className="approval" data-state="failed">
         <h4 className="bad">Approval not checked.</h4>
         <p>{say(FAILURES[failure])}</p>
         <button type="button" className="quiet" onClick={onCheck}>
@@ -54,7 +54,7 @@ export function ApprovalStatus({ hash, approvals, open, onCheck }: Props) {
     );
   }
   return (
-    <div role="status" className="approval">
+    <div role="status" className="approval" data-state="checking">
       <h4>Checking approval…</h4>
       <p>
         Cutout downloads 0xbow’s whole list, {network.sizes.approvals}, and looks on this device. Asking about

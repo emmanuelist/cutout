@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 import { isAddress, isAddressEqual, type Hex } from "viem";
 import { readAmount } from "./amount";
 import { count } from "./format";
+import { Fee } from "./Fee";
 import { useNetwork } from "./network";
 import { NoReceipt, type ReceiptRead } from "./NoReceipt";
 import type { Deposits, Receipt, SendOffer, SentTransaction } from "./wallet/deposits";
@@ -165,7 +166,9 @@ function Review({ offer, exposes, inPool, onConfirm, onChange }: ReviewProps) {
         </div>
         <div>
           <dt>Network fee, at most</dt>
-          <dd>{eth(maxFee)}</dd>
+          <dd>
+            <Fee wei={maxFee} />
+          </dd>
         </div>
         <div>
           <dt>Stays at your address, at least</dt>
@@ -229,7 +232,9 @@ export function SentReceipts({ transactions, receipts, open, read }: SentProps) 
               </div>
               <div>
                 <dt>Network fee</dt>
-                <dd>{eth(receipt.fee)}</dd>
+                <dd>
+                  <Fee wei={receipt.fee} />
+                </dd>
               </div>
               <div>
                 <dt>Transaction</dt>

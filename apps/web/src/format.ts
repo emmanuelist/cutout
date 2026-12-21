@@ -15,3 +15,14 @@ export function plainReason(reason: string): string {
 /** A measured time: milliseconds under a second, else seconds to two places. */
 export const millis = (ms: number) =>
   ms < 1000 ? `${String(Math.round(ms))}\u00a0ms` : `${(ms / 1000).toFixed(2)}\u00a0s`;
+
+/**
+ * Wei rounded to a few significant digits, for showing a fee without eighteen decimals. Integer
+ * arithmetic only: the exact figure is still shown beside it, and nothing on the chain path uses this.
+ */
+export function roundWei(wei: bigint, digits = 2): bigint {
+  const length = wei.toString().length;
+  if (wei <= 0n || length <= digits) return wei;
+  const step = 10n ** BigInt(length - digits);
+  return ((wei + step / 2n) / step) * step;
+}
