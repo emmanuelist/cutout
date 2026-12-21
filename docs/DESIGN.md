@@ -116,4 +116,11 @@ not surfaces. No raised slabs here; the step slab stays the wallet's one raised 
 - **Judging lines:** each quoted line is an Atkinson 700 heading in quotation marks, the answer in dusk
   beside a 2px hand rule, then a "Check:" line of links. From 68rem the answers pair up in two columns.
 - **What could still leak:** a list, each item beside a 2px doused rule, its lead in bold text colour.
-- **Footer:** static, with the build commit written in at build time.
+- **Footer:** static, on both pages, closing on the scene's verdict. One line crosses the page: amber
+  from the left stops at a gap where three thin lenses stand (amber rim, plain, tide rim), and tide runs
+  on to the right; where scroll-driven animation exists and motion is allowed, both lights reach the
+  glass as the footer scrolls in. Then "Neither." in Truculenta, up to 10rem, and one sentence naming
+  every party in the colour of what it sees (amber IP, text for neither, tide withdrawal side), each a
+  bold word so colour is never the only signal. Links in three groups (Use, Check, Source) under small
+  mono labels in hand, 44 px tall, two across from 320 px and three across from 60rem. A last line
+  over a 1px rule: the mark, the build commit in mono, the licence and the Sepolia-only sentence.

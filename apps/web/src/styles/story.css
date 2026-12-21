@@ -332,13 +332,174 @@ header.site nav a:hover {
   color: var(--text);
 }
 
+/* The footer closes on the scene's verdict. One line crosses the page: amber, your IP, stops at a
+   gap where three lenses stand; teal, the withdrawal side, starts after it. Then "Neither." and every
+   party in the colour of what it sees, the links, and the build it came from. */
 footer.site {
-  padding-block: 0 2rem;
+  --lens-span: clamp(2.75rem, 9vw, 6.5rem);
+  --gap-start: calc(50% - var(--lens-span));
+  --gap-end: calc(50% + var(--lens-span));
+  display: grid;
+  gap: clamp(2rem, 5vw, 3.5rem);
+  margin-block-start: clamp(3rem, 8vw, 6rem);
+  padding-block: 0 clamp(1.5rem, 3vw, 2.5rem);
 }
 
-footer.site p {
-  max-inline-size: 46rem;
+.handoff {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: clamp(0.875rem, 3vw, 2.5rem);
+  block-size: clamp(4rem, 8vw, 6rem);
+  background:
+    linear-gradient(to right, transparent, var(--amber) 12%, var(--amber)) 0 50% / var(--gap-start) 2px no-repeat,
+    linear-gradient(to right, var(--tide), var(--tide) 88%, transparent) 100% 50% / calc(100% - var(--gap-end)) 2px no-repeat;
+}
+
+/* The three mix layers: thin lenses, lit at their rims the way the scene's glass is. */
+.handoff i {
+  inline-size: clamp(0.875rem, 1.6vw, 1.25rem);
+  border: 1.5px solid color-mix(in oklch, var(--hand) 80%, var(--text));
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in oklch, var(--glass) 70%, transparent), transparent);
+  box-shadow:
+    inset 3px 0 0 -1px color-mix(in oklch, var(--amber) 70%, transparent),
+    -6px 0 18px -6px color-mix(in oklch, var(--amber) 45%, transparent);
+}
+
+.handoff i:nth-child(2) {
+  box-shadow: inset 0 3px 0 -1px color-mix(in oklch, var(--text) 35%, transparent);
+}
+
+.handoff i:last-child {
+  box-shadow:
+    inset -3px 0 0 -1px color-mix(in oklch, var(--tide) 70%, transparent),
+    6px 0 18px -6px color-mix(in oklch, var(--tide) 45%, transparent);
+}
+
+/* Where scroll-driven animation exists, the two lights reach the glass as the footer comes into view. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .handoff {
+      animation: reach linear both;
+      animation-timeline: view();
+      animation-range: entry 10% cover 40%;
+    }
+  }
+}
+
+@keyframes reach {
+  from {
+    background-size: 0 2px, 0 2px;
+  }
+}
+
+.close {
+  display: grid;
+  gap: clamp(2rem, 5vw, 3rem);
+}
+
+.neither {
+  display: grid;
+  gap: 1rem;
+}
+
+.neither-word {
   margin: 0;
+  color: var(--text);
+  font: 600 clamp(4rem, 2.5rem + 9vw, 10rem) / 0.85 var(--voice);
+  letter-spacing: -0.01em;
+}
+
+.neither-who {
+  max-inline-size: 40rem;
+  margin: 0;
+  color: var(--dusk);
+  font-size: clamp(1rem, 0.95rem + 0.3vw, 1.125rem);
+  text-wrap: pretty;
+}
+
+.neither-who [data-sees] {
+  font-weight: 700;
+}
+
+.neither-who [data-sees="ip"] {
+  color: var(--amber);
+}
+
+.neither-who [data-sees="out"] {
+  color: var(--tide);
+}
+
+.neither-who [data-sees="none"] {
+  color: var(--text);
+}
+
+.foot-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 1.5rem;
+}
+
+.foot-links h2 {
+  margin: 0 0 0.5rem;
+  color: var(--hand);
+  font: 700 0.75rem/1.2 var(--value);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.foot-links ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.foot-links a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.foot-links a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.foot-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1.5rem;
+  margin: 0;
+  padding-block-start: 1.25rem;
+  border-block-start: 1px solid var(--rule);
+  color: var(--dusk);
+  font-size: 0.875rem;
+}
+
+.foot-line .mark {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.25rem;
+}
+
+.foot-line code {
+  color: var(--text);
+  font-family: var(--value);
+}
+
+@media (width >= 60rem) {
+  .close {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    align-items: end;
+  }
+
+  .foot-links {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 header.site nav a[aria-current="page"] {
