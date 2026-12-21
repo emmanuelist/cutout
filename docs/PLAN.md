@@ -39,7 +39,7 @@ Buffer: 10% of the window, at least 2 hours and at most 24. Freeze: 80% of the w
 - [x] (E-014) Approval status of a deposit in the app — done when a Sepolia deposit goes from "checking approval" to approved on a verified list, and an incomplete download never reads as pending
 - [x] (E-015) Ragequit (taking a deposit back without approval) from the UI on Sepolia — done when the receipt is shown from the chain
 - [x] (E-016) Relayed withdrawal from the UI on Sepolia — done when the recipient receives the funds and the receipt is shown from the chain; every circuit file self-hosted and downloaded on page load
-- [x] (E-019) Restore a wallet from its phrase alone, on a clean browser — done when an earlier deposit is found again; the run on the deployed app is pending
+- [x] (E-019) Restore a wallet from its phrase alone, on a clean browser — done when an earlier deposit is found again; also on the deployed app
 - [x] (E-018) Send the wallet's own balance to another address, over Nym, on Sepolia — done when the recipient has it and the receipt is shown from the chain; needed before any real BNB goes in
 - [ ] BSC mainnet deposit (~0.02 BNB float) — only with the builder's explicit go-ahead; ragequit tested on Sepolia first
 
