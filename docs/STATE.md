@@ -4,7 +4,7 @@ Last verified: 2026-12-21 (the private flow on BNB Chain mainnet, E-023 and E-02
 
 **Thesis:** No server sees both your IP and your withdrawal.
 **Milestone:** M0 and M1 done 2026-12-20; now in M2 · Core claim (checkpoint 2027-01-06 11:39 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
-**Next action:** the video. Footage is cut into `internal/film/clips/` (gitignored; no VS Code, no IP, no recovery phrase in any clip). Narration: a synthetic ElevenLabs voice, to be disclosed in the end card and README; key in `internal/film/.elevenlabs-key`, never printed. Then M5: repo public, tag, X post, form, preflight. Tunnel: D-027, D-031. Networks: D-025. Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Withdrawing: D-022. Sending: D-023. Restore: D-024. Design: D-011, D-017, D-021, `docs/DESIGN.md`.
+**Next action:** submitted 2026-12-22 (https://www.hackquest.io/projects/Cutout; Nym and Privacy Pools; video https://youtu.be/Ak5i4OaZXMA, 2:46). Run preflight on the live entry and keep links working through judging (results 2027-01-22). Improvements after submission only if HackQuest allows edits and the rules permit. Tunnel: D-027, D-031. Networks: D-025. Design: D-011, `docs/DESIGN.md`.
 **Blocked on:** nothing
 
 ## Works (verified 2026-12-20)
@@ -39,11 +39,11 @@ Last verified: 2026-12-21 (the private flow on BNB Chain mainnet, E-023 and E-02
 | What | Network or environment | Address / URL | Last checked |
 |---|---|---|---|
 | Thesis page with the lens scene, Nym tunnel, the wallet on BNB Chain or Sepolia (deposits with approval status, private withdrawal, take-back, sending and restore from the phrase; proven on Sepolia), checked pool state and routing report, enforced CSP header (E-020) | Vercel production, deploys from `main` | https://cutout-zeta.vercel.app | 2026-12-21 |
-| Source (private until submission, D-008) | GitHub | github.com/emmanuelist/cutout | 2026-12-20 |
+| Source, public since 2026-12-21, tag `submission` (d04899a) | GitHub | github.com/emmanuelist/cutout | 2026-12-22 |
 
 ## Broken or unverified
 
-- On BNB Chain, deposit, approval and private withdrawal are proven (E-023, E-024); take-back, sending and restore only on Sepolia. A tunnel that goes silent is now closed within about 2½ minutes (D-027, E-021); a download that stalls while the tunnel still answers small reads still waits out its own limit (up to 15 minutes). Its "Source" link 404s for visitors until the repo is public (D-008).
+- On BNB Chain, deposit, approval and private withdrawal are proven (E-023, E-024); take-back, sending and restore only on Sepolia. A tunnel that goes silent is now closed within about 2½ minutes (D-027, E-021); a download that stalls while the tunnel still answers small reads still waits out its own limit (up to 15 minutes).
 - Lens scene on a phone: 56 frames/s with the tunnel closed (E-017); with it open, unmeasured.
 - The app uses the SDK to read and check the pool; it also proves and sends Sepolia deposits and withdrawals. The pool read, a deposit and a withdrawal on a phone: unverified. Proofs on phones, Safari and Firefox: unverified.
 - The tunnel can drop or fail to connect (2 of 3 live approval runs on 2026-12-20, cause not proven); the app then sends nothing and the user reopens it.

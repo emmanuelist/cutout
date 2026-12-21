@@ -2,6 +2,7 @@
 
 Build window: 2026-12-15 12:00 UTC → 2027-01-15 23:59 UTC
 Started: 2026-12-19 19:37 UTC
+Submitted: 2026-12-22 on HackQuest (https://www.hackquest.io/projects/Cutout), tracks Nym and Privacy Pools; tag `submission` at d04899a
 Deadline source: <https://www.hackquest.io/hackathons/BNB-Privacy-Hackathon> (read 2026-12-19). Results 2027-01-22.
 Buffer: 10% of the window, at least 2 hours and at most 24. Freeze: 80% of the window, or 48 hours before the deadline, whichever is later. All checkpoints count from `Started:`.
 
