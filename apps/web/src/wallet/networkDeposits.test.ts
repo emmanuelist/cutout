@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Refused } from "./deposits";
-import { feeRose, offerOf } from "./sepoliaDeposits";
+import { feeRose, offerOf } from "./networkDeposits";
 
 const TO = "0x00000000000000000000000000000000000000AA";
 const fees = { maxFeePerGas: 10n, maxPriorityFeePerGas: 1n };

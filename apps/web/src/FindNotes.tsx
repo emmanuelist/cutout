@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { Elapsed } from "./Elapsed";
 import { count } from "./format";
+import { useNetwork } from "./network";
 import type { Recovery, RecoveryStep } from "./wallet/recovery";
 
 type Props = {
@@ -14,6 +15,7 @@ type Props = {
 
 /** Finds money in the pool that the recovery phrase can open, deposited here or anywhere else. */
 export function FindNotes({ recovery, open, busy, first }: Props) {
+  const { network, say } = useNetwork();
   const { working, problem, last } = useSyncExternalStore(recovery.subscribe, () => recovery.state);
   if (working) {
     return (
@@ -25,7 +27,7 @@ export function FindNotes({ recovery, open, busy, first }: Props) {
           </p>
         )}
         <p>
-          {HELP[working.step]} <Elapsed since={working.startedAt} />
+          {say(HELP[working.step])} <Elapsed since={working.startedAt} />
         </p>
       </div>
     );
@@ -65,7 +67,7 @@ export function FindNotes({ recovery, open, busy, first }: Props) {
       {open && !busy && !last && (
         <p>
           Made deposits on another device, or restored this wallet? Cutout downloads every note the pool
-          has published, about 2 MB on Sepolia, and tries your key on each one here. Nobody learns which
+          has published, {network.sizes.notes} on {network.name}, and tries your key on each one here. Nobody learns which
           are yours.
         </p>
       )}
@@ -80,7 +82,7 @@ const STEPS: Record<RecoveryStep, string> = {
 };
 
 const HELP: Record<RecoveryStep, string> = {
-  notes: "Keep this page open. About 2 MB on Sepolia, in small parts through the mixnet, so it can take a few minutes on a slow line.",
+  notes: "Keep this page open. About 2 MB on {chain}, in small parts through the mixnet, so it can take a few minutes on a slow line.",
   history: "Keep this page open. It shows which notes were spent. About 5 MB the first time; a recent copy on this device is used again.",
   scanning: "This happens on your device and takes a few seconds.",
 };

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { EvmPayoutRoutingCodec, HTTPRequestFailed, HTTPResponseError, type IHTTPClient, type WithdrawalRelayerQuote } from "../sdk";
-import { isPoolAddress, NATIVE, SEPOLIA_DEPLOYMENT, SEPOLIA_RELAYER } from "./sepolia";
-import { checkQuote, spendsInHistory, spendsInLogs, watched } from "./sepoliaWithdrawals";
+import { checkQuote, spendsInHistory, spendsInLogs, watched } from "./networkWithdrawals";
+import { BSC, isPoolAddress, NATIVE, SEPOLIA } from "./networks";
+
+const SEPOLIA_DEPLOYMENT = SEPOLIA.deployment;
+const SEPOLIA_RELAYER = SEPOLIA.relayer;
 
 const TO = "0x00000000000000000000000000000000000000AA";
 const routing = { recipient: TO, feeRecipient: SEPOLIA_RELAYER.address, feeAmount: 7n, nativeGas: 0n } as const;
@@ -84,8 +87,12 @@ describe("the pool's public log", () => {
   });
 });
 
-it("knows the addresses that must never be paid", () => {
-  expect(isPoolAddress("0x0000000000000000000000000000000000000000")).toBe(true);
-  expect(isPoolAddress(SEPOLIA_DEPLOYMENT.poolAddress)).toBe(true);
-  expect(isPoolAddress(TO)).toBe(false);
+it("knows the addresses that must never be paid, on each network", () => {
+  for (const network of [SEPOLIA, BSC]) {
+    expect(isPoolAddress(network, "0x0000000000000000000000000000000000000000")).toBe(true);
+    expect(isPoolAddress(network, network.deployment.poolAddress)).toBe(true);
+    expect(isPoolAddress(network, network.relayer.processorAddress)).toBe(true);
+    expect(isPoolAddress(network, TO)).toBe(false);
+  }
+  expect(isPoolAddress(SEPOLIA, BSC.deployment.poolAddress)).toBe(false);
 });

@@ -1,16 +1,14 @@
-import { sepolia } from "viem/chains";
 import { downloadClient } from "../net/downloads";
 import { tunnel } from "../net/tunnel";
 import { HttpASPDataProvider, type HTTPRequestOptions, type IHTTPClient } from "../sdk";
 import { protocolKeysOf, type OpenWallet } from "./keys";
 import { downloadPages, plan, type Page, type Range } from "./notePages";
 import { Recovery, type Search } from "./recovery";
-import { SEPOLIA_ASP_URL, SEPOLIA_DEPLOYMENT } from "./sepolia";
-import { sepoliaHistory } from "./sepoliaKeyList";
+import { historyOf } from "./networkHistory";
+import type { Network } from "./networks";
 
 // One part of the note list, about 130 KB, over a slow mixnet line.
 const PART_TIMEOUT_MS = 120_000;
-const JOURNAL = "sepolia-recovery";
 // A saved history older than this may miss a recent spend, so it is downloaded again.
 const FRESH_MS = 3_600_000;
 
@@ -32,30 +30,30 @@ class Watching implements IHTTPClient {
   }
 }
 
-async function part({ from, to }: Range): Promise<Page> {
+async function part(network: Network, { from, to }: Range): Promise<Page> {
   const watching = new Watching();
   const asp = new HttpASPDataProvider({
-    aspUrl: SEPOLIA_ASP_URL,
-    chainId: sepolia.id,
-    entrypointAddress: SEPOLIA_DEPLOYMENT.entrypointAddress,
+    aspUrl: network.aspUrl,
+    chainId: network.id,
+    entrypointAddress: network.deployment.entrypointAddress,
     httpClient: watching,
   });
   const { events } = await asp.getNoteEvents(`0x${from.toString(16)}`, `0x${to.toString(16)}`);
   return { events, hasMore: watching.hasMore };
 }
 
-export const sepoliaRecovery = ({ account, address, storage }: OpenWallet) =>
+export const recoveryOn = (network: Network, { account, address, storage }: OpenWallet) =>
   new Recovery(
     {
       reachable: () => tunnel.state.phase === "open",
       // Every part from block zero, planned from the public history: the same for every wallet.
-      notes: (history, progress) => downloadPages(plan(history), part, progress),
+      notes: (history, progress) => downloadPages(plan(history), (range) => part(network, range), progress),
       history: async () => {
-        const saved = await sepoliaHistory.saved().catch(() => undefined);
-        return saved && Date.now() - Date.parse(saved.generatedAt) < FRESH_MS ? saved : sepoliaHistory.download();
+        const saved = await historyOf(network).saved().catch(() => undefined);
+        return saved && Date.now() - Date.parse(saved.generatedAt) < FRESH_MS ? saved : historyOf(network).download();
       },
       keys: () => protocolKeysOf(account),
       owner: address,
     },
-    { read: () => storage.get<Search>(JOURNAL), write: (search) => storage.set(JOURNAL, search) },
+    { read: () => storage.get<Search>(`${network.key}-recovery`), write: (search) => storage.set(`${network.key}-recovery`, search) },
   );

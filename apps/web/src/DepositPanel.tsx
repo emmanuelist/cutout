@@ -3,7 +3,9 @@ import type { Hex } from "viem";
 import { ApprovalStatus } from "./ApprovalStatus";
 import { readAmount } from "./amount";
 import { Elapsed } from "./Elapsed";
-import { clock, COIN, count, eth } from "./format";
+import { clock, count } from "./format";
+import { NetworkProvider, useNetwork } from "./network";
+import { BSC, NETWORKS, type Network } from "./wallet/networks";
 import { tunnel as appTunnel, type Tunnel } from "./net/tunnel";
 import { useApprovalChecks } from "./useApprovalChecks";
 import type { Approvals, Deposited } from "./wallet/approvals";
@@ -19,29 +21,27 @@ import { Withdraw, WithdrawalReceipts } from "./Withdraw";
 type Parts = { deposits: Deposits; approvals: Approvals; withdrawals: Withdrawals; recovery: Recovery };
 type Props = { wallet: OpenWallet; onLock: () => void; via?: Pick<Tunnel, "state" | "subscribe"> };
 
+// The choice is kept sealed with the wallet, like everything else this device remembers about it.
+const CHOICE = "network";
+
 export function DepositPanel({ wallet, onLock, via = appTunnel }: Props) {
-  const [parts, setParts] = useState<Parts | "missing">();
+  const [network, setNetwork] = useState<Network>();
+  const [missing, setMissing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // One set per network for the life of the page, so switching back finds work where it was left.
+  const [made] = useState(() => new Map<Network["key"], Parts>());
+  const [, setLoads] = useState(0);
+  const loaded = network && made.get(network.key);
+  const parts = missing ? "missing" : loaded;
 
   useEffect(() => {
     let left = false;
-    Promise.all([
-      import("./wallet/sepoliaDeposits"),
-      import("./wallet/sepoliaApprovals"),
-      import("./wallet/sepoliaWithdrawals"),
-      import("./wallet/sepoliaRecovery"),
-    ]).then(
-      ([{ sepoliaDeposits }, { sepoliaApprovals }, { sepoliaWithdrawals }, { sepoliaRecovery }]) => {
-        if (left) return;
-        const approvals = sepoliaApprovals();
-        setParts({
-          deposits: sepoliaDeposits(wallet),
-          approvals,
-          withdrawals: sepoliaWithdrawals(wallet, approvals),
-          recovery: sepoliaRecovery(wallet),
-        });
+    wallet.storage.get<Network["key"]>(CHOICE).then(
+      (key) => {
+        if (!left) setNetwork(key && key in NETWORKS ? NETWORKS[key] : BSC);
       },
       () => {
-        if (!left) setParts("missing");
+        if (!left) setNetwork(BSC);
       },
     );
     return () => {
@@ -49,35 +49,113 @@ export function DepositPanel({ wallet, onLock, via = appTunnel }: Props) {
     };
   }, [wallet]);
 
+  useEffect(() => {
+    if (!network || made.has(network.key)) return;
+    let left = false;
+    Promise.all([
+      import("./wallet/networkDeposits"),
+      import("./wallet/networkApprovals"),
+      import("./wallet/networkWithdrawals"),
+      import("./wallet/networkRecovery"),
+    ]).then(
+      ([{ depositsOn }, { approvalsOn }, { withdrawalsOn }, { recoveryOn }]) => {
+        const approvals = approvalsOn(network);
+        const fresh = {
+          deposits: depositsOn(network, wallet),
+          approvals,
+          withdrawals: withdrawalsOn(network, wallet, approvals),
+          recovery: recoveryOn(network, wallet),
+        };
+        made.set(network.key, fresh);
+        if (!left) setLoads((n) => n + 1);
+      },
+      () => {
+        if (!left) setMissing(true);
+      },
+    );
+    return () => {
+      left = true;
+    };
+  }, [wallet, network, made]);
+
+  const choose = (key: Network["key"]) => {
+    setNetwork(NETWORKS[key]);
+    void wallet.storage.set(CHOICE, key).catch(() => undefined);
+  };
+
   return (
     <section className="panel wallet" aria-labelledby="wallet-title">
       <div>
         <h2 id="wallet-title">Deposit</h2>
-        <p>
-          On Sepolia, a test network. Test ETH is free and worth nothing, so you can try a
-          deposit and a private withdrawal without risking money.
-        </p>
+        {network && (
+          <NetworkProvider value={network}>
+            <NetworkChoice chosen={network.key} disabled={busy} onChoose={choose} />
+          </NetworkProvider>
+        )}
       </div>
-      <Address address={wallet.address} />
-      {!parts && <p role="status">Getting the deposit code…</p>}
+      <Address address={wallet.address} network={network} />
+      {(!network || !parts) && <p role="status">Getting the deposit code…</p>}
       {parts === "missing" && (
         <p role="alert" className="bad">
           Part of the app did not download. Check your connection and reload the page.
         </p>
       )}
-      {parts && parts !== "missing" && (
-        <DepositFlow {...parts} address={wallet.address} via={via}>
-          <KeepSafe phrase={wallet.phrase} onLock={onLock} />
-        </DepositFlow>
+      {network && parts && parts !== "missing" && (
+        <NetworkProvider value={network}>
+          <DepositFlow key={network.key} {...parts} address={wallet.address} via={via} onBusy={setBusy}>
+            <KeepSafe phrase={wallet.phrase} onLock={onLock} />
+          </DepositFlow>
+        </NetworkProvider>
       )}
     </section>
   );
 }
 
-type FlowProps = Parts & { address: string; via: Pick<Tunnel, "state" | "subscribe">; children?: ReactNode };
+type ChoiceProps = { chosen: Network["key"]; disabled: boolean; onChoose: (key: Network["key"]) => void };
+
+/** Real BNB, or free test coins to try it first. Locked while something is being sent. */
+function NetworkChoice({ chosen, disabled, onChoose }: ChoiceProps) {
+  const { network } = useNetwork();
+  return (
+    <>
+      <fieldset className="networks" disabled={disabled}>
+        <legend>Network</legend>
+        {(["bsc", "sepolia"] as const).map((key) => (
+          <label key={key}>
+            <input
+              type="radio"
+              name="network"
+              value={key}
+              checked={chosen === key}
+              onChange={() => {
+                onChoose(key);
+              }}
+            />
+            {NETWORKS[key].testnet ? `${NETWORKS[key].name}, a test network` : NETWORKS[key].name}
+          </label>
+        ))}
+      </fieldset>
+      <p>
+        {network.testnet
+          ? "On Sepolia, a test network. Test ETH is free and worth nothing, so you can try a deposit and a private withdrawal without risking money."
+          : "On BNB Chain, with real BNB. A deposit is public; the private withdrawal is what Cutout hides. To try it for free first, choose Sepolia."}
+        {disabled && " The network can be changed once nothing is being sent."}
+      </p>
+    </>
+  );
+}
+
+type FlowProps = Parts & {
+  address: string;
+  via: Pick<Tunnel, "state" | "subscribe">;
+  /** Told whenever something starts or stops being sent. */
+  onBusy?: (busy: boolean) => void;
+  children?: ReactNode;
+};
 
 /** The deposit itself, for a wallet that is open. The children wait until nothing is being sent. */
-export function DepositFlow({ deposits, approvals, withdrawals, recovery, address, via, children }: FlowProps) {
+export function DepositFlow({ deposits, approvals, withdrawals, recovery, address, via, onBusy, children }: FlowProps) {
+  const { say } = useNetwork();
   const state = useSyncExternalStore(deposits.subscribe, () => deposits.state);
   const open = useSyncExternalStore(via.subscribe, () => via.state.phase === "open");
   const out = useSyncExternalStore(withdrawals.subscribe, () => withdrawals.state);
@@ -85,6 +163,9 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
   const { account, problem, transactions, receipts } = state;
   const working = state.working;
   const busy = working !== undefined || out.working !== undefined || search.working !== undefined;
+  useEffect(() => {
+    onBusy?.(busy);
+  }, [busy, onBusy]);
 
   useEffect(() => {
     void (open ? deposits.refresh() : deposits.load());
@@ -123,7 +204,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
             <h3>{working.step === "checking" && state.task === "send" ? "Getting ready…" : STEPS[working.step]}</h3>
             <p>
               {working.step === "key-list"
-                ? "Keep this page open. The proof needs the pool’s public list of keys. It comes with the pool’s whole history, about 5 MB on Sepolia, so the first time can take ten minutes."
+                ? say("Keep this page open. The proof needs the pool’s public list of keys. It comes with the pool’s whole history, {history} on {chain}, so the first time can take minutes.")
                 : "Keep this page open. Each step crosses the mixnet, so this takes a minute or two."}{" "}
               <Elapsed since={working.startedAt} />
             </p>
@@ -131,8 +212,8 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
         )}
         {!working && trouble && (
           <>
-            <h3 className="bad">{trouble.title}</h3>
-            <p>{trouble.help}</p>
+            <h3 className="bad">{say(trouble.title)}</h3>
+            <p>{say(trouble.help)}</p>
           </>
         )}
       </div>
@@ -205,7 +286,7 @@ const WAITING_FOR = {
 const PROBLEMS: Record<Problem, { title: string; help: string }> = {
   unreachable: {
     title: "Nothing was deposited.",
-    help: "Sepolia did not answer through the tunnel, so Cutout stopped before sending the deposit. Try again; steps already done are not repeated.",
+    help: "{chain} did not answer through the tunnel, so Cutout stopped before sending the deposit. Try again; steps already done are not repeated.",
   },
   proof: {
     title: "The proof was not finished.",
@@ -213,14 +294,14 @@ const PROBLEMS: Record<Problem, { title: string; help: string }> = {
   },
   "list-unconfirmed": {
     title: "The list of keys was not confirmed.",
-    help: "The list 0xbow sent does not match the one Sepolia knows, or your key is not on it yet, so Cutout did not use it. Try again in a few minutes.",
+    help: "The list 0xbow sent does not match the one {chain} knows, or your key is not on it yet, so Cutout did not use it. Try again in a few minutes.",
   },
   "lacks-funds": {
-    title: "Not enough test ETH.",
-    help: "The balance does not cover the amount and the network fee. Deposit less, or add more test ETH.",
+    title: "Not enough {coin}.",
+    help: "The balance does not cover the amount and the network fee. Deposit less, or add more {coin}.",
   },
   refused: {
-    title: "Sepolia refused it.",
+    title: "{chain} refused it.",
     help: "The network would not take the transaction, so nothing was deposited. Try again in a minute.",
   },
   "fee-rose": {
@@ -229,7 +310,7 @@ const PROBLEMS: Record<Problem, { title: string; help: string }> = {
   },
   reverted: {
     title: "The transaction failed.",
-    help: "Sepolia’s receipt says it was reverted, so nothing was deposited. Only the network fee was spent.",
+    help: "{chain}’s receipt says it was reverted, so nothing was deposited. Only the network fee was spent.",
   },
   replaced: {
     title: "The transaction was replaced.",
@@ -257,23 +338,23 @@ const PROBLEMS: Record<Problem, { title: string; help: string }> = {
 const TAKE_BACK_PROBLEMS: Partial<typeof PROBLEMS> = {
   unreachable: {
     title: "Your deposit is still in the pool.",
-    help: "0xbow or Sepolia did not answer through the tunnel, so nothing was sent. Try again.",
+    help: "0xbow or {chain} did not answer through the tunnel, so nothing was sent. Try again.",
   },
   proof: {
     title: "The proof was not finished.",
     help: "Your device could not make the proof in time. Your deposit is still in the pool. Close other tabs and try again.",
   },
   "lacks-funds": {
-    title: "Not enough test ETH for the network fee.",
-    help: "Your deposit is still in the pool. Send a little test ETH to the address above, then try again.",
+    title: "Not enough {coin} for the network fee.",
+    help: "Your deposit is still in the pool. Send a little {coin} to the address above, then try again.",
   },
   refused: {
-    title: "Sepolia refused it.",
+    title: "{chain} refused it.",
     help: "The network would not take the transaction, so your deposit is still in the pool. Try again in a minute.",
   },
   reverted: {
     title: "The transaction failed.",
-    help: "Sepolia’s receipt says it was reverted, so your deposit is still in the pool. Only the network fee was spent. Try again.",
+    help: "{chain}’s receipt says it was reverted, so your deposit is still in the pool. Only the network fee was spent. Try again.",
   },
   replaced: {
     title: "The transaction was replaced.",
@@ -288,19 +369,19 @@ const TAKE_BACK_PROBLEMS: Partial<typeof PROBLEMS> = {
 const SEND_PROBLEMS: Partial<typeof PROBLEMS> = {
   unreachable: {
     title: "Nothing was sent.",
-    help: "Sepolia did not answer through the tunnel, so your money is still at your address. Try again.",
+    help: "{chain} did not answer through the tunnel, so your money is still at your address. Try again.",
   },
   "lacks-funds": {
-    title: "Not enough test ETH.",
+    title: "Not enough {coin}.",
     help: "The balance does not cover the amount and the network fee, so nothing was sent. Enter less, or send everything.",
   },
   refused: {
-    title: "Sepolia refused it.",
-    help: "Nothing was sent. If the address is a contract, it may not accept test ETH. Check the address, then try again.",
+    title: "{chain} refused it.",
+    help: "Nothing was sent. If the address is a contract, it may not accept {coin}. Check the address, then try again.",
   },
   reverted: {
     title: "The payment failed.",
-    help: "Sepolia’s receipt says it was reverted, so your money is still at your address. Only the network fee was spent.",
+    help: "{chain}’s receipt says it was reverted, so your money is still at your address. Only the network fee was spent.",
   },
   replaced: {
     title: "The payment was replaced.",
@@ -308,7 +389,7 @@ const SEND_PROBLEMS: Partial<typeof PROBLEMS> = {
   },
   mismatch: {
     title: "The payment does not match.",
-    help: "Sepolia recorded a different amount or address from the one you confirmed. Do not send again until you know why.",
+    help: "{chain} recorded a different amount or address from the one you confirmed. Do not send again until you know why.",
   },
   "other-tab": {
     title: "Another tab is sending.",
@@ -316,13 +397,13 @@ const SEND_PROBLEMS: Partial<typeof PROBLEMS> = {
   },
 };
 
-function Address({ address }: { address: string }) {
+function Address({ address, network }: { address: string; network: Network | undefined }) {
   const [copied, setCopied] = useState<"yes" | "no">();
   return (
     <div className="address">
       <dl className="facts">
         <div>
-          <dt>Your deposit address, on Sepolia</dt>
+          <dt>{network ? `Your deposit address, on ${network.name}` : "Your deposit address"}</dt>
           <dd>{address}</dd>
         </div>
       </dl>
@@ -350,6 +431,7 @@ function Address({ address }: { address: string }) {
 type BalanceProps = { account: AccountFacts | undefined; reading: boolean; failed: boolean; onRead: () => void };
 
 function Balance({ account, reading, failed, onRead }: BalanceProps) {
+  const { network, amount: eth } = useNetwork();
   return (
     <div className="address">
       <dl className="facts">
@@ -366,7 +448,7 @@ function Balance({ account, reading, failed, onRead }: BalanceProps) {
       </button>
       {failed && !reading && (
         <p role="alert" className="bad">
-          Sepolia did not answer through the tunnel. Read it again, or close the tunnel and open it again.
+          {network.name} did not answer through the tunnel. Read it again, or close the tunnel and open it again.
         </p>
       )}
     </div>
@@ -376,12 +458,13 @@ function Balance({ account, reading, failed, onRead }: BalanceProps) {
 type AmountProps = { account: AccountFacts; keysDone: boolean; onDeposit: (value: bigint) => void };
 
 function Amount({ account, keysDone, onDeposit }: AmountProps) {
-  const [text, setText] = useState("0.001");
+  const { network, amount: eth } = useNetwork();
+  const [text, setText] = useState(network.firstAmount);
   const [problem, setProblem] = useState<string>();
   const fee = feeReserve(account, keysDone);
 
   if (account.balance <= fee + account.minimum) {
-    return (
+    return network.testnet ? (
       <p>
         Send some test ETH to the address above, then read the balance again; 0.002 is plenty. Free
         faucets are listed on{" "}
@@ -390,6 +473,12 @@ function Amount({ account, keysDone, onDeposit }: AmountProps) {
         </a>
         . That page and the faucet open outside the tunnel, so they can see your IP.
       </p>
+    ) : (
+      <p>
+        Send at least {eth(account.minimum + fee)} to the address above, then read the balance again: the
+        pool takes {eth(account.minimum)} or more, and the rest pays the network fees. Whoever sends it is
+        linked to this address in public. Only the private withdrawal is hidden.
+      </p>
     );
   }
   return (
@@ -397,7 +486,7 @@ function Amount({ account, keysDone, onDeposit }: AmountProps) {
       onSubmit={(event) => {
         event.preventDefault();
         const value = readAmount(text);
-        if (value === undefined) setProblem("Enter an amount like 0.001.");
+        if (value === undefined) setProblem(`Enter an amount like ${network.firstAmount}.`);
         else if (value < account.minimum) setProblem(`The pool takes ${eth(account.minimum)} or more.`);
         else if (value + fee > account.balance) {
           setProblem(`Keep ${eth(fee)} for network fees. The most you can deposit is ${eth(account.balance - fee)}.`);
@@ -408,7 +497,7 @@ function Amount({ account, keysDone, onDeposit }: AmountProps) {
       }}
     >
       <label>
-        Amount in {COIN}
+        Amount in {network.coin}
         <input
           type="text"
           inputMode="decimal"
@@ -425,7 +514,7 @@ function Amount({ account, keysDone, onDeposit }: AmountProps) {
         </p>
       )}
       <p>
-        The deposit is public: anyone can see this address and the amount on Sepolia.
+        The deposit is public: anyone can see this address and the amount on {network.name}.
         {!keysDone && " The first deposit also registers your pool keys, so it sends three transactions."}
       </p>
       <button type="submit">Deposit</button>
@@ -450,6 +539,7 @@ type ReceiptsProps = {
 };
 
 function Receipts({ made, receipts, approvals, open, onCheck, withdrawals, address, paidTo, busy, onTakeBack }: ReceiptsProps) {
+  const { network, amount: eth } = useNetwork();
   const out = useSyncExternalStore(withdrawals.subscribe, () => withdrawals.state);
   const { answers } = useSyncExternalStore(approvals.subscribe, () => approvals.state);
   return [...made].reverse().map(({ hash, note, takenBack, found }) => {
@@ -506,10 +596,10 @@ function Receipts({ made, receipts, approvals, open, onCheck, withdrawals, addre
                 <dd>{takenBack ?? hash}</dd>
               </div>
             </dl>
-            <p>Read from Sepolia’s own receipt, through Nym.</p>
+            <p>Read from {network.name}’s own receipt, through Nym.</p>
           </>
         ) : (
-          <p>{open ? "Reading its receipt from Sepolia…" : "Open the tunnel to read its receipt from Sepolia."}</p>
+          <p>{open ? `Reading its receipt from ${network.name}…` : `Open the tunnel to read its receipt from ${network.name}.`}</p>
         )}
         <WithdrawalReceipts path={path} />
         {inPool && <ApprovalStatus hash={hash} approvals={approvals} open={open} onCheck={onCheck} />}

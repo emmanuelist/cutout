@@ -1,33 +1,32 @@
 import { parseAbi, toHex } from "viem";
-import { sepolia } from "viem/chains";
 import { downloadClient } from "../net/downloads";
 import { CryptoService, HttpASPDataProvider, NoteComputationService, PoseidonHashService } from "../sdk";
 import { Approvals, rootInSlices } from "./approvals";
-import { SEPOLIA_ASP_URL, SEPOLIA_DEPLOYMENT, sepoliaClient } from "./sepolia";
+import { clientOf } from "./networkClients";
+import type { Network } from "./networks";
 
-// The list is about 0.7 MB, and the mixnet carries about 12 KB/s on a slow line.
+// The list is about 0.7 MB on Sepolia (130 KB on BNB Chain), and the mixnet carries about 12 KB/s on a slow line.
 const DOWNLOAD_TIMEOUT_MS = 300_000;
 
 const registry = parseAbi(["function latestASPRoot() view returns (uint256)"]);
 
-const asp = new HttpASPDataProvider({
-  aspUrl: SEPOLIA_ASP_URL,
-  chainId: sepolia.id,
-  entrypointAddress: SEPOLIA_DEPLOYMENT.entrypointAddress,
-  httpClient: downloadClient(DOWNLOAD_TIMEOUT_MS),
-});
-
-export const latestApprovedRoot = () =>
-  sepoliaClient.readContract({
-    address: SEPOLIA_DEPLOYMENT.aspRegistryAddress,
+export const latestApprovedRoot = (network: Network) =>
+  clientOf(network).readContract({
+    address: network.deployment.aspRegistryAddress,
     abi: registry,
     functionName: "latestASPRoot",
   });
 
-export const sepoliaApprovals = () => {
+export const approvalsOn = (network: Network) => {
+  const asp = new HttpASPDataProvider({
+    aspUrl: network.aspUrl,
+    chainId: network.id,
+    entrypointAddress: network.deployment.entrypointAddress,
+    httpClient: downloadClient(DOWNLOAD_TIMEOUT_MS),
+  });
   const hashing = PoseidonHashService.create();
   return new Approvals({
-    chainRoot: latestApprovedRoot,
+    chainRoot: () => latestApprovedRoot(network),
     download: async () => (await asp.getLeaves()).map(BigInt),
     computeRoot: async (labels) => {
       const hashService = await hashing;

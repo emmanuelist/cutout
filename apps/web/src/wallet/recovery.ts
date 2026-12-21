@@ -10,7 +10,7 @@ import {
   type NoteEvent,
   type PendingNote,
 } from "../sdk";
-import { NATIVE } from "./sepoliaPool";
+import { NATIVE } from "./networks";
 
 type Address = `0x${string}`;
 const BATCH = 200;

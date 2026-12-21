@@ -18,10 +18,11 @@ import {
 import { NotConfirmed, type Approvals } from "./approvals";
 import { ListUnconfirmed } from "./deposits";
 import { protocolKeysOf, type OpenWallet } from "./keys";
-import { NATIVE, SEPOLIA_DEPLOYMENT, SEPOLIA_RELAYER, sepoliaClient } from "./sepolia";
-import { latestApprovedRoot } from "./sepoliaApprovals";
-import { asProblem, PROOF_TIMEOUT_MS, withTimeout } from "./sepoliaDeposits";
-import { sepoliaHistory } from "./sepoliaKeyList";
+import { latestApprovedRoot } from "./networkApprovals";
+import { asProblem, PROOF_TIMEOUT_MS, withTimeout } from "./networkDeposits";
+import { historyOf } from "./networkHistory";
+import { clientOf } from "./networkClients";
+import { NATIVE, type Network } from "./networks";
 import { NoteMissing, readyWithdrawal, type Proven, type Ready } from "./withdraw";
 import {
   NotApproved,
@@ -36,9 +37,6 @@ import {
   type WithdrawalJournal,
 } from "./withdrawals";
 
-const JOURNAL = "sepolia-withdrawals";
-// The free RPC answers for at most 10,000 blocks of logs. Older ones come from 0xbow's history.
-const LOG_RANGE = 9_000n;
 
 const reads = parseAbi([
   "function rootHistorySize() view returns (uint32)",
@@ -51,12 +49,12 @@ export const withdrawalEvents = parseAbi([
   "event Relayed(address indexed _asset, address indexed _recipient, uint256 _recipientAmount, address indexed _feeRecipient, uint256 _fee, uint256 _gasFunding)",
 ]);
 
-export const sepoliaWithdrawals = (wallet: OpenWallet, approvals: Approvals) =>
-  new Withdrawals(withdrawalChain(wallet, approvals), journalOf(wallet));
+export const withdrawalsOn = (network: Network, wallet: OpenWallet, approvals: Approvals) =>
+  new Withdrawals(withdrawalChain(network, wallet, approvals), journalOf(network, wallet));
 
-const journalOf = ({ storage }: OpenWallet): WithdrawalJournal => ({
-  read: async () => (await storage.get<Withdrawal[]>(JOURNAL)) ?? [],
-  write: (all) => storage.set(JOURNAL, all),
+const journalOf = (network: Network, { storage }: OpenWallet): WithdrawalJournal => ({
+  read: async () => (await storage.get<Withdrawal[]>(`${network.key}-withdrawals`)) ?? [],
+  write: (all) => storage.set(`${network.key}-withdrawals`, all),
 });
 
 /**
@@ -64,7 +62,10 @@ const journalOf = ({ storage }: OpenWallet): WithdrawalJournal => ({
  * our note, our root, our nullifier or the withdrawal's hash: each one is the same for everybody,
  * and the answers are searched on this device.
  */
-function withdrawalChain({ account }: OpenWallet, approvals: Approvals): WithdrawalChain {
+function withdrawalChain(network: Network, { account }: OpenWallet, approvals: Approvals): WithdrawalChain {
+  const { deployment, relayer } = network;
+  const rpc = clientOf(network);
+  const history = historyOf(network);
   return {
     reachable: () => tunnel.state.phase === "open",
     async prepare(note, onStep) {
@@ -75,29 +76,30 @@ function withdrawalChain({ account }: OpenWallet, approvals: Approvals): Withdra
       if (!list.labels.has(await approvals.labelOf(note))) throw new NotApproved();
       onStep("history");
       const keys = await protocolKeysOf(account);
-      for (const source of [() => sepoliaHistory.saved().catch(() => undefined), () => sepoliaHistory.download()]) {
+      for (const source of [() => history.saved().catch(() => undefined), () => history.download()]) {
         const history = await source();
         if (!history) continue;
         const ready = await readyWithdrawal(note, keys, history, list.inOrder).catch((error: unknown) => {
           if (error instanceof NoteMissing || error instanceof SnapshotUnreadable) return undefined;
           throw error;
         });
-        if (ready && (await knownToPool(ready))) return prepared(note, ready);
+        if (ready && (await knownToPool(network, ready))) return prepared(network, note, ready);
       }
       throw new ListUnconfirmed();
     },
     async head() {
-      const { number, timestamp } = await sepoliaClient.getBlock();
+      const { number, timestamp } = await rpc.getBlock();
       return { block: number, time: Number(timestamp) };
     },
     async spendsSince(from) {
-      const { number, timestamp } = await sepoliaClient.getBlock();
-      if (number - from > LOG_RANGE) {
-        const history = await sepoliaHistory.download();
-        return { spends: spendsInHistory(history), until: Date.parse(history.generatedAt) / 1000 };
+      const { number, timestamp } = await rpc.getBlock();
+      // The free RPC answers for at most 10,000 blocks of logs. Older ones come from 0xbow's history.
+      if (number - from > network.logRange) {
+        const snapshot = await history.download();
+        return { spends: spendsInHistory(snapshot), until: Date.parse(snapshot.generatedAt) / 1000 };
       }
-      const logs = await sepoliaClient.getLogs({
-        address: [SEPOLIA_DEPLOYMENT.poolAddress, SEPOLIA_RELAYER.processorAddress],
+      const logs = await rpc.getLogs({
+        address: [deployment.poolAddress, relayer.processorAddress],
         events: withdrawalEvents,
         strict: true,
         fromBlock: from,
@@ -109,40 +111,43 @@ function withdrawalChain({ account }: OpenWallet, approvals: Approvals): Withdra
 }
 
 /** Reads every root the pool accepts, rather than asking about ours. */
-async function knownToPool({ roots }: Ready): Promise<boolean> {
-  const { poolAddress, keystoreAddress } = SEPOLIA_DEPLOYMENT;
-  const size = await sepoliaClient.readContract({ address: poolAddress, abi: reads, functionName: "rootHistorySize" });
+async function knownToPool(network: Network, { roots }: Ready): Promise<boolean> {
+  const { deployment } = network;
+  const rpc = clientOf(network);
+  const { poolAddress, keystoreAddress } = deployment;
+  const size = await rpc.readContract({ address: poolAddress, abi: reads, functionName: "rootHistorySize" });
   const [keystore, ...known] = await Promise.all([
-    sepoliaClient.readContract({ address: keystoreAddress, abi: reads, functionName: "currentRoot" }),
+    rpc.readContract({ address: keystoreAddress, abi: reads, functionName: "currentRoot" }),
     ...Array.from({ length: size }, (_, index) =>
-      sepoliaClient.readContract({ address: poolAddress, abi: reads, functionName: "roots", args: [BigInt(index)] }),
+      rpc.readContract({ address: poolAddress, abi: reads, functionName: "roots", args: [BigInt(index)] }),
     ),
   ]);
   return roots.state !== 0n && known.includes(roots.state) && keystore === roots.keystore;
 }
 
-function prepared(note: PendingNote, ready: Ready): Prepared {
+function prepared(network: Network, note: PendingNote, ready: Ready): Prepared {
+  const { relayer } = network;
   return {
     async estimate(amount, recipient) {
       return BigInt((await quoteFor(amount, recipient)).feeAmount);
     },
     async price(amount, recipient): Promise<Price> {
       const quote = await quoteFor(amount, recipient);
-      const params = { processor: SEPOLIA_RELAYER.processorAddress, data: quote.feeCommitment.data };
+      const params = { processor: relayer.processorAddress, data: quote.feeCommitment.data };
       return {
         fee: BigInt(quote.feeAmount),
         total: BigInt(quote.amountSent),
         prove: () => withTimeout(ready.prove({ total: BigInt(quote.amountSent), params }), PROOF_TIMEOUT_MS).catch(asProblem),
-        relay: (proven) => relay(quote, proven),
+        relay: (proven) => relay(network, quote, proven),
       };
     },
-    current: async () => (await latestApprovedRoot()) === ready.roots.approved && (await knownToPool(ready)),
+    current: async () => (await latestApprovedRoot(network)) === ready.roots.approved && (await knownToPool(network, ready)),
   };
 
   async function quoteFor(amount: bigint, recipient: Address): Promise<WithdrawalRelayerQuote> {
     const { client, refusal } = watched();
-    const quote = await relayerThrough(client)
-      .getWithdrawalQuote(SEPOLIA_RELAYER, {
+    const quote = await relayerThrough(relayer, client)
+      .getWithdrawalQuote(relayer, {
         asset: note.tokenId,
         commit: true,
         recipient,
@@ -172,12 +177,12 @@ export function checkQuote(quote: WithdrawalRelayerQuote, amount: bigint, recipi
   }
 }
 
-async function relay({ feeCommitment }: WithdrawalRelayerQuote, { proof, noteData }: Proven): Promise<void> {
+async function relay({ relayer }: Network, { feeCommitment }: WithdrawalRelayerQuote, { proof, noteData }: Proven): Promise<void> {
   const { client, refusal, posted } = watched();
   try {
     if (tunnel.state.phase !== "open") throw new NotSent();
     // The answer holds the transaction's hash. It is not used: asking the RPC about it would name it.
-    await relayerThrough(client).relayWithdrawal(SEPOLIA_RELAYER, {
+    await relayerThrough(relayer, client).relayWithdrawal(relayer, {
       signedFeeCommitment: feeCommitment,
       proof,
       noteData,
@@ -190,8 +195,8 @@ async function relay({ feeCommitment }: WithdrawalRelayerQuote, { proof, noteDat
   }
 }
 
-const relayerThrough = (httpClient: IHTTPClient) =>
-  new RelayerInteractor({ relayers: [SEPOLIA_RELAYER], httpClient, addressSchema: AddressSchema });
+const relayerThrough = (relayer: Network["relayer"], httpClient: IHTTPClient) =>
+  new RelayerInteractor({ relayers: [relayer], httpClient, addressSchema: AddressSchema });
 
 /** The SDK reports a lost answer and a refusal as the same error. This remembers which it was. */
 export function watched(inner: IHTTPClient = new RoutedHttpClient()) {

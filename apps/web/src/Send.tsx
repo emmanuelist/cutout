@@ -1,9 +1,10 @@
 import { useState, useSyncExternalStore } from "react";
 import { isAddress, isAddressEqual, type Hex } from "viem";
 import { readAmount } from "./amount";
-import { COIN, count, eth } from "./format";
+import { count } from "./format";
+import { useNetwork } from "./network";
 import type { Deposits, Receipt, SendOffer, SentTransaction } from "./wallet/deposits";
-import { isPoolAddress } from "./wallet/sepoliaPool";
+import { isPoolAddress } from "./wallet/networks";
 
 type Props = {
   deposits: Deposits;
@@ -18,6 +19,7 @@ type Props = {
 
 /** Sends money from the wallet's own address, in public, to any other address. */
 export function Send({ deposits, from, withdrewTo, inPool, busy }: Props) {
+  const { network } = useNetwork();
   const { offer } = useSyncExternalStore(deposits.subscribe, () => deposits.state);
   const [asking, setAsking] = useState(false);
   const [to, setTo] = useState("");
@@ -71,7 +73,7 @@ export function Send({ deposits, from, withdrewTo, inPool, busy }: Props) {
         const recipient = to.trim();
         const amount = all ? "all" : readAmount(text);
         if (!isAddress(recipient)) setProblem("That is not a valid address. Copy it again: it starts with 0x and has 42 characters.");
-        else if (isPoolAddress(recipient)) setProblem("That address belongs to the pool or to nobody, so the money would be lost.");
+        else if (isPoolAddress(network, recipient)) setProblem("That address belongs to the pool or to nobody, so the money would be lost.");
         else if (isAddress(from) && isAddressEqual(recipient, from)) setProblem("That is this wallet’s own address.");
         else if (!amount) setProblem("Enter an amount like 0.0005.");
         else {
@@ -81,7 +83,7 @@ export function Send({ deposits, from, withdrewTo, inPool, busy }: Props) {
       }}
     >
       <label>
-        Send from your deposit address to, on Sepolia
+        Send from your deposit address to, on {network.name}
         <input
           type="text"
           autoComplete="off"
@@ -95,7 +97,7 @@ export function Send({ deposits, from, withdrewTo, inPool, busy }: Props) {
         />
       </label>
       <label>
-        Amount to send, in {COIN}
+        Amount to send, in {network.coin}
         <input
           type="text"
           inputMode="decimal"
@@ -146,6 +148,7 @@ export function Send({ deposits, from, withdrewTo, inPool, busy }: Props) {
 type ReviewProps = { offer: SendOffer; exposes: boolean; inPool: boolean; onConfirm: () => void; onChange: () => void };
 
 function Review({ offer, exposes, inPool, onConfirm, onChange }: ReviewProps) {
+  const { network, amount: eth } = useNetwork();
   const { call, maxFee, leaves, runsCode } = offer;
   return (
     <div className="take-back review" role="group" aria-label="Check the payment">
@@ -178,7 +181,7 @@ function Review({ offer, exposes, inPool, onConfirm, onChange }: ReviewProps) {
       {runsCode && (
         <p>
           <strong>This address runs code.</strong> It is a contract or a smart account. Continue only if
-          you know it accepts {COIN} sent this way.
+          you know it accepts {network.coin} sent this way.
         </p>
       )}
       {inPool && (
@@ -204,6 +207,7 @@ type SentProps = { transactions: readonly SentTransaction[]; receipts: ReadonlyM
 
 /** Payments the chain has settled. The amount and the address are the chain's, not what we asked for. */
 export function SentReceipts({ transactions, receipts, open }: SentProps) {
+  const { network, amount: eth } = useNetwork();
   const sent = transactions.filter(({ sends, outcome }) => sends && outcome === "succeeded");
   return [...sent].reverse().map(({ hash }) => {
     const receipt = receipts.get(hash);
@@ -231,10 +235,10 @@ export function SentReceipts({ transactions, receipts, open }: SentProps) {
                 <dd>{hash}</dd>
               </div>
             </dl>
-            <p>Read from Sepolia’s own record, through Nym.</p>
+            <p>Read from {network.name}’s own record, through Nym.</p>
           </>
         ) : (
-          <p>{open ? "Reading its receipt from Sepolia…" : "Open the tunnel to read its receipt from Sepolia."}</p>
+          <p>{open ? `Reading its receipt from ${network.name}…` : `Open the tunnel to read its receipt from ${network.name}.`}</p>
         )}
       </article>
     );

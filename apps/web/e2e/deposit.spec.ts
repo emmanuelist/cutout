@@ -26,6 +26,12 @@ async function createWallet(page: Page): Promise<string> {
   return page.locator(".address dd").first().innerText();
 }
 
+/** The live tests run on Sepolia, where coins are free; the wallet opens on BNB Chain. */
+async function useSepolia(page: Page) {
+  await page.getByRole("radio", { name: "Sepolia, a test network" }).check();
+  await expect(page.locator(".address dt").first()).toHaveText("Your deposit address, on Sepolia");
+}
+
 async function unlock(page: Page) {
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Unlock" }).click();
@@ -45,6 +51,10 @@ test("makes a wallet, keeps it sealed, and opens it again after a reload, sendin
   expect(stored).not.toContain(words.join(" "));
   expect(stored.toLowerCase()).not.toContain(address.slice(2).toLowerCase());
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await expect(page.getByRole("radio", { name: "BNB Chain" })).toBeChecked();
+  await expect(page.locator(".address dt").first()).toHaveText("Your deposit address, on BNB Chain");
+  await useSepolia(page);
+  expect(await page.evaluate(() => JSON.stringify(Object.entries(localStorage)).toLowerCase())).not.toContain("sepolia");
 
   await page.reload();
   await page.getByLabel("Password").fill("not the password");
@@ -52,6 +62,8 @@ test("makes a wallet, keeps it sealed, and opens it again after a reload, sendin
   await expect(page.getByRole("alert")).toContainText("does not open this wallet", { timeout: 90_000 });
   await unlock(page);
   expect(await page.locator(".address dd").first().innerText()).toBe(address);
+  // The choice was kept, sealed with the wallet.
+  await expect(page.getByRole("radio", { name: "Sepolia, a test network" })).toBeChecked();
   await expect(page.getByText("Open the tunnel to read your balance")).toBeVisible();
   expect([...hosts]).toEqual([]);
 });
@@ -124,6 +136,7 @@ test("live: deposits on Sepolia through Nym and shows the chain's receipt, also 
 
   await page.goto("/");
   const address = await createWallet(page);
+  await useSepolia(page);
   if (!isAddress(address)) throw new Error("no address shown");
   const account = privateKeyToAccount(funderKey ?? "0x");
   const transport = http("https://ethereum-sepolia-rpc.publicnode.com");
@@ -287,6 +300,7 @@ test("live: sends from the wallet's own address, then everything that is left", 
   const { shot, openTunnel, waitFor } = helpers(page);
   await page.goto("/");
   const address = await createWallet(page);
+  await useSepolia(page);
   if (!isAddress(address)) throw new Error("no address shown");
   const funder = privateKeyToAccount(funderKey ?? "0x");
   const transport = http("https://ethereum-sepolia-rpc.publicnode.com");
@@ -357,6 +371,7 @@ test("live: a fresh browser finds a deposit from the recovery phrase alone, and 
   const { openTunnel, waitFor } = helpers(page);
   await page.goto("/");
   const address = await createWallet(page);
+  await useSepolia(page);
   if (!isAddress(address)) throw new Error("no address shown");
   await page.getByRole("button", { name: "Show the recovery phrase" }).click();
   const words = (await page.getByRole("list", { name: "Recovery phrase" }).getByRole("listitem").allInnerTexts()).join(" ");
@@ -395,6 +410,7 @@ test("live: a fresh browser finds a deposit from the recovery phrase alone, and 
   await fresh.getByLabel("Choose a password for this device").fill(PASSWORD);
   await fresh.getByRole("button", { name: "Restore the wallet" }).click();
   await expect(fresh.locator(".address dd").first()).toHaveText(address, { timeout: 90_000 });
+  await useSepolia(fresh);
   await open2();
   await shot("restore-ask");
   const started = Date.now();
@@ -436,4 +452,57 @@ test("live: a fresh browser finds a deposit from the recovery phrase alone, and 
   expect([...hosts].filter((host) => !allowed.includes(host))).toEqual([]);
   expect(errors).toEqual([]);
   await context.close();
+});
+
+// BNB Chain, real money, so nothing is sent: an empty wallet reads its balance and the pool's
+// minimum, searches the pool's notes from its phrase, and is refused a payment it cannot cover.
+// Every request crosses Nym. Run with BSC_READ=1.
+test("live: on BNB Chain an empty wallet reads the chain, searches the pool and is refused a payment, sending nothing", async ({ page }) => {
+  test.skip(!process.env.BSC_READ, "set BSC_READ");
+  test.setTimeout(1_500_000);
+  const hosts = outsideHosts(page);
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`${message.text()} ${message.location().url}`);
+  });
+  const { shot, openTunnel, waitFor } = helpers(page);
+  await page.goto("/");
+  await createWallet(page);
+  await expect(page.locator(".address dt").first()).toHaveText("Your deposit address, on BNB Chain");
+  await openTunnel();
+  await waitFor(page.getByText(/^0\sBNB at block [\d,]+/), 5);
+  const block = /at block ([\d,]+)/.exec(await page.getByText(/^0\sBNB at block/).innerText())?.[1];
+  console.log("balance read at block", block);
+  await expect(page.getByText(/Send at least 0\.02\d*\sBNB to the address above/)).toBeVisible();
+  await shot("bsc-empty");
+
+  // The search downloads the pool's history and every published note, in parts, through Nym.
+  const nothing = page.getByText(/^Nothing in the pool for this phrase\. Searched up to block [\d,]+/);
+  const unfinished = page.getByRole("heading", { name: "The search did not finish." });
+  for (let tries = 1; tries <= 3 && !(await nothing.isVisible()); tries++) {
+    const button = page.getByRole("button", { name: /^(Find money from this phrase|Search again)$/ });
+    await waitFor(button, 5);
+    await button.click();
+    await expect(nothing.or(unfinished).first()).toBeVisible({ timeout: 1_000_000 });
+    if (await unfinished.isVisible()) {
+      console.log(`search try ${String(tries)}:`, (await page.locator(".report").innerText()).replace(/\n+/g, " | ").slice(-1500));
+      await page.getByRole("button", { name: "Close the tunnel" }).click();
+      await openTunnel();
+    }
+  }
+  await expect(nothing).toBeVisible();
+  console.log("search:", await nothing.innerText());
+
+  // A payment the balance cannot cover: BNB Chain refuses to price it, and nothing is signed.
+  await page.getByRole("button", { name: "Send to another address" }).click();
+  await page.getByLabel(/Send from your deposit address/).fill("0x000000000000000000000000000000000000dEaD");
+  await page.getByRole("checkbox", { name: /Send everything/ }).check();
+  await page.getByRole("button", { name: "See the network fee" }).click();
+  await waitFor(page.getByRole("heading", { name: "Not enough BNB." }), 5);
+  await shot("bsc-refused");
+
+  const allowed = [new URL(NYM_DIRECTORY).hostname, ...GATEWAYS.map((gateway) => gateway.host)];
+  console.log("hosts contacted directly:", [...hosts].join(", "));
+  expect([...hosts].filter((host) => !allowed.includes(host))).toEqual([]);
+  expect(errors).toEqual([]);
 });

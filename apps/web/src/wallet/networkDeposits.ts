@@ -11,7 +11,6 @@ import {
   type Hex,
   type TransactionReceipt,
 } from "viem";
-import { sepolia } from "viem/chains";
 import { SelfHostedCircuits } from "../circuits";
 import { RoutedHttpClient } from "../net/sdkHttpClient";
 import { ownFile } from "../net/sameOrigin";
@@ -28,12 +27,12 @@ import {
 } from "../sdk";
 import { Deposits, FeeRose, ListUnconfirmed, ProofFailed, Refused, type Call, type DepositChain, type Journal, type Limit, type Receipt, type SendOffer, type SentTransaction } from "./deposits";
 import { protocolKeysOf, type OpenWallet } from "./keys";
-import { sepoliaKeyList } from "./sepoliaKeyList";
+import { keyListOf } from "./networkHistory";
 import { KeysUnconfirmed, readyTakeBack } from "./takeBack";
-import { isPoolAddress, NATIVE, SEPOLIA_ASP_URL, SEPOLIA_DEPLOYMENT, SEPOLIA_RELAYER, SEPOLIA_RPC, sepoliaClient } from "./sepolia";
+import { clientOf } from "./networkClients";
+import { isPoolAddress, NATIVE, type Network } from "./networks";
 
 export const PROOF_TIMEOUT_MS = 120_000;
-const JOURNAL = "sepolia-transactions";
 
 const assets = parseAbi([
   "function assets(address asset) view returns (bool enabled, uint256 minimum, uint256 vettingFeeBps, uint256 maxRelayFee)",
@@ -45,17 +44,19 @@ export const poolEvents = parseAbi([
   "event Ragequit(address indexed ragequitter, address indexed asset, uint256 value, uint256 commitment, uint256 nullifierHash, uint256 label)",
 ]);
 
-export const sepoliaDeposits = (wallet: OpenWallet) => new Deposits(sepoliaChain(wallet), journalOf(wallet));
+export const depositsOn = (network: Network, wallet: OpenWallet) => new Deposits(chainOn(network, wallet), journalOf(network, wallet));
 
-const journalOf = ({ storage }: OpenWallet): Journal => ({
-  read: async () => (await storage.get<SentTransaction[]>(JOURNAL)) ?? [],
-  write: (transactions) => storage.set(JOURNAL, transactions),
+const journalOf = (network: Network, { storage }: OpenWallet): Journal => ({
+  read: async () => (await storage.get<SentTransaction[]>(`${network.key}-transactions`)) ?? [],
+  write: (transactions) => storage.set(`${network.key}-transactions`, transactions),
 });
 
-function sepoliaChain({ account, address }: OpenWallet): DepositChain {
+function chainOn(network: Network, { account, address }: OpenWallet): DepositChain {
+  const { deployment } = network;
+  const client = clientOf(network);
   let session: Promise<PoolSession> | undefined;
   const pool = () => {
-    session ??= openSession(account).catch((error: unknown) => {
+    session ??= openSession(network, account).catch((error: unknown) => {
       session = undefined;
       throw error;
     });
@@ -66,15 +67,15 @@ function sepoliaChain({ account, address }: OpenWallet): DepositChain {
     reachable: () => tunnel.state.phase === "open",
     async readAccount() {
       const [balance, [enabled, minimum], { maxFeePerGas }, block] = await Promise.all([
-        sepoliaClient.getBalance({ address }),
-        sepoliaClient.readContract({
-          address: SEPOLIA_DEPLOYMENT.entrypointAddress,
+        client.getBalance({ address }),
+        client.readContract({
+          address: deployment.entrypointAddress,
           abi: assets,
           functionName: "assets",
           args: [NATIVE],
         }),
-        sepoliaClient.estimateFeesPerGas(),
-        sepoliaClient.getBlockNumber({ cacheTime: 0 }),
+        client.estimateFeesPerGas(),
+        client.getBlockNumber({ cacheTime: 0 }),
       ]);
       if (!enabled) throw new Error("The pool does not take this asset");
       return { balance, minimum, maxFeePerGas, block };
@@ -82,9 +83,9 @@ function sepoliaChain({ account, address }: OpenWallet): DepositChain {
     async sign({ limit, ...call }, nonceFloor) {
       try {
         const [next, gas, fees] = await Promise.all([
-          sepoliaClient.getTransactionCount({ address, blockTag: "pending" }),
-          limit?.gas ?? sepoliaClient.estimateGas({ account: address, ...call }).then((gas) => withRoom(gas, true)),
-          sepoliaClient.estimateFeesPerGas(),
+          client.getTransactionCount({ address, blockTag: "pending" }),
+          limit?.gas ?? client.estimateGas({ account: address, ...call }).then((gas) => withRoom(gas, true)),
+          client.estimateFeesPerGas(),
         ]);
         if (limit && feeRose(limit, fees)) throw new FeeRose();
         const nonce = Math.max(next, nonceFloor);
@@ -93,7 +94,7 @@ function sepoliaChain({ account, address }: OpenWallet): DepositChain {
           ...fees,
           ...limit,
           type: "eip1559",
-          chainId: sepolia.id,
+          chainId: network.id,
           nonce,
           gas,
         });
@@ -104,7 +105,7 @@ function sepoliaChain({ account, address }: OpenWallet): DepositChain {
     },
     async broadcast(raw) {
       try {
-        await sepoliaClient.sendRawTransaction({ serializedTransaction: raw });
+        await client.sendRawTransaction({ serializedTransaction: raw });
       } catch (error) {
         const refusal = asRefusal(error);
         // It has this one already, or the place is taken, perhaps by this one. The receipt will say.
@@ -114,17 +115,17 @@ function sepoliaChain({ account, address }: OpenWallet): DepositChain {
     },
     async receipt(hash) {
       try {
-        const receipt = await sepoliaClient.getTransactionReceipt({ hash });
-        if (!receipt.to || isPoolAddress(receipt.to)) return readReceipt(receipt);
+        const receipt = await client.getTransactionReceipt({ hash });
+        if (!receipt.to || isPoolAddress(network, receipt.to)) return readReceipt(receipt, deployment.poolAddress);
         // A receipt does not say how much was paid; the chain's copy of the transaction does.
-        const { to, value } = await sepoliaClient.getTransaction({ hash });
-        return { ...readReceipt(receipt), ...(to && { paid: { to, value } }) };
+        const { to, value } = await client.getTransaction({ hash });
+        return { ...readReceipt(receipt, deployment.poolAddress), ...(to && { paid: { to, value } }) };
       } catch (error) {
         if (error instanceof TransactionReceiptNotFoundError) return undefined;
         throw error;
       }
     },
-    settledNonce: () => sepoliaClient.getTransactionCount({ address, blockTag: "latest" }),
+    settledNonce: () => client.getTransactionCount({ address, blockTag: "latest" }),
     async prepareKeys() {
       const { keystoreCalldata, viewingKeyCalldata } = await (await pool()).prepareRegisterKeystore();
       return [
@@ -139,22 +140,22 @@ function sepoliaChain({ account, address }: OpenWallet): DepositChain {
       return { call: asCall(depositTx), note: pendingNote };
     },
     async prepareTakeBack(note, deposit, onProving) {
-      const prove = await readyTakeBack(note, deposit, await protocolKeysOf(account), sepoliaKeyList).catch(asProblem);
+      const prove = await readyTakeBack(note, deposit, await protocolKeysOf(account), keyListOf(network)).catch(asProblem);
       onProving();
       const proof = await withTimeout(prove(), PROOF_TIMEOUT_MS).catch(asProblem);
       const vault = createEvmPoolVaultInteractor({
-        rpcInteractor: new ViemRPCInteractor({ publicClient: sepoliaClient }),
-        contractAddress: SEPOLIA_DEPLOYMENT.poolAddress,
+        rpcInteractor: new ViemRPCInteractor({ publicClient: client }),
+        contractAddress: deployment.poolAddress,
       });
       return asCall(await vault.encodeRagequit(proof, note.tokenId));
     },
     async priceSend(to, amount) {
       try {
         const [balance, needed, fees, code] = await Promise.all([
-          sepoliaClient.getBalance({ address }),
-          sepoliaClient.estimateGas({ account: address, to, value: amount === "all" ? 1n : amount }),
-          sepoliaClient.estimateFeesPerGas(),
-          sepoliaClient.getCode({ address: to }),
+          client.getBalance({ address }),
+          client.estimateGas({ account: address, to, value: amount === "all" ? 1n : amount }),
+          client.estimateFeesPerGas(),
+          client.getCode({ address: to }),
         ]);
         return offerOf(to, amount, balance, needed, fees, code !== undefined && code !== "0x");
       } catch (error) {
@@ -190,28 +191,30 @@ export function offerOf(to: Hex, amount: bigint | "all", balance: bigint, needed
 // or more is gone, the payment could sit unmined and hold up everything after it.
 export const feeRose = (agreed: Fees, now: Fees) => now.maxFeePerGas > agreed.maxFeePerGas * 2n;
 
-async function openSession(account: OpenWallet["account"]): Promise<PoolSession> {
+async function openSession(network: Network, account: OpenWallet["account"]): Promise<PoolSession> {
+  const { deployment, relayer } = network;
+  const client = clientOf(network);
   const httpClient = new RoutedHttpClient();
   return PoolSessionBuilder.fromConfig({
-    chainId: sepolia.id,
-    deployment: SEPOLIA_DEPLOYMENT,
-    rpcUrl: SEPOLIA_RPC,
+    chainId: network.id,
+    deployment,
+    rpcUrl: network.rpc,
     ownerAddress: account.address,
     protocolKeys: await protocolKeysOf(account),
     persistentStorage: { type: "memory" },
     // A deposit needs none of the pool's history, so the session starts from the current block.
-    deploymentBlock: toHex(await sepoliaClient.getBlockNumber()),
+    deploymentBlock: toHex(await client.getBlockNumber()),
   })
-    .withRpcInteractor(new ViemRPCInteractor({ publicClient: sepoliaClient }))
+    .withRpcInteractor(new ViemRPCInteractor({ publicClient: client }))
     .withHttpClient(httpClient)
     .withRelayerInteractor(
-      new RelayerInteractor({ relayers: [SEPOLIA_RELAYER], httpClient, addressSchema: AddressSchema }),
+      new RelayerInteractor({ relayers: [relayer], httpClient, addressSchema: AddressSchema }),
     )
     .withAspDataProvider(
       new HttpASPDataProvider({
-        aspUrl: SEPOLIA_ASP_URL,
-        chainId: sepolia.id,
-        entrypointAddress: SEPOLIA_DEPLOYMENT.entrypointAddress,
+        aspUrl: network.aspUrl,
+        chainId: network.id,
+        entrypointAddress: deployment.entrypointAddress,
         httpClient,
       }),
     )
@@ -232,17 +235,18 @@ export function asRefusal(error: unknown): Refused | undefined {
   const answer = error.walk((e) => e instanceof RpcRequestError);
   if (!(answer instanceof RpcRequestError)) return undefined;
   const lacksFunds =
-    /insufficient funds/i.test(answer.details) || error.walk((e) => e instanceof InsufficientFundsError) !== null;
+    // Nodes word it differently: "insufficient funds for gas", or "EVM error: OutOfFunds" from the free RPCs.
+    /insufficient funds|out ?of ?funds/i.test(answer.details) || error.walk((e) => e instanceof InsufficientFundsError) !== null;
   // Busy, rate-limited or broken nodes answer with an error too, and may still have it.
   if (!lacksFunds && [-32603, -32005, 429].includes(answer.code)) return undefined;
   return new Refused(answer.details, lacksFunds);
 }
 
-export function readReceipt(receipt: TransactionReceipt): Receipt {
+export function readReceipt(receipt: TransactionReceipt, poolAddress: Hex): Receipt {
   const { status, blockNumber, gasUsed, effectiveGasPrice, logs } = receipt;
   const read: Receipt = { succeeded: status === "success", block: blockNumber, fee: gasUsed * effectiveGasPrice };
   for (const { address, data, topics } of logs) {
-    if (!isAddressEqual(address, SEPOLIA_DEPLOYMENT.poolAddress)) continue;
+    if (!isAddressEqual(address, poolAddress)) continue;
     try {
       const { eventName, args } = decodeEventLog({ abi: poolEvents, data, topics });
       if (eventName === "Deposited") {

@@ -2,9 +2,10 @@ import { useState, useSyncExternalStore } from "react";
 import { isAddress, isAddressEqual, type Hex } from "viem";
 import { readAmount } from "./amount";
 import { Elapsed } from "./Elapsed";
-import { COIN, count, eth } from "./format";
+import { count } from "./format";
+import { useNetwork } from "./network";
 import type { Deposited } from "./wallet/approvals";
-import { isPoolAddress } from "./wallet/sepoliaPool";
+import { isPoolAddress } from "./wallet/networks";
 import type { Offer, Withdrawal, WithdrawProblem, Withdrawals, WithdrawStep } from "./wallet/withdrawals";
 
 type Draft = { to: string; text: string; all: boolean };
@@ -26,6 +27,7 @@ type Props = {
 
 /** Sends money from the pool to any address, with nothing onchain that points back to the deposit. */
 export function Withdraw({ deposit, held, withdrawals, from, paidTo, open, allowed }: Props) {
+  const { say } = useNetwork();
   const state = useSyncExternalStore(withdrawals.subscribe, () => withdrawals.state);
   const [asking, setAsking] = useState(false);
   const [draft, setDraft] = useState(EMPTY);
@@ -42,15 +44,15 @@ export function Withdraw({ deposit, held, withdrawals, from, paidTo, open, allow
           <>
             <h4>{STEPS[working.step]}</h4>
             <p>
-              {HELP[working.step] ?? "Keep this page open. Each step crosses the mixnet, so this takes a minute or two."}{" "}
+              {say(HELP[working.step] ?? "Keep this page open. Each step crosses the mixnet, so this takes a minute or two.")}{" "}
               <Elapsed since={working.startedAt} />
             </p>
           </>
         )}
         {problem && (
           <>
-            <h4 className="bad">{PROBLEMS[problem].title}</h4>
-            <p>{PROBLEMS[problem].help}</p>
+            <h4 className="bad">{say(PROBLEMS[problem].title)}</h4>
+            <p>{say(PROBLEMS[problem].help)}</p>
           </>
         )}
       </div>
@@ -116,6 +118,7 @@ type AskProps = {
 };
 
 function Ask({ held, from, paidTo, draft, onDraft, onAsk, onCancel }: AskProps) {
+  const { network, amount: eth } = useNetwork();
   const { to, text, all } = draft;
   const [problem, setProblem] = useState<string>();
 
@@ -127,7 +130,7 @@ function Ask({ held, from, paidTo, draft, onDraft, onAsk, onCancel }: AskProps) 
         const recipient = to.trim();
         const amount = all ? "all" : readAmount(text);
         if (!isAddress(recipient)) setProblem("That is not a valid address. Copy it again: it starts with 0x and has 42 characters.");
-        else if (isPoolAddress(recipient)) setProblem("That address belongs to the pool or to nobody, so the money would be lost.");
+        else if (isPoolAddress(network, recipient)) setProblem("That address belongs to the pool or to nobody, so the money would be lost.");
         else if (isAddress(from) && isAddressEqual(recipient, from)) {
           setProblem("You deposited from that address, so this would show that the two are linked. To get the money back there, take the deposit back instead.");
         } else if (paidTo.some((one) => one.toLowerCase() === recipient.toLowerCase())) {
@@ -141,7 +144,7 @@ function Ask({ held, from, paidTo, draft, onDraft, onAsk, onCancel }: AskProps) 
       }}
     >
       <label>
-        Send it to this address, on Sepolia
+        Send it to this address, on {network.name}
         <input
           type="text"
           autoComplete="off"
@@ -155,7 +158,7 @@ function Ask({ held, from, paidTo, draft, onDraft, onAsk, onCancel }: AskProps) 
         />
       </label>
       <label>
-        Amount to arrive, in {COIN}
+        Amount to arrive, in {network.coin}
         <input
           type="text"
           inputMode="decimal"
@@ -200,6 +203,7 @@ function Ask({ held, from, paidTo, draft, onDraft, onAsk, onCancel }: AskProps) 
 }
 
 function Review({ offer, withdrawals, onConfirm }: { offer: Offer; withdrawals: Withdrawals; onConfirm: () => void }) {
+  const { amount: eth } = useNetwork();
   const { note, amount, recipient, maxFee } = offer;
   return (
     <div className="take-back review" role="group" aria-label="Check the withdrawal">
@@ -246,6 +250,7 @@ function Review({ offer, withdrawals, onConfirm }: { offer: Offer; withdrawals: 
 
 /** Withdrawals the pool has recorded. Every figure here is from the chain, not from what we asked for. */
 export function WithdrawalReceipts({ path }: { path: readonly Withdrawal[] }) {
+  const { network, amount: eth } = useNetwork();
   return path.map(({ change, withdrawn }) =>
     withdrawn ? (
       <section key={change.commitment} className="withdrawn">
@@ -275,7 +280,7 @@ export function WithdrawalReceipts({ path }: { path: readonly Withdrawal[] }) {
           </div>
         </dl>
         <p>
-          Found on this device in the pool’s public log, read through Nym. Asking Sepolia about this
+          Found on this device in the pool’s public log, read through Nym. Asking {network.name} about this
           transaction would show that it is yours; so would opening it in a block explorer without Nym.
         </p>
       </section>
@@ -297,18 +302,18 @@ const HELP: Partial<Record<WithdrawStep, string>> = {
   confirming:
     "Keep this page open. It is usually there within a minute. If the relayer’s answer was lost on the way, Cutout looks for five minutes, until it is sure either way.",
   history:
-    "Keep this page open. The proof hides your deposit among all the others, so it needs the whole history, about 5 MB on Sepolia. On a slow line this can take ten minutes.",
+    "Keep this page open. The proof hides your deposit among all the others, so it needs the whole history, {history} on {chain}. On a slow line this can take ten minutes.",
 };
 
 const SAFE = "Your money is still in the pool.";
 const PROBLEMS: Record<WithdrawProblem, { title: string; help: string }> = {
   unreachable: {
     title: "Nothing was sent.",
-    help: `0xbow or Sepolia did not answer through the tunnel. ${SAFE} Try again; what has already arrived is kept.`,
+    help: `0xbow or {chain} did not answer through the tunnel. ${SAFE} Try again; what has already arrived is kept.`,
   },
   "list-unconfirmed": {
     title: "The pool’s history was not confirmed.",
-    help: `What 0xbow sent does not match Sepolia, or does not have your deposit yet, so Cutout did not use it. ${SAFE} Try again in a few minutes.`,
+    help: `What 0xbow sent does not match {chain}, or does not have your deposit yet, so Cutout did not use it. ${SAFE} Try again in a few minutes.`,
   },
   "not-approved": {
     title: "This deposit is not on the approved list.",

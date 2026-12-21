@@ -10,7 +10,7 @@ import {
   type EventSnapshot,
   type PendingNote,
 } from "../sdk";
-import { NATIVE } from "./sepolia";
+import { NATIVE } from "./networks";
 import type { PoolHistory } from "./withdraw";
 
 /** Test only: a deposit made of fresh random secrets, and a registry of five keys with ours in it. */

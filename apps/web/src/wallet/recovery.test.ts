@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CryptoService, EvmAddressFieldConverter, NoteComputationService, PoseidonHashService, type Hex, type NoteEvent } from "../sdk";
 import { protocolKeysOf } from "./keys";
 import { Recovery, search, type History, type Search } from "./recovery";
-import { NATIVE } from "./sepoliaPool";
+import { NATIVE } from "./networks";
 
 // A well-known test phrase. It holds nothing anywhere.
 const PHRASE = "test test test test test test test test test test test junk";

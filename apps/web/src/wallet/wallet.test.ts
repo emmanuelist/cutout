@@ -2,8 +2,10 @@ import { encodeAbiParameters, encodeEventTopics, pad, RpcRequestError, TimeoutEr
 import { beforeEach, describe, expect, it } from "vitest";
 import { InvalidPhrase, protocolKeysOf, walletFrom, WrongPassword } from "./keys";
 import { newPhrase } from "./phrase";
-import { NATIVE, SEPOLIA_DEPLOYMENT } from "./sepolia";
-import { asRefusal, poolEvents as abi, readReceipt } from "./sepoliaDeposits";
+import { NATIVE, SEPOLIA } from "./networks";
+
+const SEPOLIA_DEPLOYMENT = SEPOLIA.deployment;
+import { asRefusal, poolEvents as abi, readReceipt } from "./networkDeposits";
 import { Wallet } from "./wallet";
 
 // A well-known public test phrase and its first address, from the Hardhat and Foundry docs.
@@ -66,7 +68,7 @@ describe("what the chain says", () => {
     ({ status: "success", blockNumber: 7n, gasUsed: 10n, effectiveGasPrice: 3n, logs }) as unknown as TransactionReceipt;
 
   it("reads the amount, fee and commitment from the receipt, and only from the pool's own event", () => {
-    expect(readReceipt(receipt(log(SEPOLIA_DEPLOYMENT.poolAddress)))).toEqual({
+    expect(readReceipt(receipt(log(SEPOLIA_DEPLOYMENT.poolAddress)), SEPOLIA_DEPLOYMENT.poolAddress)).toEqual({
       succeeded: true,
       block: 7n,
       fee: 30n,
@@ -77,14 +79,16 @@ describe("what the chain says", () => {
       topics: encodeEventTopics({ abi, eventName: "Ragequit", args: { ragequitter: ADDRESS, asset: NATIVE } }),
       data: encodeAbiParameters(Array.from({ length: 4 }, () => ({ type: "uint256" })), [5n, 42n, 1n, 2n]),
     };
-    expect(readReceipt(receipt(back)).returned).toEqual({ value: 5n, commitment: 42n, to: ADDRESS });
-    expect(readReceipt(receipt(log(pad("0x1", { size: 20 })))).deposited).toBeUndefined();
+    expect(readReceipt(receipt(back), SEPOLIA_DEPLOYMENT.poolAddress).returned).toEqual({ value: 5n, commitment: 42n, to: ADDRESS });
+    expect(readReceipt(receipt(log(pad("0x1", { size: 20 }))), SEPOLIA_DEPLOYMENT.poolAddress).deposited).toBeUndefined();
   });
 
   it("tells a node's refusal from a lost or busy connection", () => {
     const answer = (code: number, message: string) =>
       new RpcRequestError({ body: {}, url: "https://rpc.example", error: { code, message } });
     expect(asRefusal(answer(-32000, "insufficient funds for gas"))?.lacksFunds).toBe(true);
+    // What the free BNB Chain and Sepolia RPCs answer when an empty address prices a payment (2026-12-21).
+    expect(asRefusal(answer(-32003, "EVM error: OutOfFunds"))?.lacksFunds).toBe(true);
     expect(asRefusal(answer(-32000, "nonce too low"))?.lacksFunds).toBe(false);
     expect(asRefusal(answer(-32005, "rate limited"))).toBeUndefined();
     expect(asRefusal(new TimeoutError({ body: {}, url: "https://rpc.example" }))).toBeUndefined();

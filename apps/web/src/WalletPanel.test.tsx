@@ -10,6 +10,8 @@ import { Wallet } from "./wallet/wallet";
 import { Withdrawals, type Withdrawal, type WithdrawalChain } from "./wallet/withdrawals";
 import { Recovery, type Search } from "./wallet/recovery";
 import { WalletPanel } from "./WalletPanel";
+import { NetworkProvider } from "./network";
+import { BSC, SEPOLIA, type Network } from "./wallet/networks";
 
 beforeEach(() => {
   localStorage.clear();
@@ -107,7 +109,7 @@ describe("the deposit", () => {
       },
       { read: () => Promise.resolve(last), write: () => Promise.resolve() },
     );
-  const show = (state: Partial<DepositsState>, phase: "open" | "closed" = "open", approvals = asp(), withdrawals = relayer(), recovery = searched()) => {
+  const show = (state: Partial<DepositsState>, phase: "open" | "closed" = "open", approvals = asp(), withdrawals = relayer(), recovery = searched(), network: Network = SEPOLIA) => {
     const deposit = vi.fn();
     const settle = vi.fn();
     const takeBack = vi.fn();
@@ -116,14 +118,16 @@ describe("the deposit", () => {
     const fixed = { ...base, ...state };
     const deposits = { state: fixed, subscribe: () => () => undefined, refresh: () => Promise.resolve(), load: () => Promise.resolve(), deposit, settle, takeBack, priceSend, send, cancelSend: vi.fn() };
     render(
-      <DepositFlow
-        deposits={deposits as unknown as Deposits}
-        approvals={approvals}
-        withdrawals={withdrawals}
-        recovery={recovery}
-        address={OWN}
-        via={{ state: { phase } as TunnelState, subscribe: () => () => undefined }}
-      />,
+      <NetworkProvider value={network}>
+        <DepositFlow
+          deposits={deposits as unknown as Deposits}
+          approvals={approvals}
+          withdrawals={withdrawals}
+          recovery={recovery}
+          address={OWN}
+          via={{ state: { phase } as TunnelState, subscribe: () => () => undefined }}
+        />
+      </NetworkProvider>,
     );
     return { deposit, settle, takeBack, priceSend, send };
   };
@@ -281,6 +285,47 @@ describe("the deposit", () => {
     leaves: 7n,
     runsCode: false,
   } as const;
+
+  describe("on BNB Chain", () => {
+    const onBsc = (state: Partial<DepositsState>) => show(state, "open", asp(), relayer(), searched(), BSC);
+    const MIN = 20_000_000_000_000_000n;
+    const facts = { balance: 0n, minimum: 1n, maxFeePerGas: 1_000_000n, block: 9n, readAt: 0 };
+
+    it("asks for real BNB, says what funding it shows, and starts at the pool's minimum", () => {
+      onBsc({ account: { ...facts, balance: 0n, minimum: MIN } });
+      expect(screen.getByText(/Send at least 0\.02\d*\sBNB to the address above/)).toBeTruthy();
+      expect(screen.getByText(/Whoever sends it is linked to this address in public/)).toBeTruthy();
+      expect(screen.queryByText(/faucet/)).toBeNull();
+      cleanup();
+      const { deposit } = onBsc({ account: { ...facts, balance: 30_000_000_000_000_000n, minimum: MIN } });
+      const amount = screen.getByLabelText("Amount in BNB");
+      expect((amount as HTMLInputElement).value).toBe("0.02");
+      expect(screen.getByText(/anyone can see this address and the amount on BNB Chain/)).toBeTruthy();
+      fireEvent.change(amount, { target: { value: "0.01" } });
+      fireEvent.click(screen.getByRole("button", { name: "Deposit" }));
+      expect(screen.getByRole("alert").textContent).toMatch(/The pool takes 0\.02\sBNB or more/);
+      fireEvent.change(amount, { target: { value: "0.02" } });
+      fireEvent.click(screen.getByRole("button", { name: "Deposit" }));
+      expect(deposit).toHaveBeenCalledWith(MIN);
+    });
+
+    it("names BNB Chain when it does not answer", () => {
+      onBsc({ problem: "unreachable" });
+      expect(screen.getByText(/^BNB Chain did not answer through the tunnel/)).toBeTruthy();
+      expect(screen.queryByText(/Sepolia/)).toBeNull();
+    });
+
+    it("refuses to pay BNB Chain's pool or relay contract", () => {
+      const { priceSend } = onBsc({});
+      fireEvent.click(screen.getByRole("button", { name: "Send to another address" }));
+      for (const to of [BSC.deployment.poolAddress, BSC.relayer.processorAddress]) {
+        type(/Send from your deposit address/, to);
+        fireEvent.click(screen.getByRole("button", { name: "See the network fee" }));
+        expect(screen.getByRole("alert").textContent).toMatch(/would be lost/);
+      }
+      expect(priceSend).not.toHaveBeenCalled();
+    });
+  });
 
   it("checks the address and the amount before it works out a payment", () => {
     const { priceSend } = show({});

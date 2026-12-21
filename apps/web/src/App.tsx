@@ -16,8 +16,8 @@ export function App() {
       <RoutingReport />
       <footer>
         <p>
-          Built from commit <code>{BUILD_COMMIT}</code>. Deposits and withdrawals run on
-          Sepolia, a test network. BNB Chain is read, but no BNB is moved. <a href={REPO_URL}>Source</a>
+          Built from commit <code>{BUILD_COMMIT}</code>. The wallet offers BNB Chain and Sepolia, a test
+          network; so far its deposits and withdrawals are proven on Sepolia only. <a href={REPO_URL}>Source</a>
         </p>
       </footer>
     </>
