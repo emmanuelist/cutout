@@ -4,7 +4,7 @@ Last verified: 2026-12-21 (live runs on Sepolia and, without moving money, on BN
 
 **Thesis:** No server sees both your IP and your withdrawal.
 **Milestone:** M0 and M1 done 2026-12-20; now in M2 · Core claim (checkpoint 2027-01-06 11:39 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
-**Next action:** the cold judges ran (2026-12-21; report in `internal/benchmarks/`). Fixes 2 and 3 are done (D-031). Next: fix 4, a copy pass (why not privacypools.com with Tor or a VPN, three more leaks, jargon), and fix 5, visual (scene dots over labels, error headings, hero jump, route order); then, once the builder has the BNB and gives the go-ahead with the figures stated, the first real deposit and withdrawal on BNB Chain (docs/PLAN.md, M2). No real-phone walk-through (D-028). Tunnel: D-027, D-031. Networks: D-025. Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Withdrawing: D-022. Sending: D-023. Restore: D-024. Design: D-011, D-017, D-021, `docs/DESIGN.md`.
+**Next action:** the cold judges ran (2026-12-21; report in `internal/benchmarks/`). Fixes 2 to 4 are done (D-031, D-032: a withdrawal never fetches a proving file). Next: fix 5, visual (scene dots over labels, error headings, hero jump, route order); then, once the builder has the BNB and gives the go-ahead with the figures stated, the first real deposit and withdrawal on BNB Chain (docs/PLAN.md, M2). No real-phone walk-through (D-028). Tunnel: D-027, D-031. Networks: D-025. Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Withdrawing: D-022. Sending: D-023. Restore: D-024. Design: D-011, D-017, D-021, `docs/DESIGN.md`.
 **Blocked on:** nothing
 
 ## Works (verified 2026-12-20)
@@ -47,6 +47,7 @@ Last verified: 2026-12-21 (live runs on Sepolia and, without moving money, on BN
 - The app uses the SDK to read and check the pool; it also proves and sends Sepolia deposits and withdrawals. The pool read, a deposit and a withdrawal on a phone: unverified. Proofs on phones, Safari and Firefox: unverified.
 - The tunnel can drop or fail to connect (2 of 3 live approval runs on 2026-12-20, cause not proven); the app then sends nothing and the user reopens it.
 - The full tunnel opens but its requests time out on a line with less than about 98 KB/s of upload (E-008). The app then suggests the lighter tunnel. Full mode on a phone: unverified.
+- From this machine, the deployed site's script sometimes fails to load (2 of 3 policy-suite runs on 2026-12-21 had one or two tests stuck at "Loading the app"; the third passed 8/8). Cause not proven; two cold judges on other runs also saw ERR_SSL_PROTOCOL_ERROR on the site's own files.
 - Two deployed runs (E-016, E-019) ended on one browser console error: a TLS failure fetching this site's own small circuit file `/circuits/deposit/groth16_vkey.json` during the page-load download. The flow was unaffected (the file is fetched again when needed); the cause is not known.
 - BSC mainnet flow from Cutout: unverified (deposit held, D-007).
 - BSC ASP approval time: unknown; only our own deposit can measure it.
