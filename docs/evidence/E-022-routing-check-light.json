@@ -1,0 +1,27 @@
+{
+  "measuredAt": "2026-12-21T09:57:04.287Z",
+  "page": "/measure.html",
+  "tunnel": "light",
+  "addressesDiffered": true,
+  "roundsEach": 3,
+  "flows": [
+    {
+      "request": "BNB Chain's latest block bsc-rpc.publicnode.com, for every balance and receipt read",
+      "direct": "442 ms",
+      "nym": "858 ms",
+      "added": "+416 ms"
+    },
+    {
+      "request": "0xbow’s approved-list root api-v2.0xbow.io, for checking that a deposit is approved",
+      "direct": "361 ms",
+      "nym": "900 ms",
+      "added": "+539 ms"
+    },
+    {
+      "request": "The relayer’s fees and limits relayer-v2-prod-149184580131.us-east1.run.app, for pricing a private withdrawal",
+      "direct": "295 ms",
+      "nym": "2.84 s",
+      "added": "+2.54 s"
+    }
+  ]
+}

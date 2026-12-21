@@ -1,0 +1,181 @@
+/* The routing check: two sides measured, then what changed. Same world as the wallet (D-011):
+   amber is the side a service sees you on, tide the side Nym covers. */
+
+/* One column: the title is short, so the wallet page's title-beside-lede grid would leave a hole. */
+main.measure {
+  display: block;
+}
+
+.measure > h1 {
+  max-inline-size: none;
+}
+
+.measure > .lede {
+  max-inline-size: 40rem;
+  margin-block-start: 0.75rem;
+}
+
+.measure > .lede + .lede {
+  font-size: 1rem;
+}
+
+.measure-sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(1rem, 3vw, 1.5rem);
+  margin-block-start: clamp(1.5rem, 5vw, 3rem);
+}
+
+@media (width >= 56rem) {
+  .measure-sides {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.measure-step h2 {
+  margin: 0;
+  font: 600 clamp(1.875rem, 1.6rem + 1.2vw, 2.5rem) / 1 var(--voice);
+}
+
+.measure-step > p {
+  max-inline-size: 34rem;
+  color: var(--dusk);
+  text-wrap: pretty;
+}
+
+.measure-step button {
+  justify-self: start;
+  align-self: end;
+  min-block-size: 3.25rem;
+  padding-inline: 1.75rem;
+  border: 1px solid var(--text);
+  border-radius: 0.875rem;
+  background: var(--text);
+  color: var(--ground);
+  font: 700 1.0625rem var(--read);
+  cursor: pointer;
+  transition: transform 160ms ease-out;
+}
+
+.measure-step button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.measure-step[data-side="direct"] {
+  border-color: color-mix(in oklch, var(--amber) 40%, var(--rule));
+  background: linear-gradient(172deg, oklch(0.225 0.03 70), oklch(0.165 0.02 262) 75%);
+}
+
+.measure-step[data-side="direct"] h2 {
+  color: var(--amber);
+}
+
+.measure-step[data-side="nym"] {
+  border-color: color-mix(in oklch, var(--tide) 38%, var(--rule));
+  background: linear-gradient(172deg, oklch(0.225 0.035 215), oklch(0.165 0.02 250) 75%);
+}
+
+.measure-step[data-side="nym"] h2 {
+  color: var(--tide);
+}
+
+.measure-results .seen {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.measure-results h3 {
+  margin: 0;
+  font: 700 1.0625rem/1.4 var(--read);
+}
+
+.seen .facts {
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}
+
+.seen .facts > div:first-child dt {
+  color: var(--amber);
+}
+
+.seen .facts > div:last-child dt {
+  color: var(--tide);
+}
+
+.seen button {
+  justify-self: start;
+  min-block-size: 2.75rem;
+  padding-inline: 1.25rem;
+  border: 1px solid var(--hand);
+  border-radius: 0.875rem;
+  background: var(--glass);
+  color: var(--text);
+  font: 700 1rem var(--read);
+  cursor: pointer;
+}
+
+.verdict {
+  margin: 0;
+  color: var(--tide);
+  font-weight: 700;
+}
+
+.verdict[data-same] {
+  color: var(--doused);
+}
+
+.timings th:nth-child(2),
+.timings td:nth-child(2) {
+  color: var(--amber);
+}
+
+.timings th:nth-child(3),
+.timings td:nth-child(3) {
+  color: var(--tide);
+}
+
+.timings th:nth-child(4),
+.timings td:nth-child(4) {
+  color: var(--text);
+}
+
+.measure-down {
+  color: var(--doused);
+}
+
+.timings thead th {
+  color: var(--dusk);
+}
+
+.timings tbody th {
+  color: var(--text);
+}
+
+.seen .unset {
+  color: var(--dusk);
+  font-family: var(--read);
+}
+
+@container (width < 44rem) {
+  .routes.timings tr {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .timings td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--dusk);
+    font: 0.9375rem/1.45 var(--read);
+  }
+}
+
+.measure-note {
+  max-inline-size: 38rem;
+  color: var(--dusk);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .measure-step button {
+    transition: none;
+  }
+}

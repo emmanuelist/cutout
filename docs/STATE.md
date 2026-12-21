@@ -4,7 +4,7 @@ Last verified: 2026-12-21 (live runs on Sepolia and, without moving money, on BN
 
 **Thesis:** No server sees both your IP and your withdrawal.
 **Milestone:** M0 and M1 done 2026-12-20; now in M2 · Core claim (checkpoint 2027-01-06 11:39 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
-**Next action:** with the builder's go-ahead and the figures stated, the first real deposit on BNB Chain (docs/PLAN.md, M2); otherwise the rest of M3: the second item, no flat surface, compared side by side with the best products in the category (docs/PLAN.md). No real-phone walk-through (D-028). Tunnel watchdog: D-027. Networks: D-025. Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Withdrawing: D-022. Sending: D-023. Restore: D-024. Design: D-011, D-017, D-021, `docs/DESIGN.md`.
+**Next action:** the landing page (static, readable without JavaScript: the rubric lines answered with proof links, README, llms.txt, link-preview image); then, with the builder's go-ahead and the figures stated, the first real deposit on BNB Chain (docs/PLAN.md, M2); otherwise the rest of M3: the second item, no flat surface, compared side by side with the best products in the category (docs/PLAN.md). No real-phone walk-through (D-028). Tunnel watchdog: D-027. Networks: D-025. Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Withdrawing: D-022. Sending: D-023. Restore: D-024. Design: D-011, D-017, D-021, `docs/DESIGN.md`.
 **Blocked on:** nothing
 
 ## Works (verified 2026-12-20)
@@ -20,6 +20,7 @@ Last verified: 2026-12-21 (live runs on Sepolia and, without moving money, on BN
 | SDK in a browser bundle under the enforced policy: BSC session and a real deposit proof (Chromium) | `e2e/sdk.spec.ts` in CI | E-006, D-013 |
 | Nym tunnel in the deployed app: opens, reads a BNB Chain block through Nym, closes, reopens; nothing is sent when it is down | `e2e/tunnel.spec.ts` with `NYM_LIVE=full`; unit tests | E-007, D-014, D-015 |
 | Live routing report in the deployed app: every request with host, route, status and time; direct connections listed | `e2e/tunnel.spec.ts` with `NYM_LIVE=light`; unit tests | E-008 |
+| Routing check, local build: through Nym an echo service saw a different address; three BNB Chain wallet requests timed directly and through Nym; the wallet's "Try a direct request" refused by the browser | `e2e/measure.spec.ts` with `NYM_LIVE=light`; `e2e/csp.spec.ts`; unit tests | E-022, D-029 |
 | BNB Chain pool history read through Nym, both trees rebuilt and their roots confirmed onchain, saved copy rechecked on the next visit | `e2e/tunnel.spec.ts` with `NYM_LIVE=light`; unit tests on real leaves | E-010, D-016 |
 | Lens scene in the deployed app: the user's own requests when the tunnel is open, a labelled replay when it is closed; pause and reduced motion work | `e2e/tunnel.spec.ts` with `NYM_LIVE=light`; unit tests | E-011, E-012, D-017 |
 | A wallet sealed on the device, and a real Sepolia deposit from the deployed app over Nym, shown from the chain's receipt | `e2e/deposit.spec.ts` with `SEPOLIA_FUNDER_KEY`; unit tests | E-013, D-018 |

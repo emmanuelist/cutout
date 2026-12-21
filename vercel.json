@@ -6,19 +6,47 @@
   "outputDirectory": "apps/web/dist",
   "headers": [
     {
-      "source": "/(.*)",
+      "source": "/((?!measure\\.html$).*)",
       "headers": [
         {
           "key": "Content-Security-Policy",
           "value": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://validator.nymtech.net wss://nym-gateway-01.swisscryptonodes.ch:9001 wss://mainnet-gateway2.nymte.ch:9001 wss://nym-exit.stockholm.unclelem.uk:9001 wss://nym-exit.ireland.nymtech.net.ar:9001; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
         },
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "no-referrer" }
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
+      "source": "/measure.html",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://validator.nymtech.net wss://nym-gateway-01.swisscryptonodes.ch:9001 wss://mainnet-gateway2.nymte.ch:9001 wss://nym-exit.stockholm.unclelem.uk:9001 wss://nym-exit.ireland.nymtech.net.ar:9001 https://api.ipify.org https://bsc-rpc.publicnode.com https://api-v2.0xbow.io https://relayer-v2-prod-149184580131.us-east1.run.app; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
       ]
     },
     {
       "source": "/assets/(.*)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
     }
   ]
 }

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cutout — routing check: your IP and three wallet requests, with and without Nym</title>
+    <meta
+      name="description"
+      content="Measure what the Nym mixnet changes: the IP address an echo service sees, and the time of three real wallet requests on BNB Chain, directly and through Nym."
+    />
+    <meta name="referrer" content="no-referrer" />
+  </head>
+  <body>
+    <main class="measure">
+      <p class="mark"><a href="/">Cutout</a></p>
+      <h1>Routing check</h1>
+      <p class="lede">
+        Your IP and three real wallet requests on BNB Chain, measured directly and through the Nym
+        mixnet: the BNB Chain RPC, 0xbow’s approval service and 0xbow’s relayer.
+      </p>
+      <p class="lede">
+        This page connects directly on purpose, and only when you press “Measure directly”. Its own
+        policy allows exactly four outside hosts: the echo service api.ipify.org, the BNB Chain RPC,
+        0xbow’s approval service and 0xbow’s relayer. The wallet page’s policy allows none of them, so
+        the wallet can only reach them through Nym.
+      </p>
+      <div id="root">
+        <p class="lede">Loading the check. If this stays here, <a href="/measure.html">reload the page</a>.</p>
+      </div>
+    </main>
+    <script type="module" src="/src/measure/main.tsx"></script>
+  </body>
+</html>

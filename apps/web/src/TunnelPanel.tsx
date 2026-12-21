@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Elapsed } from "./Elapsed";
-import { clock, count, seconds } from "./format";
+import { clock, count, plainReason, seconds } from "./format";
 import type { Cover, TunnelState } from "./net/tunnel";
 import { tunnel } from "./net/tunnel";
 
@@ -163,10 +163,3 @@ function OpenFacts({ state }: { state: Extract<TunnelState, { phase: "open" }> }
   );
 }
 
-function plainReason(reason: string): string {
-  if (reason === "exit_silent") return "the Nym exit stopped answering.";
-  if (reason.startsWith("task_")) return "the Nym client stopped.";
-  if (reason.includes("did not download")) return "the Nym client took too long to download.";
-  if (/timed out|in time/i.test(reason)) return "no gateway answered in time.";
-  return "it could not connect.";
-}

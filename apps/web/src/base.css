@@ -846,3 +846,39 @@ a {
     transition: none !important;
   }
 }
+
+/* The routing report's live bypass check: the browser's verdict, in words and colour. */
+.bypass {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  max-inline-size: 38rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--hand);
+  border-radius: 0.875rem;
+  background: var(--glass);
+}
+
+.bypass h3 {
+  margin: 0;
+  font: 700 1.0625rem/1.4 var(--read);
+}
+
+.bypass p {
+  margin: 0;
+  color: var(--dusk);
+}
+
+.bypass .bypass-result[data-kind="refused"] {
+  color: var(--tide);
+  font-weight: 700;
+}
+
+.bypass .bypass-result:is([data-kind="sent"], [data-kind="unclear"]) {
+  color: var(--doused);
+  font-weight: 700;
+}
+
+.bypass .host {
+  white-space: nowrap;
+}

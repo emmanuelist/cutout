@@ -1,5 +1,16 @@
 import { GATEWAYS, NYM_DIRECTORY } from "./net/gateways.ts";
 
+/**
+ * The routing check (measure.html) also connects directly to these, and only these, to compare
+ * with Nym (D-029). The wallet page never allows them. src/measure/flows.ts is tested to match.
+ */
+export const MEASURE_ORIGINS = [
+  "https://api.ipify.org",
+  "https://bsc-rpc.publicnode.com",
+  "https://api-v2.0xbow.io",
+  "https://relayer-v2-prod-149184580131.us-east1.run.app",
+] as const;
+
 // The one Content-Security-Policy for Cutout. The preview server sends it, the hosting config
 // sends it in production, and e2e/csp.spec.ts fails if the served header differs from it.
 //
@@ -24,3 +35,17 @@ export const CSP_DIRECTIVES = {
 export const CSP = Object.entries(CSP_DIRECTIVES)
   .map(([directive, sources]) => `${directive} ${sources.join(" ")}`)
   .join("; ");
+
+/** The routing check's policy: the wallet's, plus direct connections to the measured hosts only. */
+export const MEASURE_CSP = Object.entries({
+  ...CSP_DIRECTIVES,
+  "connect-src": [...CSP_DIRECTIVES["connect-src"], ...MEASURE_ORIGINS],
+})
+  .map(([directive, sources]) => `${directive} ${sources.join(" ")}`)
+  .join("; ");
+
+/** The routing check's one served path; vercel.json gives it MEASURE_CSP and every other path CSP. */
+export const MEASURE_PATH = "/measure.html";
+
+/** The policy for a served path (query string ignored): the routing check's, or the wallet's. */
+export const cspFor = (path: string) => (path.split("?")[0] === MEASURE_PATH ? MEASURE_CSP : CSP);

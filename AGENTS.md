@@ -90,7 +90,8 @@ These are what make the claim true. Breaking one breaks the product.
 - **One network path.** Every request (RPC, ASP, relayer, circuit files) goes through one routed fetch:
   `mixFetch` for outside hosts, same-origin for our own static files. Nothing else calls `fetch`.
   viem uses `http(url, { fetchFn })`; the SDK gets `.withHttpClient()`, `.withRpcInteractor()` and
-  `.withAspDataProvider()` (never also `aspUrl`).
+  `.withAspDataProvider()` (never also `aspUrl`). The one exception is the separate routing-check
+  page, `/measure.html`, which connects directly to four named hosts, on request, to compare (D-029).
 - **Strict CSP, enforced, tested.** `default-src 'none'; script-src 'self' 'wasm-unsafe-eval';
   worker-src 'self' blob:; connect-src 'self' https://validator.nymtech.net wss://<pinned gateways>`; no
   `unsafe-inline`, no `unsafe-eval`. Test it in enforce mode only (Chrome hides worker violations

@@ -1,7 +1,9 @@
 import { useState, useSyncExternalStore } from "react";
 import { Elapsed } from "./Elapsed";
 import { clock, seconds } from "./format";
+import { tryDirect, type BypassResult } from "./net/bypassCheck";
 import { GATEWAYS, NYM_DIRECTORY } from "./net/gateways";
+import { BSC_RPC } from "./net/probe";
 import { LIMIT, requestLog, type RequestLog, type RequestRecord } from "./net/requestLog";
 import { tunnel, type GatewayAttempt, type Tunnel } from "./net/tunnel";
 
@@ -30,6 +32,11 @@ export function RoutingReport({ log = requestLog, via = tunnel }: Props) {
         Cutout cannot see inside the Nym client, so it lists the directory and gateways each time it
         tells the client to connect. Your browser blocks direct connections to everything except
         this site, the directory and {GATEWAYS.length} entry gateways.
+      </p>
+      <BypassCheck />
+      <p>
+        To see what the tunnel changes, the <a href="/measure.html">routing check</a> compares the IP an
+        echo service sees, and the time of three wallet requests, with and without Nym.
       </p>
     </section>
   );
@@ -168,3 +175,46 @@ function Direct({ attempts }: { attempts: readonly GatewayAttempt[] }) {
 
 const used = (at: number, times: number) =>
   times === 1 ? clock(at) : `${String(times)} times, last at ${clock(at)}`;
+
+/** Try to skip the tunnel, on demand, and show what the browser did with the request. */
+function BypassCheck({ check = tryDirect }: { check?: () => Promise<BypassResult> }) {
+  const [result, setResult] = useState<BypassResult | "trying">();
+  const host = new URL(BSC_RPC).host;
+  return (
+    <div className="bypass" role="group" aria-labelledby="bypass-title">
+      <h3 id="bypass-title">Try to skip the tunnel</h3>
+      <p>
+        Sends one plain request straight to <span className="host">{host}</span>, the way a wallet without Cutout would. Your browser
+        should refuse it before anything leaves.
+      </p>
+      <button
+        type="button"
+        className="quiet"
+        disabled={result === "trying"}
+        onClick={() => {
+          setResult("trying");
+          void check().then(setResult);
+        }}
+      >
+        {result === "trying" ? "Trying…" : result ? "Try again" : "Try a direct request"}
+      </button>
+      {result && result !== "trying" && (
+        <p role="status" className="bypass-result" data-kind={result.kind}>
+          {result.kind === "refused" ? (
+            <>
+              Refused by your browser ({result.directive}). Nothing left this page, so{" "}
+              <span className="host">{host}</span> saw nothing.
+            </>
+          ) : result.kind === "sent" ? (
+            <>
+              It went through: <span className="host">{host}</span> answered {result.status} and saw your IP. Do not
+              use Cutout until this is fixed.
+            </>
+          ) : (
+            "The request failed, but your browser did not report a refusal, so this cannot be counted as blocked."
+          )}
+        </p>
+      )}
+    </div>
+  );
+}

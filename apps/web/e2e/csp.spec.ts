@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { CSP } from "../src/csp.ts";
+import { CSP, MEASURE_CSP, MEASURE_ORIGINS, MEASURE_PATH } from "../src/csp.ts";
 
 // Runs against the production build (vite preview) or a deployed origin (CUTOUT_URL), always
 // with the policy enforced. Chrome hides Web Worker violations from report-only mode, so this
@@ -65,5 +65,46 @@ test("a direct request to an outside host is blocked and never leaves the page",
   }, outside);
   expect(outcome).toBe("blocked");
   expect(leaked).toEqual([]);
+  expect(await violations()).toContainEqual({ directive: "connect-src", blockedURI: outside });
+});
+
+test("the routing report's own check shows the browser refusing a direct request", async ({ page }) => {
+  const leaked: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().startsWith("https://bsc-rpc.publicnode.com")) leaked.push(request.url());
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try a direct request" }).click();
+  await expect(page.getByText(/^Refused by your browser \(connect-src\)\. Nothing left this page/)).toBeVisible();
+  expect(leaked).toEqual([]);
+});
+
+test("the routing check carries its own policy, which only adds the four measured hosts", async ({ page }) => {
+  const violations = await collectViolations(page);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const response = await page.goto(MEASURE_PATH);
+  expect(response?.status()).toBe(200);
+  expect(response?.headers()["content-security-policy"]).toBe(MEASURE_CSP);
+  for (const origin of MEASURE_ORIGINS) expect(CSP).not.toContain(origin);
+  await expect(page.getByRole("button", { name: "Measure directly" })).toBeVisible();
+  // Loading it connects to nothing outside: only pressing "Measure directly" does.
+  expect(await violations()).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("the routing check still blocks any host it does not measure", async ({ page }) => {
+  const violations = await collectViolations(page);
+  await page.goto(MEASURE_PATH);
+  const outside = "https://example.com/";
+  const outcome = await page.evaluate(async (url) => {
+    try {
+      await fetch(url);
+      return "sent";
+    } catch {
+      return "blocked";
+    }
+  }, outside);
+  expect(outcome).toBe("blocked");
   expect(await violations()).toContainEqual({ directive: "connect-src", blockedURI: outside });
 });
