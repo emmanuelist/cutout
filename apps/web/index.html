@@ -72,7 +72,7 @@
               <td>No</td>
             </tr>
             <tr>
-              <th scope="row">Nym entry gateway<small>Passes on sealed packets it cannot read.</small></th>
+              <th scope="row">Nym entry gateway<small>Passes on encrypted packets it cannot read.</small></th>
               <td data-sees="ip"><span class="mark-seen">Sees it</span></td>
               <td>No</td>
             </tr>
@@ -100,6 +100,17 @@
           leaves. If the tunnel drops, Cutout sends nothing and says so; it never falls back to a direct
           connection. The routing report in the app lists every wallet request and every direct
           connection as it happens.
+        </p>
+        <h3 class="track">Why not a VPN, or Privacy Pools’ own Tor setting?</h3>
+        <p>
+          A VPN hides your IP from the services, but the VPN company sees your IP and every service you
+          reach, so one company holds both. In a mixnet no single node sees both ends. Privacy Pools’
+          own app has a “Connect with Tor” setting, off by default, which its published descriptions say
+          routes the app’s RPC calls
+          (<a href="https://www.bankless.com/read/crypto-privacy-expands-to-the-network-layer">Bankless</a>,
+          <a href="https://ethereum.github.io/anon-rpc/adopters/">anon-rpc adopters</a>). Cutout routes the
+          approval service and the relayer too, from the first request, and the browser refuses any
+          connection that skips the tunnel.
         </p>
       </section>
 
@@ -160,8 +171,8 @@
         <article class="answer">
           <h4>Show the check that detects or prevents an accidental routing bypass.</h4>
           <p>
-            Prevented three times over. The browser enforces a security policy that refuses any other
-            host. The linter forbids <code>fetch</code>, <code>XMLHttpRequest</code>,
+            Prevented in the browser: it enforces a security policy that refuses any other host. Checked
+            in the code: the linter forbids <code>fetch</code>, <code>XMLHttpRequest</code>,
             <code>WebSocket</code> and <code>EventSource</code> in the app’s code; only the network
             folder and the routing check may use them, each with its reason written beside it. Browser tests
             check that the served policy is exact and that a direct request is refused. Detected live: the
@@ -207,8 +218,8 @@
             On BNB Chain, through Nym, the wallet reads the pool’s history, rebuilds both of its trees and
             accepts them only after PoolVault and Keystore confirm the roots onchain. It reads a wallet’s
             balance and the pool’s minimum deposit, and searches the pool from a recovery phrase. No
-            money has moved on BNB Chain yet: deposits, private withdrawals, take-backs, sending and
-            restore are proven on Ethereum’s Sepolia test network, with the same code.
+            money has moved on BNB Chain yet: deposits, private withdrawals, taking a deposit back,
+            sending and restore are proven on Ethereum’s Sepolia test network, with the same code.
           </p>
           <p class="checks">
             Check: <a href="https://github.com/emmanuelist/cutout/blob/main/docs/EVIDENCE.md">E-010, E-020</a> ·
@@ -232,7 +243,7 @@
         <article class="answer">
           <h4>Use the Privacy Pools v2 TypeScript SDK for at least one core operation: deposit, transfer, withdrawal, swap, or yield.</h4>
           <p>
-            Deposit, relayed withdrawal and take-back (ragequit), with SDK 1.2.0. A pool session is built
+            Deposit, relayed withdrawal and ragequit (taking a deposit back to the address that made it, which needs no approval), with SDK 1.2.0. A pool session is built
             with the SDK’s own hooks for HTTP, RPC and approval data, so every one of its requests goes
             over Nym. Before a withdrawal is sent, the relayer’s quote is checked with the SDK’s fee and
             payout checks. Restore finds a wallet’s deposits with the SDK’s note discovery, and the wallet’s
@@ -267,9 +278,10 @@
         <article class="answer">
           <h4>Make the private flow easy to complete.</h4>
           <p>
-            The wallet is one route of seven stops, Tunnel, Wallet, Fund, Deposit, Approval, Withdraw,
-            Received, with one step raised at a time and chosen from where your money is. Withdrawing needs
-            no browser wallet: the app’s own keys stay sealed on your device.
+            The wallet lays out the whole flow as seven steps, Tunnel, Wallet, Fund, Deposit, Approval,
+            Withdraw, Received, and works out which one you are at from where your money is, so the next
+            action is the one in front of you. Withdrawing needs no browser wallet: the app’s own keys
+            stay on your device, encrypted with your password.
           </p>
         </article>
       </section>
@@ -280,6 +292,9 @@
           <li><strong>The deposit is public.</strong> It comes from your wallet’s address, and whoever funded that address is linked to it on the chain.</li>
           <li><strong>Amounts and timing.</strong> An unusual amount withdrawn soon after a deposit can be matched by anyone watching the chain. Cutout does not hide amounts or timing.</li>
           <li><strong>The first hops see your IP.</strong> This site, Nym’s directory and the entry gateway see it, but none of them sees a wallet request.</li>
+          <li><strong>Your connection’s rhythm, by default.</strong> Without constant cover traffic, which is off unless you turn it on, someone watching your own internet line can tell when you send a request, though not what or where. Turning it on needs about 98 KB/s of upload.</li>
+          <li><strong>You trust the code this site serves.</strong> The page’s own code decides where requests go, so a changed build could send them directly. The footer names the commit each page was built from, but your browser cannot check that the code matches it.</li>
+          <li><strong>The proving files come from this site.</strong> Every visitor downloads them when the page loads. If one did not finish, Cutout stops before a withdrawal instead of fetching it then, which would tell this site when you withdraw.</li>
           <li><strong>The Nym exit sees which services you reach,</strong> and the name lookups go through it; it does not see your IP.</li>
           <li><strong>The tunnel can fail.</strong> In live runs some exits stopped answering. Cutout then sends nothing and says so; you open the tunnel again.</li>
           <li><strong>The network layer only.</strong> Cutout uses Privacy Pools’ circuits as published and does not change the proof system.</li>

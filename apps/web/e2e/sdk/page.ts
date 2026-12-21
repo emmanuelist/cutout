@@ -25,6 +25,8 @@ import { routedFetch } from "../../src/net/routedFetch";
 import { RoutedHttpClient } from "../../src/net/sdkHttpClient";
 import { readyTakeBack } from "../../src/wallet/takeBack";
 import { readyWithdrawal } from "../../src/wallet/withdraw";
+import { CIRCUIT_FILES } from "../../src/circuitFiles";
+import { downloadAhead } from "../../src/net/sameOrigin";
 import { depositAndKeys } from "../../src/wallet/takeBack.fixture";
 
 // Test page for e2e/sdk.spec.ts: the real SDK, the real BSC addresses (docs/CONTEXT.md) and the
@@ -202,6 +204,9 @@ export type SdkTest = {
   proveTakeBack: typeof proveTakeBack;
   proveWithdrawal: typeof proveWithdrawal;
 };
+// As the app does on load: a withdrawal proves only with files this download got (D-032).
+void downloadAhead(CIRCUIT_FILES);
+
 (globalThis as unknown as { sdkTest: SdkTest }).sdkTest = {
   createSession,
   proveDeposit,

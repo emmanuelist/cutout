@@ -1,6 +1,6 @@
 import { toHex } from "viem";
 import { SelfHostedCircuits } from "../circuits";
-import { ownFile } from "../net/sameOrigin";
+import { heldFile } from "../net/sameOrigin";
 import { placeLeaves, SnapshotUnreadable } from "../pool/trees";
 import {
   COMMITMENT_LEAF_TAG,
@@ -144,8 +144,11 @@ export async function readyWithdrawal(
       const { noteSecret, value, label } = change;
       const noteData = [notes.generateNoteData({ noteSecret, value, tokenId, label }, keys.viewingPublicKey)];
       const context = new EvmContextHashService().computeTransactContext(params, noteData);
+      // Checked here, not inside the SDK, which would hide why the file was refused.
+      await Promise.all(["transact_1x1.wasm", "groth16_pkey.zkey"].map((file) => heldFile(`/circuits/transact_1x1/${file}`)));
       const proofs = new ProofService({
-        circuitArtifacts: new SelfHostedCircuits(ownFile),
+        // Only files the page already downloaded: a fetch now would time the withdrawal for this site.
+        circuitArtifacts: new SelfHostedCircuits(heldFile),
         groth16Prover: new Groth16Prover(),
       });
       const proof = await proofs.proveTransact(await witnessFor(change, total, context), 1, 1);

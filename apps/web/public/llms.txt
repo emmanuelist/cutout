@@ -2,20 +2,20 @@
 
 > No server sees both your IP and your withdrawal. Cutout — a Privacy Pools wallet for BNB Chain that sends every wallet request over the Nym mixnet.
 
-A Privacy Pools withdrawal pays a new address without naming the deposit it came from. Your IP can still tie the two together: the chain's RPC, the approval service and the relayer each see the address of whoever asks. Cutout sends every one of those requests through the Nym mixnet, so they see a Nym exit instead of you. The browser enforces it: the page's security policy lets the wallet connect only to this site, Nym's directory and four Nym entry gateways. If the tunnel drops, Cutout sends nothing and says so.
+A Privacy Pools withdrawal pays a new address without naming the deposit it came from. Your IP can still tie the two together: the chain's RPC, the approval service and the relayer each see the address of whoever asks. Cutout sends every one of those requests through the Nym mixnet, so they see a Nym exit instead of you. The browser enforces it: the page's security policy lets the wallet connect only to this site, Nym's directory and four Nym entry gateways. If the tunnel drops, Cutout sends nothing and says so. Unlike a VPN, no single operator sees both your IP and the services you reach; unlike Privacy Pools' own off-by-default Tor setting, which is described as covering RPC calls, Cutout routes the approval service and relayer too, from the first request.
 
-Status: the full private flow (deposit, approval, a relayed withdrawal to a new address, take-back, restore from the recovery phrase) is proven on Ethereum's Sepolia test network, over Nym. On BNB Chain the wallet reads the pool, checks its roots onchain and reads balances, through Nym; no money has moved on BNB Chain yet. Not audited.
+Status: the full private flow (deposit, approval, a relayed withdrawal to a new address, ragequit to take a deposit back, restore from the recovery phrase) is proven on Ethereum's Sepolia test network, over Nym. On BNB Chain the wallet reads the pool, checks its roots onchain and reads balances, through Nym; no money has moved on BNB Chain yet. Not audited.
 
 ## Use it
 
-- [The app](https://cutout-zeta.vercel.app/): the lens scene, the tunnel, the wallet and the live routing report
+- [The app](https://cutout-zeta.vercel.app/): an animation of requests crossing the mixnet, the tunnel, the wallet and the live routing report
 - [Routing check](https://cutout-zeta.vercel.app/measure.html): the IP an echo service sees, and the time of three wallet requests, with and without Nym
 
 ## How it works and what it proves
 
 - [Who sees what](https://cutout-zeta.vercel.app/#how): each party, and whether it can see your IP or your withdrawal
 - [The judging lines, answered](https://cutout-zeta.vercel.app/#proof): each BNB Privacy Hackathon requirement for the Nym and Privacy Pools tracks, quoted, with its answer and proof
-- [What could still leak](https://cutout-zeta.vercel.app/#limits): the public deposit, amounts and timing, the first hops, the Nym exit, tunnel failures
+- [What could still leak](https://cutout-zeta.vercel.app/#limits): the public deposit, amounts and timing, request timing without cover traffic, trust in the served code, the first hops, the Nym exit, tunnel failures
 
 ## Source and evidence
 

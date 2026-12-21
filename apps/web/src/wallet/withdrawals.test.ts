@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PendingNote } from "../sdk";
+import { NotDownloaded } from "../net/sameOrigin";
 import { ListUnconfirmed, ProofFailed } from "./deposits";
 import {
   NotApproved,
@@ -147,6 +148,17 @@ describe("Withdrawals", () => {
       expect(withdrawals.state.offer).toBeDefined();
       expect(disk.saved).toEqual([]);
     }
+  });
+
+  it("stops before proving when a proving file was not downloaded at page load, and sends nothing", async () => {
+    const relay = vi.fn(() => Promise.resolve());
+    const { withdrawals, disk } = await offered({
+      price: { prove: () => Promise.reject(new NotDownloaded("/circuits/transact_1x1/groth16_pkey.zkey")), relay },
+    });
+    await withdrawals.confirm();
+    expect(withdrawals.state.problem).toBe("files-missing");
+    expect(relay).not.toHaveBeenCalled();
+    expect(disk.saved).toEqual([]);
   });
 
   it("finds a withdrawal whose answer was lost, and never hands it over twice", async () => {

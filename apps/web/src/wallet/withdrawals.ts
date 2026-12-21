@@ -1,5 +1,6 @@
 import type { Hex } from "viem";
 import type { PendingNote } from "../sdk";
+import { NotDownloaded } from "../net/sameOrigin";
 import { ListUnconfirmed, oneTabAtATime, ProofFailed, type SentTransaction } from "./deposits";
 import type { Proven } from "./withdraw";
 
@@ -73,6 +74,8 @@ export type WithdrawProblem =
   | "list-unconfirmed"
   | "not-approved"
   | "proof"
+  /** A proving file was not downloaded when the page loaded, and is not fetched now. */
+  | "files-missing"
   | "too-much"
   | "fee-rose"
   | "unsaved"
@@ -362,6 +365,7 @@ async function before<T>(work: Promise<T>): Promise<T> {
     if (error instanceof NotApproved) throw new Stop("not-approved", error);
     if (error instanceof ListUnconfirmed) throw new Stop("list-unconfirmed", error);
     if (error instanceof RelayRefused) throw new Stop("refused", error);
+    if (error instanceof NotDownloaded) throw new Stop("files-missing", error);
     throw new Stop(error instanceof ProofFailed ? "proof" : "unreachable", error);
   }
 }

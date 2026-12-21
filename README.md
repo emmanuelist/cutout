@@ -23,12 +23,22 @@ exit instead of you.
 |---|---|---|
 | This site (static files, no server code) | sees it | no |
 | Nym's directory, validator.nymtech.net | sees it | no |
-| Nym entry gateway (sealed packets) | sees it | no |
+| Nym entry gateway (encrypted packets) | sees it | no |
 | Nym mix nodes | no | no |
 | Nym exit | no | only which service |
 | BNB Chain RPC, 0xbow's approval service, 0xbow's relayer | no, they see a Nym exit | sees it |
 
 No row has both.
+
+### Why not a VPN, or Privacy Pools' own Tor setting?
+
+A VPN hides your IP from the services, but the VPN company sees your IP and every service you reach, so
+one company holds both. In a mixnet no single node sees both ends. Privacy Pools' own app has a "Connect
+with Tor" setting, off by default, which its published descriptions say routes the app's RPC calls
+([Bankless](https://www.bankless.com/read/crypto-privacy-expands-to-the-network-layer),
+[anon-rpc adopters](https://ethereum.github.io/anon-rpc/adopters/)). Cutout routes the approval service
+and the relayer too, from the first request, and the browser refuses any connection that skips the
+tunnel.
 
 ## The judging lines, answered
 
@@ -84,7 +94,7 @@ Recorded on 2026-12-21 without constant cover traffic, the default ([E-022](docs
 On BNB Chain, through Nym, the wallet reads the pool's history, rebuilds both of its trees and accepts
 them only after PoolVault and Keystore confirm the roots onchain (E-010). It reads a wallet's balance and
 the pool's minimum deposit, and searches the pool from a recovery phrase (E-020). No money has moved on
-BNB Chain yet: deposits, private withdrawals, take-backs, sending and restore are proven on Ethereum's
+BNB Chain yet: deposits, private withdrawals, taking a deposit back, sending and restore are proven on Ethereum's
 Sepolia test network, with the same code (E-013 to E-021).
 
 #### Use of the BNB stack (20%)
@@ -97,7 +107,8 @@ address was checked onchain against the deployment's own records ([docs/CONTEXT.
 
 #### Use the Privacy Pools v2 TypeScript SDK for at least one core operation: deposit, transfer, withdrawal, swap, or yield.
 
-Deposit, relayed withdrawal and take-back (ragequit), with SDK 1.2.0, vendored unmodified from
+Deposit, relayed withdrawal and ragequit (taking a deposit back to the address that made it, which needs
+no approval), with SDK 1.2.0, vendored unmodified from
 `0xbow-io/privacy-pools-v2-monorepo` at `c06c4b9` (CI checks the source tree hash).
 
 - A pool session is built with the SDK's own hooks for HTTP, RPC and approval data, so every one of its
@@ -124,9 +135,10 @@ talks to. What could still leak is [listed below](#what-could-still-leak).
 
 #### Make the private flow easy to complete.
 
-The wallet is one route of seven stops, Tunnel, Wallet, Fund, Deposit, Approval, Withdraw, Received,
-with one step raised at a time and chosen from where your money is (D-026). Withdrawing needs no browser
-wallet: the app's own keys stay sealed on your device (D-018).
+The wallet lays out the whole flow as seven steps, Tunnel, Wallet, Fund, Deposit, Approval, Withdraw,
+Received, and works out which one you are at from where your money is, so the next action is the one in
+front of you (D-026). Withdrawing needs no browser wallet: the app's own keys stay on your device,
+encrypted with your password (D-018).
 
 ## What could still leak
 
@@ -136,6 +148,9 @@ wallet: the app's own keys stay sealed on your device (D-018).
   watching the chain. Cutout does not hide amounts or timing.
 - **The first hops see your IP.** This site, Nym's directory and the entry gateway see it, but none of
   them sees a wallet request.
+- **Your connection's rhythm, by default.** Without constant cover traffic, which is off unless you turn it on, someone watching your own internet line can tell when you send a request, though not what or where. Turning it on needs about 98 KB/s of upload.
+- **You trust the code this site serves.** The page's own code decides where requests go, so a changed build could send them directly. The footer names the commit each page was built from, but your browser cannot check that the code matches it.
+- **The proving files come from this site.** Every visitor downloads them when the page loads. If one did not finish, Cutout stops before a withdrawal instead of fetching it then, which would tell this site when you withdraw.
 - **The Nym exit sees which services you reach,** and the name lookups go through it; it does not see
   your IP.
 - **The tunnel can fail.** In live runs some exits stopped answering. Cutout then sends nothing and says
@@ -161,6 +176,7 @@ Cutout deploys no contracts. It uses 0xbow's Privacy Pools v2 deployments:
 | Entrypoint | `0x3191ED61Bc961667f368600caf147F08CffA2559` |
 | PoolVault | `0x4DECEef285a24CA05999870887C895042731D7cB` |
 | Keystore | `0x5b8883a2F8339560d8ebFeaabf93Ce4e7056c4cA` |
+| Relay contract (the linked withdrawal was sent to it) | `0x87a5BFbAd7cA6B1FF3d9E631877B5930f17C24B0` |
 
 ## Run it
 

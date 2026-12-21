@@ -323,6 +323,10 @@ const PROBLEMS: Record<WithdrawProblem, { title: string; help: string }> = {
     title: "The proof was not finished.",
     help: `Your device could not make the proof in time, so nothing was sent. ${SAFE} Close other tabs and try again.`,
   },
+  "files-missing": {
+    title: "The proving files did not finish downloading.",
+    help: `Every visit downloads them when the page loads, and this one did not finish, so nothing was sent. Fetching one now would tell this site when you withdraw. ${SAFE} Reload the page, wait a minute, then withdraw.`,
+  },
   "too-much": {
     title: "That leaves too little for the fee.",
     help: `The relayer’s fee comes out of the same deposit. ${SAFE} Enter a smaller amount.`,
