@@ -4,7 +4,7 @@ Last verified: 2026-12-21 (live runs on Sepolia and, without moving money, on BN
 
 **Thesis:** No server sees both your IP and your withdrawal.
 **Milestone:** M0 and M1 done 2026-12-20; now in M2 · Core claim (checkpoint 2027-01-06 11:39 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
-**Next action:** the landing page (static, readable without JavaScript: the rubric lines answered with proof links, README, llms.txt, link-preview image); then, with the builder's go-ahead and the figures stated, the first real deposit on BNB Chain (docs/PLAN.md, M2); otherwise the rest of M3: the second item, no flat surface, compared side by side with the best products in the category (docs/PLAN.md). No real-phone walk-through (D-028). Tunnel watchdog: D-027. Networks: D-025. Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Withdrawing: D-022. Sending: D-023. Restore: D-024. Design: D-011, D-017, D-021, `docs/DESIGN.md`.
+**Next action:** a cold read of the page and README as an AI screen would (`/benchmark judge`); then, with the builder's go-ahead and the figures stated, the first real deposit on BNB Chain (docs/PLAN.md, M2); otherwise the rest of M3: the second item, no flat surface, compared side by side with the best products in the category (docs/PLAN.md). No real-phone walk-through (D-028). Tunnel watchdog: D-027. Networks: D-025. Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Withdrawing: D-022. Sending: D-023. Restore: D-024. Design: D-011, D-017, D-021, `docs/DESIGN.md`.
 **Blocked on:** nothing
 
 ## Works (verified 2026-12-20)
@@ -43,7 +43,7 @@ Last verified: 2026-12-21 (live runs on Sepolia and, without moving money, on BN
 ## Broken or unverified
 
 - Deposits, withdrawals, sending and restore are proven on Sepolia; on BNB Chain only what moves no money is (E-020). The BNB Chain relayer's real quote: not taken yet. A tunnel that goes silent is now closed within about 2½ minutes (D-027, E-021); a download that stalls while the tunnel still answers small reads still waits out its own limit (up to 15 minutes). Its "Source" link 404s for visitors until the repo is public (D-008).
-- No link-preview image yet. Lens scene on a phone: 56 frames/s with the tunnel closed (E-017); with it open, unmeasured.
+- Lens scene on a phone: 56 frames/s with the tunnel closed (E-017); with it open, unmeasured.
 - The app uses the SDK to read and check the pool; it also proves and sends Sepolia deposits and withdrawals. The pool read, a deposit and a withdrawal on a phone: unverified. Proofs on phones, Safari and Firefox: unverified.
 - The tunnel can drop or fail to connect (2 of 3 live approval runs on 2026-12-20, cause not proven); the app then sends nothing and the user reopens it.
 - The full tunnel opens but its requests time out on a line with less than about 98 KB/s of upload (E-008). The app then suggests the lighter tunnel. Full mode on a phone: unverified.

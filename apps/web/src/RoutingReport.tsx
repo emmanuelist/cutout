@@ -20,7 +20,7 @@ export function RoutingReport({ log = requestLog, via = tunnel }: Props) {
   const attempts = useSyncExternalStore(via.subscribe, () => via.attempts);
 
   return (
-    <section className="report" aria-labelledby="report-title">
+    <section id="report" className="report" aria-labelledby="report-title">
       <h2 id="report-title">Routing report</h2>
       <p>
         Every wallet request since you loaded this page, written down by the code that sends it. The

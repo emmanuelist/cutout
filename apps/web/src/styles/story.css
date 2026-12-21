@@ -1,0 +1,365 @@
+/* The site around the app: the header, the static sections after it, and the footer. They are plain
+   HTML, readable before any script runs, in the same world as the app (D-011). Read mode: the type
+   and the two colours of the claim carry it, not surfaces. */
+
+header.site,
+footer.site {
+  max-inline-size: 80rem;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 3rem);
+}
+
+header.site {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1.5rem;
+  padding-block: 0.75rem 0;
+}
+
+header.site .mark {
+  margin: 0;
+  color: var(--text);
+  text-decoration: none;
+}
+
+header.site nav {
+  display: flex;
+  flex-wrap: wrap;
+  margin-inline-start: -0.75rem;
+}
+
+header.site nav a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  padding-inline: 0.75rem;
+  color: var(--dusk);
+  font-size: 0.9375rem;
+  text-decoration: none;
+  text-underline-offset: 0.3em;
+}
+
+header.site nav a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* On a phone the links sit under the name, one row, so the claim still opens the first screen. */
+@media (width < 40rem) {
+  header.site nav {
+    inline-size: 100%;
+    margin-inline-start: -0.5rem;
+  }
+
+  header.site nav a {
+    padding-inline: 0.5rem;
+  }
+}
+
+/* Each section opens on a rule, like the routing report above it. */
+.story {
+  display: grid;
+  gap: 1.25rem;
+  container-type: inline-size;
+  margin-block: clamp(3rem, 9vw, 6rem) 0;
+  padding-block-start: clamp(1.25rem, 3vw, 2rem);
+  border-block-start: 1px solid var(--rule);
+  scroll-margin-block-start: 1rem;
+}
+
+.story h2 {
+  margin: 0;
+  font: 600 clamp(2.25rem, 1.8rem + 2vw, 3.5rem) / 1 var(--voice);
+}
+
+.story > p {
+  max-inline-size: 40rem;
+  margin: 0;
+  color: var(--dusk);
+  text-wrap: pretty;
+}
+
+.story > .story-lede {
+  color: var(--text);
+  font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.1875rem);
+}
+
+.story code {
+  font: 0.9375em var(--value);
+}
+
+/* Who sees what: the claim as a table. Amber marks what sees your IP, tide what sees the withdrawal;
+   every mark also has words. */
+.sees {
+  inline-size: 100%;
+  max-inline-size: 60rem;
+  border-collapse: collapse;
+}
+
+.sees caption {
+  padding-block-end: 0.5rem;
+  font-weight: 700;
+  text-align: start;
+}
+
+.sees :is(th, td) {
+  padding: 0.875rem 1.5rem 0.875rem 0;
+  border-block-end: 1px solid var(--rule);
+  font-weight: 400;
+  text-align: start;
+  vertical-align: top;
+}
+
+.sees thead th {
+  color: var(--dusk);
+  font-size: 0.9375rem;
+}
+
+.sees thead .col-ip {
+  color: var(--amber);
+}
+
+.sees thead .col-out {
+  color: var(--tide);
+}
+
+.sees tbody th {
+  font-weight: 700;
+}
+
+.sees small {
+  display: block;
+  max-inline-size: 26rem;
+  color: var(--dusk);
+  font: 400 0.9375rem/1.45 var(--read);
+}
+
+.sees td {
+  color: var(--hand);
+  white-space: nowrap;
+}
+
+.sees td[data-sees] {
+  font-weight: 700;
+}
+
+.sees .mark-seen::before {
+  content: "";
+  display: inline-block;
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  margin-inline-end: 0.5rem;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.sees td[data-sees="ip"] {
+  color: var(--amber);
+}
+
+.sees td[data-sees="out"] {
+  color: var(--tide);
+}
+
+/* Narrow: each party is a block, its two answers side by side under it, each labelled. */
+@container (width < 40rem) {
+  .sees,
+  .sees caption,
+  .sees tbody {
+    display: block;
+  }
+
+  .sees thead {
+    display: none;
+  }
+
+  .sees tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem 1rem;
+    padding-block: 0.875rem;
+    border-block-end: 1px solid var(--rule);
+  }
+
+  .sees :is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+
+  .sees tbody th {
+    grid-column: 1 / -1;
+  }
+
+  .sees td {
+    white-space: normal;
+  }
+
+  .sees td::before {
+    display: block;
+    color: var(--dusk);
+    font: 400 0.875rem/1.45 var(--read);
+  }
+
+  .sees td:nth-of-type(1)::before {
+    content: "your IP";
+  }
+
+  .sees td:nth-of-type(2)::before {
+    content: "your withdrawal";
+  }
+}
+
+.verdict-line {
+  margin: 0;
+  font: 600 clamp(1.75rem, 1.5rem + 1.2vw, 2.5rem) / 1.1 var(--voice);
+}
+
+.story > .verdict-line {
+  color: var(--text);
+}
+
+/* The judging lines: each heading is the event's own words, set as a quotation. */
+.story .track {
+  margin: clamp(1rem, 3vw, 2rem) 0 0;
+  font: 600 clamp(1.5rem, 1.35rem + 0.7vw, 2rem) / 1.1 var(--voice);
+}
+
+.answer {
+  display: grid;
+  align-content: start;
+  gap: 0.625rem;
+  max-inline-size: 46rem;
+  padding-inline-start: 1.25rem;
+  border-inline-start: 2px solid var(--hand);
+}
+
+.answer h4 {
+  margin: 0;
+  font: 700 1.0625rem/1.45 var(--read);
+}
+
+.answer h4::before {
+  content: "“";
+  color: var(--dusk);
+}
+
+.answer h4::after {
+  content: "”";
+  color: var(--dusk);
+}
+
+.answer p {
+  margin: 0;
+  color: var(--dusk);
+  text-wrap: pretty;
+}
+
+.answer .checks {
+  color: var(--hand);
+  font-size: 0.9375rem;
+}
+
+.answer .checks a {
+  color: var(--text);
+  text-underline-offset: 0.2em;
+}
+
+.latency {
+  border-collapse: collapse;
+}
+
+.latency caption {
+  padding-block-end: 0.375rem;
+  color: var(--dusk);
+  font-size: 0.9375rem;
+  text-align: start;
+}
+
+.latency :is(th, td) {
+  padding: 0.5rem 1.25rem 0.5rem 0;
+  border-block-end: 1px solid var(--rule);
+  font-weight: 400;
+  text-align: start;
+}
+
+.latency thead th {
+  color: var(--dusk);
+  font-size: 0.875rem;
+}
+
+.latency td {
+  font-family: var(--value);
+  white-space: nowrap;
+}
+
+.latency td:nth-of-type(1) {
+  color: var(--amber);
+}
+
+.latency td:nth-of-type(2) {
+  color: var(--tide);
+}
+
+@container (width < 34rem) {
+  .latency {
+    font-size: 0.875rem;
+  }
+
+  .latency :is(th, td) {
+    padding-inline-end: 0.625rem;
+  }
+}
+
+.limits {
+  display: grid;
+  gap: 0.875rem;
+  max-inline-size: 46rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.limits li {
+  padding-inline-start: 1.25rem;
+  border-inline-start: 2px solid var(--doused);
+  color: var(--dusk);
+}
+
+.limits strong {
+  color: var(--text);
+}
+
+footer.site {
+  padding-block: 0 2rem;
+}
+
+footer.site p {
+  max-inline-size: 46rem;
+  margin: 0;
+}
+
+header.site nav a[aria-current="page"] {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* Wide: answers pair up, so a long section does not run down one narrow column. */
+@media (width >= 68rem) {
+  #proof {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 3rem;
+    row-gap: 2rem;
+  }
+
+  #proof > :not(.answer) {
+    grid-column: 1 / -1;
+  }
+
+  .limits {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 3rem;
+    max-inline-size: none;
+  }
+}

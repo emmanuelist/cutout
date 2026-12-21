@@ -42,7 +42,7 @@ test("the app loads under the policy with no violations", async ({ page }) => {
     "No server sees both your IP and your withdrawal.",
   );
   // React mounted, so the bundled module script ran under script-src 'self'.
-  await expect(page.getByText(/Built from commit/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Routing report" })).toBeVisible();
   expect(await violations()).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -107,4 +107,19 @@ test("the routing check still blocks any host it does not measure", async ({ pag
   }, outside);
   expect(outcome).toBe("blocked");
   expect(await violations()).toContainEqual({ directive: "connect-src", blockedURI: outside });
+});
+
+test("without JavaScript the page still states the claim, answers the judging lines and names its build", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("No server sees both your IP and your withdrawal.");
+  for (const id of ["how", "proof", "limits"]) await expect(page.locator(`#${id} h2`)).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Compare the source IP seen by an echo service with and without the mixnet." }),
+  ).toBeVisible();
+  await expect(page.locator("footer code")).toHaveText(/^([0-9a-f]{7}|unknown)$/);
+  await context.close();
 });

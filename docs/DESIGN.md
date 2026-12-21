@@ -101,3 +101,19 @@ Withdraw and Received it takes the withdrawal side's light (border 38 % tide int
 - An amount breaks between its number and its unit, never inside either (`.facts dd.amount`); other recorded
   values may break anywhere.
 - Tide on the route and the slab means the private side only; a public step never wears it.
+
+### The site around the app (D-030)
+
+Plain HTML, readable before any script runs, in Read mode: type and the claim's two colours carry it,
+not surfaces. No raised slabs here; the step slab stays the wallet's one raised surface.
+
+- **Header:** the mark, then How it works, Proof, Routing check, Source in dusk, 44 px tall. On a phone
+  the links sit in one row under the mark.
+- **Sections** open on a 1px rule with a Truculenta h2, like the routing report.
+- **Who sees what:** a table; "Sees it" is bold with a filled dot, amber in the IP column and tide in the
+  withdrawal column; "No" is hand. Under 40rem each party becomes a block with its two answers side by
+  side, each labelled above. It ends on "No row has both." in Truculenta.
+- **Judging lines:** each quoted line is an Atkinson 700 heading in quotation marks, the answer in dusk
+  beside a 2px hand rule, then a "Check:" line of links. From 68rem the answers pair up in two columns.
+- **What could still leak:** a list, each item beside a 2px doused rule, its lead in bold text colour.
+- **Footer:** static, with the build commit written in at build time.

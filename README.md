@@ -1,0 +1,201 @@
+# Cutout
+
+**No server sees both your IP and your withdrawal.**
+
+Cutout — a Privacy Pools wallet for BNB Chain that sends every wallet request over the Nym mixnet.
+
+- Live app: https://cutout-zeta.vercel.app
+- Routing check (your IP and three wallet requests, with and without Nym): https://cutout-zeta.vercel.app/measure.html
+- Proof for every claim: [docs/EVIDENCE.md](docs/EVIDENCE.md), raw captures in [docs/evidence/](docs/evidence/)
+- Why it is built this way: [docs/DECISIONS.md](docs/DECISIONS.md)
+- The site as plain text: https://cutout-zeta.vercel.app/llms.txt
+
+Built for the BNB Privacy Hackathon (HackQuest), Nym and Privacy Pools tracks.
+
+## The problem
+
+A Privacy Pools withdrawal pays a new address without naming the deposit it came from. Your IP can
+still tie the two together: the chain's RPC, the approval service and the relayer each see the address
+of whoever asks. Cutout sends every one of those requests through the Nym mixnet, so they see a Nym
+exit instead of you.
+
+| Who | Your IP | Your withdrawal |
+|---|---|---|
+| This site (static files, no server code) | sees it | no |
+| Nym's directory, validator.nymtech.net | sees it | no |
+| Nym entry gateway (sealed packets) | sees it | no |
+| Nym mix nodes | no | no |
+| Nym exit | no | only which service |
+| BNB Chain RPC, 0xbow's approval service, 0xbow's relayer | no, they see a Nym exit | sees it |
+
+No row has both.
+
+## The judging lines, answered
+
+Each heading is a requirement or judging line of the event, quoted as published.
+
+### Nym — Network Privacy for Wallets, Apps and Agents
+
+#### List each outbound flow as mixnet or clearnet and explain every clearnet exception.
+
+Every wallet request goes through one function that sends it over Nym or not at all:
+[`routedFetch.ts`](apps/web/src/net/routedFetch.ts). That covers BNB Chain's RPC, 0xbow's approval
+service and 0xbow's relayer; the circuit files come from this site. The app's routing report lists each
+request with its host, route, status and time, recorded by that function, and lists the direct
+connections apart: this site, Nym's directory and the entry gateway, the three a mixnet client has to
+reach directly. Evidence: E-008.
+
+#### Compare the source IP seen by an echo service with and without the mixnet.
+
+The [routing check](https://cutout-zeta.vercel.app/measure.html) asks the echo service api.ipify.org
+for the address it saw, once directly and once through Nym, and says whether they differ. In the
+recorded run they differed. Evidence: [E-022](docs/evidence/E-022-routing-check-light.json). It is the
+only page allowed to connect directly, to four named hosts, and only when you press the button
+(D-029).
+
+#### Show the check that detects or prevents an accidental routing bypass.
+
+- **Prevented by the browser:** an enforced Content-Security-Policy ([`csp.ts`](apps/web/src/csp.ts),
+  served from [`vercel.json`](vercel.json)) lets the wallet connect only to this site, Nym's directory
+  and four Nym entry gateways. No `unsafe-inline`, no `unsafe-eval`.
+- **Prevented by the linter:** `fetch`, `XMLHttpRequest`, `WebSocket` and `EventSource` are forbidden in
+  the app's code; only `src/net/` and the routing check may use them, each with its reason beside it.
+- **Tested:** [`e2e/csp.spec.ts`](apps/web/e2e/csp.spec.ts) checks that the served policy is exact and
+  that a direct request is refused, in CI on every push.
+- **Detected live:** the routing report's "Try a direct request" sends one plain request to the BNB
+  Chain RPC and shows the browser's refusal, or the bypass if it got through
+  ([`bypassCheck.ts`](apps/web/src/net/bypassCheck.ts)).
+
+If the tunnel drops, Cutout sends nothing and says so; it never falls back to a direct connection.
+
+#### Compare latency for at least three real flows with and without the mixnet.
+
+Three requests the wallet makes on BNB Chain, timed three times each way, the middle time shown.
+Recorded on 2026-12-21 with the lighter tunnel ([E-022](docs/evidence/E-022-routing-check-light.json)):
+
+| Request | Directly | Through Nym | Added |
+|---|---|---|---|
+| BNB Chain's latest block | 442 ms | 858 ms | +416 ms |
+| 0xbow's approved-list root | 361 ms | 900 ms | +539 ms |
+| The relayer's fees and limits | 295 ms | 2.84 s | +2.54 s |
+
+#### End-to-end functionality on BNB Chain (25%)
+
+On BNB Chain, through Nym, the wallet reads the pool's history, rebuilds both of its trees and accepts
+them only after PoolVault and Keystore confirm the roots onchain (E-010). It reads a wallet's balance and
+the pool's minimum deposit, and searches the pool from a recovery phrase (E-020). No money has moved on
+BNB Chain yet: deposits, private withdrawals, take-backs, sending and restore are proven on Ethereum's
+Sepolia test network, with the same code (E-013 to E-021).
+
+#### Use of the BNB stack (20%)
+
+BNB Chain is the default network: Privacy Pools v2's production deployment on chain 56, read through
+BNB Chain's RPC, and 0xbow's BNB Chain relayer ([`networks.ts`](apps/web/src/wallet/networks.ts)). Each
+address was checked onchain against the deployment's own records ([docs/CONTEXT.md](docs/CONTEXT.md)).
+
+### Privacy Pools — Private Payments, Swaps, and Yield
+
+#### Use the Privacy Pools v2 TypeScript SDK for at least one core operation: deposit, transfer, withdrawal, swap, or yield.
+
+Deposit, relayed withdrawal and take-back (ragequit), with SDK 1.2.0, vendored unmodified from
+`0xbow-io/privacy-pools-v2-monorepo` at `c06c4b9` (CI checks the source tree hash).
+
+- A pool session is built with the SDK's own hooks for HTTP, RPC and approval data, so every one of its
+  requests goes over Nym ([`networkDeposits.ts`](apps/web/src/wallet/networkDeposits.ts)).
+- Before a withdrawal is sent, the relayer's quote is checked with the SDK's fee and payout checks
+  ([`networkWithdrawals.ts`](apps/web/src/wallet/networkWithdrawals.ts)).
+- Restore finds a wallet's deposits with the SDK's note discovery
+  ([`recovery.ts`](apps/web/src/wallet/recovery.ts)); the wallet's secrets are kept with its encrypted
+  storage ([`keys.ts`](apps/web/src/wallet/keys.ts)).
+
+#### Demonstrate the private flow on BNB Chain mainnet or testnet.
+
+Not yet on BNB Chain. The full private flow (deposit, approval, a withdrawal through 0xbow's relayer to
+a new address, and the rest taken back) runs on Ethereum's Sepolia test network, from the deployed app,
+over Nym. The relayer, not the wallet, sent the withdrawal, and the depositor's address appears nowhere
+in it:
+[the withdrawal on Sepolia](https://sepolia.etherscan.io/tx/0xfa765385386298cc3880b1d961ae7d483c2d09cf70d028bdb2912928a48f9741)
+(E-016).
+
+#### Explain what stays private, what could still leak, and how the design reduces exposure.
+
+Private: which deposit a withdrawal came from, on the chain, and your IP, from every service the wallet
+talks to. What could still leak is [listed below](#what-could-still-leak).
+
+#### Make the private flow easy to complete.
+
+The wallet is one route of seven stops, Tunnel, Wallet, Fund, Deposit, Approval, Withdraw, Received,
+with one step raised at a time and chosen from where your money is (D-026). Withdrawing needs no browser
+wallet: the app's own keys stay sealed on your device (D-018).
+
+## What could still leak
+
+- **The deposit is public.** It comes from your wallet's address, and whoever funded that address is
+  linked to it on the chain.
+- **Amounts and timing.** An unusual amount withdrawn soon after a deposit can be matched by anyone
+  watching the chain. Cutout does not hide amounts or timing.
+- **The first hops see your IP.** This site, Nym's directory and the entry gateway see it, but none of
+  them sees a wallet request.
+- **The Nym exit sees which services you reach,** and the name lookups go through it; it does not see
+  your IP.
+- **The tunnel can fail.** In live runs some exits stopped answering. Cutout then sends nothing and says
+  so; you open the tunnel again.
+- **The network layer only.** Cutout uses Privacy Pools' circuits as published and does not change the
+  proof system.
+- **Not audited.** Proven so far with test money on Sepolia; on BNB Chain only reads.
+
+## Contracts
+
+Cutout deploys no contracts. It uses 0xbow's Privacy Pools v2 deployments:
+
+| BNB Chain (56) | Address |
+|---|---|
+| Entrypoint | `0xca1e072236D231130059eeA6Bfceb7F4e9a1F0C3` |
+| PoolVault | `0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed` |
+| Keystore | `0x6E463391c79b7e1A88eF26E0B023f9A6C9938a71` |
+| ASPRegistry | `0x259C0BEa1d783c202509BD3b2688d23b8AEf58B0` |
+| PrivacyPoolRelay | `0x01a8Fa4dbb60187aD8d3c3d08E7Fb8C14198A461` |
+
+| Sepolia (11155111) | Address |
+|---|---|
+| Entrypoint | `0x3191ED61Bc961667f368600caf147F08CffA2559` |
+| PoolVault | `0x4DECEef285a24CA05999870887C895042731D7cB` |
+| Keystore | `0x5b8883a2F8339560d8ebFeaabf93Ce4e7056c4cA` |
+
+## Run it
+
+Needs Node 26.15.1 and pnpm 12.30.1 (`corepack enable`).
+
+```bash
+git clone https://github.com/emmanuelist/cutout.git
+cd cutout
+pnpm install        # also builds the vendored Privacy Pools SDK
+pnpm dev            # http://localhost:5173
+```
+
+The gate, as CI runs it:
+
+```bash
+pnpm lint --max-warnings=0
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm test:e2e       # Playwright, the policy enforced; installs: pnpm --filter @cutout/web exec playwright install chromium
+```
+
+The live tests use the real Nym network and run only on request, for example
+`NYM_LIVE=light pnpm test:e2e` (see [`apps/web/e2e/`](apps/web/e2e/)).
+
+## Layout
+
+```text
+apps/web        the app: Vite + React, static, no backend
+vendor/pp-sdk   Privacy Pools v2 core-sdk and evm-sdk at c06c4b9 (MIT), unmodified
+spikes/         the feasibility tests that came before the app
+docs/           STATE, PLAN, DECISIONS, EVIDENCE, CONTEXT, DESIGN
+```
+
+## License
+
+GPL-3.0-or-later ([LICENSE](LICENSE)). Cutout ships snarkjs (GPL-3.0) and serves the Privacy Pools
+circuit files (GPL-3.0-or-later); the vendored SDK is MIT and keeps its own notice.

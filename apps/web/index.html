@@ -11,17 +11,271 @@
     <meta property="og:title" content="Cutout" />
     <meta property="og:description" content="No server sees both your IP and your withdrawal." />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://cutout-zeta.vercel.app/" />
+    <meta property="og:image" content="https://cutout-zeta.vercel.app/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Cutout: No server sees both your IP and your withdrawal. Amber light for your IP stops at the first Nym lens; teal light for the withdrawal starts past the exit."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="alternate" type="text/plain" href="/llms.txt" title="Cutout, as plain text" />
     <meta name="referrer" content="no-referrer" />
   </head>
   <body>
+    <header class="site">
+      <a class="mark" href="/">Cutout</a>
+      <nav aria-label="On this site">
+        <a href="#how">How it works</a>
+        <a href="#proof">Proof</a>
+        <a href="/measure.html">Routing check</a>
+        <a href="https://github.com/emmanuelist/cutout">Source</a>
+      </nav>
+    </header>
     <main>
-      <p class="mark">Cutout</p>
       <h1>No server sees both your <span class="sees-ip">IP</span> and your <span class="sees-withdrawal">withdrawal.</span></h1>
       <p class="lede">Cutout — a Privacy Pools wallet for BNB Chain that sends every wallet request over the Nym mixnet.</p>
       <div id="root">
         <p class="lede">Loading the app. If this stays here, your connection dropped part of it: <a href="/">reload the page</a>. No wallet request has been sent.</p>
       </div>
+
+      <section id="how" class="story" aria-labelledby="how-title">
+        <h2 id="how-title">Who sees what</h2>
+        <p class="story-lede">
+          A Privacy Pools withdrawal pays a new address without naming the deposit it came from. Your IP
+          can still tie the two together: the chain's RPC, the approval service and the relayer each see the
+          address of whoever asks. Cutout sends every one of those requests through the Nym mixnet, so
+          they see a Nym exit instead of you.
+        </p>
+        <table class="sees">
+          <caption>Who can see which of the two</caption>
+          <thead>
+            <tr>
+              <th scope="col">Who</th>
+              <th scope="col" class="col-ip">Your IP</th>
+              <th scope="col" class="col-out">Your withdrawal</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">This site<small>Sends the page and its files, the same for everyone. It has no server code.</small></th>
+              <td data-sees="ip"><span class="mark-seen">Sees it</span></td>
+              <td>No</td>
+            </tr>
+            <tr>
+              <th scope="row">Nym’s directory<small>validator.nymtech.net lists the network’s nodes when a tunnel opens.</small></th>
+              <td data-sees="ip"><span class="mark-seen">Sees it</span></td>
+              <td>No</td>
+            </tr>
+            <tr>
+              <th scope="row">Nym entry gateway<small>Passes on sealed packets it cannot read.</small></th>
+              <td data-sees="ip"><span class="mark-seen">Sees it</span></td>
+              <td>No</td>
+            </tr>
+            <tr>
+              <th scope="row">Nym mix nodes<small>Three layers; each sees only the hop before it and the hop after.</small></th>
+              <td>No</td>
+              <td>No</td>
+            </tr>
+            <tr>
+              <th scope="row">Nym exit<small>Opens the connection to the service you asked for.</small></th>
+              <td>No</td>
+              <td>Only which service</td>
+            </tr>
+            <tr>
+              <th scope="row">BNB Chain RPC, 0xbow’s approval service, 0xbow’s relayer<small>The relayer sends your withdrawal to the chain.</small></th>
+              <td>No, they see a Nym exit</td>
+              <td data-sees="out"><span class="mark-seen">Sees it</span></td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="verdict-line">No row has both.</p>
+        <p>
+          The browser enforces it. The page’s security policy lets it connect only to this site, Nym’s
+          directory and four Nym entry gateways, so a request that skips the tunnel is refused before it
+          leaves. If the tunnel drops, Cutout sends nothing and says so; it never falls back to a direct
+          connection. The routing report in the app lists every wallet request and every direct
+          connection as it happens.
+        </p>
+      </section>
+
+      <section id="proof" class="story" aria-labelledby="proof-title">
+        <h2 id="proof-title">The judging lines, answered</h2>
+        <p class="story-lede">
+          Each heading below is a requirement or judging line of the BNB Privacy Hackathon, quoted as
+          published. Under it: what Cutout does, and where to check it.
+        </p>
+
+        <h3 class="track">Nym — Network Privacy for Wallets, Apps and Agents</h3>
+        <article class="answer">
+          <h4>List each outbound flow as mixnet or clearnet and explain every clearnet exception.</h4>
+          <p>
+            Every wallet request goes through one function that sends it over Nym or not at all:
+            BNB Chain’s RPC, 0xbow’s approval service and 0xbow’s relayer. The circuit files come from
+            this site. The app’s routing report lists each request with its host, route, status and time,
+            recorded by that function, and lists the direct connections apart: this site, Nym’s directory
+            and the entry gateway, the three a mixnet client has to reach directly.
+          </p>
+          <p class="checks">
+            Check: <a href="#report">the routing report</a> after opening the tunnel ·
+            <a href="https://github.com/emmanuelist/cutout/blob/main/apps/web/src/net/routedFetch.ts">routedFetch.ts</a> ·
+            <a href="https://github.com/emmanuelist/cutout/blob/main/docs/EVIDENCE.md">E-008</a>
+          </p>
+        </article>
+        <article class="answer">
+          <h4>Compare the source IP seen by an echo service with and without the mixnet.</h4>
+          <p>
+            The routing check asks the echo service api.ipify.org for the address it saw, once directly
+            and once through Nym, and says whether they differ. The addresses stay hidden until you ask.
+            In the recorded run they differed.
+          </p>
+          <p class="checks">
+            Check: <a href="/measure.html">the routing check</a> ·
+            <a href="https://github.com/emmanuelist/cutout/blob/main/docs/evidence/E-022-routing-check-light.json">E-022</a>
+          </p>
+        </article>
+        <article class="answer">
+          <h4>Show the check that detects or prevents an accidental routing bypass.</h4>
+          <p>
+            Prevented three times over. The browser enforces a security policy that refuses any other
+            host. The linter forbids <code>fetch</code>, <code>XMLHttpRequest</code>,
+            <code>WebSocket</code> and <code>EventSource</code> in the app’s code; only the network
+            folder and the routing check may use them, each with its reason written beside it. Browser tests
+            check that the served policy is exact and that a direct request is refused. Detected live: the
+            routing report’s “Try a direct request” sends one plain request to the BNB Chain RPC and
+            shows the browser’s refusal, or the bypass if it got through.
+          </p>
+          <p class="checks">
+            Check: <a href="#report">Try a direct request</a> in the routing report ·
+            <a href="https://github.com/emmanuelist/cutout/blob/main/apps/web/src/csp.ts">csp.ts</a> ·
+            <a href="https://github.com/emmanuelist/cutout/blob/main/apps/web/e2e/csp.spec.ts">csp.spec.ts</a>
+          </p>
+        </article>
+        <article class="answer">
+          <h4>Compare latency for at least three real flows with and without the mixnet.</h4>
+          <p>
+            Three requests the wallet makes on BNB Chain, timed three times each way, the middle time
+            shown. Recorded on 2026-12-21 with the lighter tunnel:
+          </p>
+          <table class="latency">
+            <caption>Directly, through Nym, and what Nym added</caption>
+            <thead>
+              <tr>
+                <th scope="col">Request</th>
+                <th scope="col">Directly</th>
+                <th scope="col">Through Nym</th>
+                <th scope="col">Added</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">BNB Chain’s latest block</th><td>442 ms</td><td>858 ms</td><td>+416 ms</td></tr>
+              <tr><th scope="row">0xbow’s approved-list root</th><td>361 ms</td><td>900 ms</td><td>+539 ms</td></tr>
+              <tr><th scope="row">The relayer’s fees and limits</th><td>295 ms</td><td>2.84 s</td><td>+2.54 s</td></tr>
+            </tbody>
+          </table>
+          <p class="checks">
+            Check: <a href="/measure.html">measure it yourself</a> ·
+            <a href="https://github.com/emmanuelist/cutout/blob/main/docs/evidence/E-022-routing-check-light.json">E-022</a>
+          </p>
+        </article>
+        <article class="answer">
+          <h4>End-to-end functionality on BNB Chain (25%)</h4>
+          <p>
+            On BNB Chain, through Nym, the wallet reads the pool’s history, rebuilds both of its trees and
+            accepts them only after PoolVault and Keystore confirm the roots onchain. It reads a wallet’s
+            balance and the pool’s minimum deposit, and searches the pool from a recovery phrase. No
+            money has moved on BNB Chain yet: deposits, private withdrawals, take-backs, sending and
+            restore are proven on Ethereum’s Sepolia test network, with the same code.
+          </p>
+          <p class="checks">
+            Check: <a href="https://github.com/emmanuelist/cutout/blob/main/docs/EVIDENCE.md">E-010, E-020</a> ·
+            <a href="https://sepolia.etherscan.io/tx/0xfa765385386298cc3880b1d961ae7d483c2d09cf70d028bdb2912928a48f9741">a private withdrawal on Sepolia</a>
+          </p>
+        </article>
+        <article class="answer">
+          <h4>Use of the BNB stack (20%)</h4>
+          <p>
+            BNB Chain is the default network: Privacy Pools v2’s production deployment on chain 56, its
+            PoolVault, Keystore and relay contracts read through BNB Chain’s RPC, and 0xbow’s BNB Chain
+            relayer. Each address was checked onchain against the deployment’s own records.
+          </p>
+          <p class="checks">
+            Check: <a href="https://github.com/emmanuelist/cutout/blob/main/apps/web/src/wallet/networks.ts">networks.ts</a> ·
+            <a href="https://github.com/emmanuelist/cutout/blob/main/docs/CONTEXT.md">CONTEXT.md</a>
+          </p>
+        </article>
+
+        <h3 class="track">Privacy Pools — Private Payments, Swaps, and Yield</h3>
+        <article class="answer">
+          <h4>Use the Privacy Pools v2 TypeScript SDK for at least one core operation: deposit, transfer, withdrawal, swap, or yield.</h4>
+          <p>
+            Deposit, relayed withdrawal and take-back (ragequit), with SDK 1.2.0. A pool session is built
+            with the SDK’s own hooks for HTTP, RPC and approval data, so every one of its requests goes
+            over Nym. Before a withdrawal is sent, the relayer’s quote is checked with the SDK’s fee and
+            payout checks. Restore finds a wallet’s deposits with the SDK’s note discovery, and the wallet’s
+            secrets are kept with its encrypted storage.
+          </p>
+          <p class="checks">
+            Check: <a href="https://github.com/emmanuelist/cutout/blob/main/apps/web/src/wallet/networkDeposits.ts">networkDeposits.ts</a> ·
+            <a href="https://github.com/emmanuelist/cutout/blob/main/apps/web/src/wallet/networkWithdrawals.ts">networkWithdrawals.ts</a> ·
+            <a href="https://github.com/emmanuelist/cutout/blob/main/apps/web/src/wallet/recovery.ts">recovery.ts</a>
+          </p>
+        </article>
+        <article class="answer">
+          <h4>Demonstrate the private flow on BNB Chain mainnet or testnet.</h4>
+          <p>
+            Not yet on BNB Chain. The full private flow (deposit, approval, a withdrawal through 0xbow’s
+            relayer to a new address, and the rest taken back) runs on Ethereum’s Sepolia test network,
+            from the deployed app, over Nym. The relayer, not the wallet, sent the withdrawal, and the
+            depositor’s address appears nowhere in it.
+          </p>
+          <p class="checks">
+            Check: <a href="https://sepolia.etherscan.io/tx/0xfa765385386298cc3880b1d961ae7d483c2d09cf70d028bdb2912928a48f9741">the withdrawal on Sepolia</a> ·
+            <a href="https://github.com/emmanuelist/cutout/blob/main/docs/EVIDENCE.md">E-016, E-021</a>
+          </p>
+        </article>
+        <article class="answer">
+          <h4>Explain what stays private, what could still leak, and how the design reduces exposure.</h4>
+          <p>
+            Private: which deposit a withdrawal came from, on the chain, and your IP, from every service the
+            wallet talks to. What could still leak is <a href="#limits">listed below</a>.
+          </p>
+        </article>
+        <article class="answer">
+          <h4>Make the private flow easy to complete.</h4>
+          <p>
+            The wallet is one route of seven stops, Tunnel, Wallet, Fund, Deposit, Approval, Withdraw,
+            Received, with one step raised at a time and chosen from where your money is. Withdrawing needs
+            no browser wallet: the app’s own keys stay sealed on your device.
+          </p>
+        </article>
+      </section>
+
+      <section id="limits" class="story" aria-labelledby="limits-title">
+        <h2 id="limits-title">What could still leak</h2>
+        <ul class="limits">
+          <li><strong>The deposit is public.</strong> It comes from your wallet’s address, and whoever funded that address is linked to it on the chain.</li>
+          <li><strong>Amounts and timing.</strong> An unusual amount withdrawn soon after a deposit can be matched by anyone watching the chain. Cutout does not hide amounts or timing.</li>
+          <li><strong>The first hops see your IP.</strong> This site, Nym’s directory and the entry gateway see it, but none of them sees a wallet request.</li>
+          <li><strong>The Nym exit sees which services you reach,</strong> and the name lookups go through it; it does not see your IP.</li>
+          <li><strong>The tunnel can fail.</strong> In live runs some exits stopped answering. Cutout then sends nothing and says so; you open the tunnel again.</li>
+          <li><strong>The network layer only.</strong> Cutout uses Privacy Pools’ circuits as published and does not change the proof system.</li>
+          <li><strong>Not audited.</strong> Proven so far with test money on Sepolia; on BNB Chain only reads.</li>
+        </ul>
+      </section>
     </main>
+    <footer class="site">
+      <p>
+        Built from commit <code>__BUILD_COMMIT__</code>. The wallet offers BNB Chain and Sepolia, a test
+        network; so far its deposits and withdrawals are proven on Sepolia only.
+        <a href="https://github.com/emmanuelist/cutout">Source</a>, GPL-3.0-or-later ·
+        <a href="/llms.txt">This site as plain text</a>
+      </p>
+    </footer>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

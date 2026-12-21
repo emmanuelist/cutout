@@ -4,7 +4,7 @@ import { defineConfig } from "vite";
 import { cspFor } from "./src/csp.ts";
 import { sdkResolve } from "./vite.sdk.ts";
 
-// The commit this bundle was built from, shown in the page footer as build provenance.
+// The commit this site was built from, written into the static footer as build provenance.
 function buildCommit(): string {
   const fromCi = process.env.GITHUB_SHA ?? process.env.VERCEL_GIT_COMMIT_SHA;
   if (fromCi) return fromCi.slice(0, 7);
@@ -19,6 +19,11 @@ export default defineConfig({
   plugins: [
     react(),
     {
+      // The footer is static HTML, readable without JavaScript, so the commit goes in at build time.
+      name: "build-commit",
+      transformIndexHtml: (html) => html.replaceAll("__BUILD_COMMIT__", buildCommit()),
+    },
+    {
       // The routing check has its own policy, as in production (vercel.json).
       name: "policy-per-page",
       configurePreviewServer(server) {
@@ -30,9 +35,6 @@ export default defineConfig({
     },
   ],
   resolve: sdkResolve,
-  define: {
-    __BUILD_COMMIT__: JSON.stringify(buildCommit()),
-  },
   build: {
     target: "es2023",
     // The Nym client is one 18 MB module, loaded only when the tunnel is opened.
