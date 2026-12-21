@@ -121,5 +121,17 @@ test("without JavaScript the page still states the claim, answers the judging li
     page.getByRole("heading", { name: "Compare the source IP seen by an echo service with and without the mixnet." }),
   ).toBeVisible();
   await expect(page.locator("footer code")).toHaveText(/^([0-9a-f]{7}|unknown)$/);
+  // Every outbound host, with its route, readable as text.
+  const flows = page.locator("table.flows tbody tr");
+  await expect(flows).toHaveCount(7);
+  await expect(flows.filter({ hasText: "validator.nymtech.net" })).toContainText("Direct");
+  await expect(flows.filter({ hasText: "api-v2.0xbow.io" })).toContainText("Nym mixnet");
+  // No link into the page points at something only JavaScript creates.
+  for (const href of await page.locator('a[href^="#"]').evaluateAll((links) => links.map((a) => a.getAttribute("href"))))
+    await expect(page.locator(href ?? "#missing")).toHaveCount(1);
+  // The routing check shows its dated recorded run without JavaScript.
+  await page.goto("/measure.html");
+  await expect(page.getByRole("heading", { name: "A recorded run" })).toBeVisible();
+  await expect(page.locator(".recorded tbody tr")).toHaveCount(3);
   await context.close();
 });

@@ -120,8 +120,27 @@
             recorded by that function, and lists the direct connections apart: this site, Nym’s directory
             and the entry gateway, the three a mixnet client has to reach directly.
           </p>
+          <table class="flows">
+            <caption>Every host the wallet page can reach, and how</caption>
+            <thead>
+              <tr>
+                <th scope="col">Host</th>
+                <th scope="col">Route</th>
+                <th scope="col">What for</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><code>bsc-rpc.publicnode.com</code></th><td data-route="nym">Nym mixnet</td><td>Balances, receipts, checking the pool’s roots, sending a deposit</td></tr>
+              <tr><th scope="row"><code>api-v2.0xbow.io</code></th><td data-route="nym">Nym mixnet</td><td>0xbow’s approval service: pool history, approved list</td></tr>
+              <tr><th scope="row"><code>relayer-v2-prod-149184580131.us-east1.run.app</code></th><td data-route="nym">Nym mixnet</td><td>0xbow’s relayer: a quote, then the private withdrawal</td></tr>
+              <tr><th scope="row"><code>ethereum-sepolia-rpc.publicnode.com</code>, <code>api-dev.0xbow.io</code>, the testing relayer</th><td data-route="nym">Nym mixnet</td><td>The same three, when Sepolia is chosen</td></tr>
+              <tr><th scope="row">this site</th><td data-route="direct">Direct</td><td>The page, its code and the circuit files, fetched when the page loads, and again later only if a download failed. Exception: the site already knows your IP from serving the page.</td></tr>
+              <tr><th scope="row"><code>validator.nymtech.net</code></th><td data-route="direct">Direct</td><td>Nym’s directory, read to find gateways. Exception: a mixnet client has to find the mixnet before it can use it. It sees your IP, not your wallet.</td></tr>
+              <tr><th scope="row">one of four pinned entry gateways (<code>wss://</code>)</th><td data-route="direct">Direct</td><td>Exception: the first hop into the mixnet. It sees your IP and encrypted packets, not where they go.</td></tr>
+            </tbody>
+          </table>
           <p class="checks">
-            Check: <a href="#report">the routing report</a> after opening the tunnel ·
+            Check: the routing report under the wallet, after opening the tunnel ·
             <a href="https://github.com/emmanuelist/cutout/blob/main/apps/web/src/net/routedFetch.ts">routedFetch.ts</a> ·
             <a href="https://github.com/emmanuelist/cutout/blob/main/docs/EVIDENCE.md">E-008</a>
           </p>
@@ -150,7 +169,7 @@
             shows the browser’s refusal, or the bypass if it got through.
           </p>
           <p class="checks">
-            Check: <a href="#report">Try a direct request</a> in the routing report ·
+            Check: “Try a direct request” in the routing report under the wallet ·
             <a href="https://github.com/emmanuelist/cutout/blob/main/apps/web/src/csp.ts">csp.ts</a> ·
             <a href="https://github.com/emmanuelist/cutout/blob/main/apps/web/e2e/csp.spec.ts">csp.spec.ts</a>
           </p>
@@ -159,7 +178,7 @@
           <h4>Compare latency for at least three real flows with and without the mixnet.</h4>
           <p>
             Three requests the wallet makes on BNB Chain, timed three times each way, the middle time
-            shown. Recorded on 2026-12-21 with the lighter tunnel:
+            shown. Recorded on 2026-12-21 without constant cover traffic, the default:
           </p>
           <table class="latency">
             <caption>Directly, through Nym, and what Nym added</caption>

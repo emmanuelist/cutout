@@ -1,8 +1,9 @@
 import { useState, useSyncExternalStore } from "react";
+import { CoverChoice } from "../CoverChoice";
 import { millis, plainReason } from "../format";
 import { requestLog } from "../net/requestLog";
 import { createRoutedFetch } from "../net/routedFetch";
-import { tunnel } from "../net/tunnel";
+import { tunnel, type Cover } from "../net/tunnel";
 import "./measure.css";
 import { FLOWS, ROUNDS, seenIp, time, type Flow, type Timing } from "./flows";
 
@@ -19,7 +20,7 @@ const throughNym = createRoutedFetch(tunnel, requestLog);
 export function Measure() {
   const state = useSyncExternalStore(tunnel.subscribe, () => tunnel.state);
   const phase = state.phase;
-  const [lighter, setLighter] = useState(true);
+  const [cover, setCover] = useState<Cover>("light");
   const [plain, setPlain] = useState<Side>(EMPTY);
   const [mixed, setMixed] = useState<Side>(EMPTY);
   const [running, setRunning] = useState<"direct" | "nym">();
@@ -68,24 +69,13 @@ export function Measure() {
             The tunnel is down: {plainReason(state.reason)} Nothing more is sent until you open it again.
           </p>
         )}
-        {phase !== "open" && (
-          <label className="lighter">
-            <input
-              type="checkbox"
-              checked={lighter}
-              onChange={(event) => {
-                setLighter(event.target.checked);
-              }}
-            />
-            Lighter tunnel, for slow connections
-          </label>
-        )}
+        {phase !== "open" && <CoverChoice cover={cover} onChange={setCover} />}
         {phase === "open" ? (
           <button type="button" disabled={running !== undefined} onClick={() => void run("nym")}>
             {running === "nym" ? "Measuring through Nym…" : "Measure through Nym"}
           </button>
         ) : (
-          <button type="button" disabled={phase === "opening"} onClick={() => void tunnel.open(lighter ? "light" : "full")}>
+          <button type="button" disabled={phase === "opening"} onClick={() => void tunnel.open(cover)}>
             {phase === "opening" ? "Opening the tunnel…" : phase === "down" ? "Open the tunnel again" : "Open the tunnel"}
           </button>
         )}
@@ -176,7 +166,7 @@ function show(ip: Side["ip"], shown: boolean) {
 
 function timing(value: Timing | undefined) {
   if (!value) return "—";
-  return "ms" in value ? millis(value.ms) : `Failed: ${value.failed}`;
+  return "ms" in value ? millis(value.ms) : <span className="failed">Failed: {value.failed}</span>;
 }
 
 /** How much longer the request took through Nym, once both sides are measured. */

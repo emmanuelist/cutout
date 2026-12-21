@@ -92,7 +92,7 @@ test("live: opens, reads BNB Chain through Nym, closes, and opens again", async 
     if (message.type() === "error") consoleErrors.push(message.text());
   });
   await page.goto("/");
-  if (live === "light") await page.getByRole("checkbox", { name: /Lighter tunnel/ }).check();
+  if (live === "full") await page.getByRole("checkbox", { name: /Constant cover traffic/ }).check();
   const facts = page.locator(".tunnel .facts");
   for (const action of ["Open the tunnel", "Open the tunnel"]) {
     await page.getByRole("button", { name: action }).click();
@@ -112,7 +112,7 @@ test("live: opens, reads BNB Chain through Nym, closes, and opens again", async 
   const downloads = page.getByRole("row", { name: /api-v2\.0xbow\.io/ });
   for (const visit of ["first", "second"]) {
     await page.reload();
-    if (live === "light") await page.getByRole("checkbox", { name: /Lighter tunnel/ }).check();
+    if (live === "full") await page.getByRole("checkbox", { name: /Constant cover traffic/ }).check();
     await page.getByRole("button", { name: "Open the tunnel" }).click();
     await expect(checked).toBeVisible({ timeout: visit === "first" ? 200_000 : 90_000 });
     console.log(visit, "pool:", (await page.locator(".panel[data-phase=ready]").innerText()).replace(/\n+/g, " | "));

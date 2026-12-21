@@ -4,7 +4,7 @@ Last verified: 2026-12-21 (live runs on Sepolia and, without moving money, on BN
 
 **Thesis:** No server sees both your IP and your withdrawal.
 **Milestone:** M0 and M1 done 2026-12-20; now in M2 · Core claim (checkpoint 2027-01-06 11:39 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
-**Next action:** a cold read of the page and README as an AI screen would (`/benchmark judge`); then, with the builder's go-ahead and the figures stated, the first real deposit on BNB Chain (docs/PLAN.md, M2); otherwise the rest of M3: the second item, no flat surface, compared side by side with the best products in the category (docs/PLAN.md). No real-phone walk-through (D-028). Tunnel watchdog: D-027. Networks: D-025. Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Withdrawing: D-022. Sending: D-023. Restore: D-024. Design: D-011, D-017, D-021, `docs/DESIGN.md`.
+**Next action:** the cold judges ran (2026-12-21; report in `internal/benchmarks/`). Fixes 2 and 3 are done (D-031). Next: fix 4, a copy pass (why not privacypools.com with Tor or a VPN, three more leaks, jargon), and fix 5, visual (scene dots over labels, error headings, hero jump, route order); then, once the builder has the BNB and gives the go-ahead with the figures stated, the first real deposit and withdrawal on BNB Chain (docs/PLAN.md, M2). No real-phone walk-through (D-028). Tunnel: D-027, D-031. Networks: D-025. Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Withdrawing: D-022. Sending: D-023. Restore: D-024. Design: D-011, D-017, D-021, `docs/DESIGN.md`.
 **Blocked on:** nothing
 
 ## Works (verified 2026-12-20)

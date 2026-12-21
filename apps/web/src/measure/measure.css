@@ -179,3 +179,31 @@ main.measure {
     transition: none;
   }
 }
+
+.timings td .failed {
+  color: var(--doused);
+}
+
+/* The recorded run sits under the live check, in static text, dated. */
+.recorded {
+  display: grid;
+  gap: 0.75rem;
+  margin-block-start: clamp(2rem, 5vw, 3.5rem);
+  padding-block-start: 1.5rem;
+  border-block-start: 1px solid var(--rule);
+  container-type: inline-size;
+}
+
+.recorded h2 {
+  margin: 0;
+  font: 600 clamp(1.75rem, 1.5rem + 1vw, 2.25rem) / 1 var(--voice);
+}
+
+.recorded table {
+  justify-self: start;
+}
+
+.recorded p {
+  margin: 0;
+  max-width: 62ch;
+}

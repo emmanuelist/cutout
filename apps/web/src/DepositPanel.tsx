@@ -378,7 +378,7 @@ const TITLES: Record<Stop, string> = {
   received: "Out of the pool",
 };
 
-/** Brings the tunnel's own control into view, where the lighter option is offered too. */
+/** Brings the tunnel's own control into view, where the cover traffic choice is offered too. */
 function goToTunnel() {
   const control = document.querySelector<HTMLButtonElement>(".control button");
   control?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });

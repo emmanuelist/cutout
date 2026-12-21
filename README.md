@@ -71,7 +71,7 @@ If the tunnel drops, Cutout sends nothing and says so; it never falls back to a 
 #### Compare latency for at least three real flows with and without the mixnet.
 
 Three requests the wallet makes on BNB Chain, timed three times each way, the middle time shown.
-Recorded on 2026-12-21 with the lighter tunnel ([E-022](docs/evidence/E-022-routing-check-light.json)):
+Recorded on 2026-12-21 without constant cover traffic, the default ([E-022](docs/evidence/E-022-routing-check-light.json)):
 
 | Request | Directly | Through Nym | Added |
 |---|---|---|---|

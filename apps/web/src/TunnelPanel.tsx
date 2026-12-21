@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { CoverChoice } from "./CoverChoice";
 import { Elapsed } from "./Elapsed";
 import { clock, count, plainReason, seconds } from "./format";
 import type { Cover, TunnelState } from "./net/tunnel";
@@ -12,9 +13,8 @@ type BlockRead =
 /** Opens and closes the tunnel, and says what state it is in. */
 export function TunnelControl() {
   const state = useSyncExternalStore(tunnel.subscribe, () => tunnel.state);
-  const [lighter, setLighter] = useState(false);
+  const [cover, setCover] = useState<Cover>("light");
   const canOpen = state.phase === "closed" || state.phase === "down";
-  const cover: Cover = lighter ? "light" : "full";
 
   return (
     <section className="control" data-phase={state.phase} aria-labelledby="tunnel-state">
@@ -28,24 +28,7 @@ export function TunnelControl() {
       >
         {ACTION[state.phase]}
       </button>
-      {canOpen && (
-        <label className="lighter">
-          <input
-            type="checkbox"
-            checked={lighter}
-            onChange={(event) => {
-              setLighter(event.target.checked);
-            }}
-          />
-          Lighter tunnel, for slow connections
-          {lighter && (
-            <small>
-              About 18 KB/s of upload, not 98. Someone watching your internet line could tell when
-              you send a request, but not what or where.
-            </small>
-          )}
-        </label>
-      )}
+      {canOpen && <CoverChoice cover={cover} onChange={setCover} />}
       <div role="status">
         <h2 id="tunnel-state">{HEADING[state.phase]}</h2>
         <Explanation state={state} />
@@ -108,7 +91,7 @@ function Explanation({ state }: { state: TunnelState }) {
       return (
         <p>
           The tunnel is down: {plainReason(state.reason)} Cutout never falls back to a direct
-          connection. If your connection is slow, try the lighter tunnel.
+          connection.
         </p>
       );
   }
@@ -144,7 +127,7 @@ function OpenFacts({ state }: { state: Extract<TunnelState, { phase: "open" }> }
         <dt>Opened in</dt>
         <dd>
           {seconds(state.openedInMs)}
-          {state.cover === "light" ? ", lighter" : ""}
+          {state.cover === "full" ? ", with constant cover traffic" : ""}
         </dd>
       </div>
       <div>
@@ -155,7 +138,7 @@ function OpenFacts({ state }: { state: Extract<TunnelState, { phase: "open" }> }
             `${count(read.block)} at ${clock(read.at)}, in\u00a0${seconds(read.ms)}`}
           {read.status === "failed" &&
             (state.cover === "full"
-              ? "No answer. Your connection may be too slow for the full tunnel. Close it and open the lighter one."
+              ? "No answer. Your connection may be too slow for constant cover traffic. Close the tunnel and open it without."
               : "No answer. The Nym exit may be overloaded. Close the tunnel and open it again.")}
         </dd>
       </div>

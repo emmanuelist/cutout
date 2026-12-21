@@ -20,7 +20,7 @@ test("live: through Nym the echo service sees another address, and each request 
   // A Nym exit can fail to answer; the page then sends nothing and offers to reopen. Two tries.
   const measure = page.getByRole("button", { name: "Measure through Nym" });
   for (let attempt = 1; attempt <= 2; attempt++) {
-    if (live === "full") await page.getByRole("checkbox", { name: /Lighter tunnel/ }).uncheck();
+    if (live === "full") await page.getByRole("checkbox", { name: /Constant cover traffic/ }).check();
     await page.getByRole("button", { name: /^Open the tunnel/ }).click();
     await expect(measure.or(page.getByRole("alert"))).toBeVisible({ timeout: 120_000 });
     if (!(await measure.isVisible())) continue;

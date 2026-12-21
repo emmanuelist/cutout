@@ -38,6 +38,35 @@
       <div id="root">
         <p class="lede">Loading the check. If this stays here, <a href="/measure.html">reload the page</a>.</p>
       </div>
+      <section class="recorded" aria-labelledby="recorded-title">
+        <h2 id="recorded-title">A recorded run</h2>
+        <p>
+          Measured with this page on 2026-12-21 at 09:57 UTC, without constant cover traffic, three
+          tries each way and the middle time shown. It stays here so there is a comparison to read even
+          if the mixnet is slow when you visit; your own run above is separate.
+        </p>
+        <p class="verdict">Different: through Nym, the echo service saw another address than it saw directly.</p>
+        <table class="latency">
+          <caption>Directly, through Nym, and what Nym added</caption>
+          <thead>
+            <tr>
+              <th scope="col">Request</th>
+              <th scope="col">Directly</th>
+              <th scope="col">Through Nym</th>
+              <th scope="col">Added</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">BNB Chain’s latest block</th><td>442 ms</td><td>858 ms</td><td>+416 ms</td></tr>
+            <tr><th scope="row">0xbow’s approved-list root</th><td>361 ms</td><td>900 ms</td><td>+539 ms</td></tr>
+            <tr><th scope="row">The relayer’s fees and limits</th><td>295 ms</td><td>2.84 s</td><td>+2.54 s</td></tr>
+          </tbody>
+        </table>
+        <p class="measure-note">
+          The addresses were not kept. The record:
+          <a href="https://github.com/emmanuelist/cutout/blob/main/docs/evidence/E-022-routing-check-light.json">E-022</a>.
+        </p>
+      </section>
     </main>
     <script type="module" src="/src/measure/main.tsx"></script>
   </body>

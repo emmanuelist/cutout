@@ -104,7 +104,6 @@ function helpers(page: Page) {
     }
   };
   const openTunnel = async () => {
-    await page.getByRole("checkbox", { name: /Lighter tunnel/ }).check();
     await page.getByRole("button", { name: "Open the tunnel" }).click();
     await expect(page.getByRole("heading", { name: "Tunnel open." })).toBeVisible({ timeout: 120_000 });
   };
@@ -180,7 +179,6 @@ test("live: deposits on Sepolia through Nym and shows the chain's receipt, also 
   await unlock(page);
   await expect(page.getByText(/Open the tunnel to read its receipt/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Approval not checked." })).toBeVisible();
-  await page.getByRole("checkbox", { name: /Lighter tunnel/ }).check();
   await waitFor(receipt, 8);
   await waitFor(answer, 8);
 
@@ -249,7 +247,6 @@ test("live: deposits on Sepolia through Nym and shows the chain's receipt, also 
     await page.reload();
     await unlock(page);
     await expect(gone).toBeVisible();
-    await page.getByRole("checkbox", { name: /Lighter tunnel/ }).check();
     await waitFor(answer, 8);
   }
 
@@ -357,7 +354,6 @@ test("live: sends from the wallet's own address, then everything that is left", 
   // Both are still there after a reload, read again from the chain.
   await page.reload();
   await unlock(page);
-  await page.getByRole("checkbox", { name: /Lighter tunnel/ }).check();
   await waitFor(page.getByRole("heading", { name: /^0\.0004\stest ETH was sent\.$/ }), 8);
   const allowed = [new URL(NYM_DIRECTORY).hostname, ...GATEWAYS.map((gateway) => gateway.host)];
   console.log("hosts contacted directly:", [...hosts].join(", "));
