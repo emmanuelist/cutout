@@ -111,7 +111,7 @@ function helpers(page: Page) {
   const waitFor = async (target: Locator, minutes: number) => {
     const until = Date.now() + minutes * 60_000;
     while (!(await target.isVisible()) && Date.now() < until) {
-      const again = page.getByRole("button", { name: /^(Open it again|Open the tunnel|Try again)$/ });
+      const again = page.getByRole("button", { name: /^(Open it again|Open the tunnel|Try again|Read again)$/ });
       if (await again.isVisible()) {
         console.log(new Date().toISOString(), "opening the tunnel again:", await page.getByRole("heading", { level: 2 }).first().innerText());
         await again.click();
