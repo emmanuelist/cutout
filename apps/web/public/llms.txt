@@ -4,7 +4,7 @@
 
 A Privacy Pools withdrawal pays a new address without naming the deposit it came from. Your IP can still tie the two together: the chain's RPC, the approval service and the relayer each see the address of whoever asks. Cutout sends every one of those requests through the Nym mixnet, so they see a Nym exit instead of you. The browser enforces it: the page's security policy lets the wallet connect only to this site, Nym's directory and four Nym entry gateways. If the tunnel drops, Cutout sends nothing and says so. Unlike a VPN, no single operator sees both your IP and the services you reach; unlike Privacy Pools' own off-by-default Tor setting, which is described as covering RPC calls, Cutout routes the approval service and relayer too, from the first request.
 
-Status: the full private flow (deposit, approval, a relayed withdrawal to a new address, ragequit to take a deposit back, restore from the recovery phrase) is proven on Ethereum's Sepolia test network, over Nym. On BNB Chain the wallet reads the pool, checks its roots onchain and reads balances, through Nym; no money has moved on BNB Chain yet. Not audited.
+Status: on BNB Chain mainnet, from the deployed app over Nym, a 0.02 BNB deposit was approved by 0xbow and withdrawn privately through 0xbow's relayer to a new address; the depositor's address appears nowhere in the withdrawal. Taking a deposit back (ragequit), sending and restore from the recovery phrase are proven on Ethereum's Sepolia test network. Not audited.
 
 ## Use it
 
@@ -23,4 +23,6 @@ Status: the full private flow (deposit, approval, a relayed withdrawal to a new 
 - [README](https://github.com/emmanuelist/cutout/blob/main/README.md): the same answers, contracts used, and how to run it
 - [Evidence](https://github.com/emmanuelist/cutout/blob/main/docs/EVIDENCE.md): every proof, with raw captures in docs/evidence/
 - [Decisions](https://github.com/emmanuelist/cutout/blob/main/docs/DECISIONS.md): why it is built this way
-- [A private withdrawal on Sepolia](https://sepolia.etherscan.io/tx/0xfa765385386298cc3880b1d961ae7d483c2d09cf70d028bdb2912928a48f9741): sent by 0xbow's relayer, not the wallet
+- [A private withdrawal on BNB Chain](https://bscscan.com/tx/0x5cffc8e5a524fb59c479e7c53f83e01ff773ec36d77840ba85d82a9bf25cadb6): 0.01989875 BNB to a new address, sent by 0xbow's relayer, not the wallet
+- [The deposit it came from](https://bscscan.com/tx/0xd2e2ac26108ffc647300ad97c64c6c92c05ea2fe48e5aea627ca08fe5b1a3f6d): 0.02 BNB, public by design
+- [A private withdrawal on Sepolia](https://sepolia.etherscan.io/tx/0xfa765385386298cc3880b1d961ae7d483c2d09cf70d028bdb2912928a48f9741): the same flow on a test network

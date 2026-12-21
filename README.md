@@ -91,11 +91,13 @@ Recorded on 2026-12-21 without constant cover traffic, the default ([E-022](docs
 
 #### End-to-end functionality on BNB Chain (25%)
 
-On BNB Chain, through Nym, the wallet reads the pool's history, rebuilds both of its trees and accepts
-them only after PoolVault and Keystore confirm the roots onchain (E-010). It reads a wallet's balance and
-the pool's minimum deposit, and searches the pool from a recovery phrase (E-020). No money has moved on
-BNB Chain yet: deposits, private withdrawals, taking a deposit back, sending and restore are proven on Ethereum's
-Sepolia test network, with the same code (E-013 to E-021).
+On BNB Chain mainnet, from the deployed app, through Nym: a 0.02 BNB
+[deposit](https://bscscan.com/tx/0xd2e2ac26108ffc647300ad97c64c6c92c05ea2fe48e5aea627ca08fe5b1a3f6d), approved by 0xbow within 27 minutes, then a private
+[withdrawal](https://bscscan.com/tx/0x5cffc8e5a524fb59c479e7c53f83e01ff773ec36d77840ba85d82a9bf25cadb6) of 0.01989875 BNB to a new
+address, sent by 0xbow's relayer. The depositor's address appears nowhere in the withdrawal (E-023,
+E-024). Before either, the wallet rebuilt the pool's two trees and accepted them only after PoolVault and
+Keystore confirmed the roots onchain (E-010). Taking a deposit back, sending and restore from the
+recovery phrase are proven on Ethereum's Sepolia test network, with the same code (E-015 to E-021).
 
 #### Use of the BNB stack (20%)
 
@@ -121,12 +123,15 @@ no approval), with SDK 1.2.0, vendored unmodified from
 
 #### Demonstrate the private flow on BNB Chain mainnet or testnet.
 
-Not yet on BNB Chain. The full private flow (deposit, approval, a withdrawal through 0xbow's relayer to
-a new address, and the rest taken back) runs on Ethereum's Sepolia test network, from the deployed app,
-over Nym. The relayer, not the wallet, sent the withdrawal, and the depositor's address appears nowhere
-in it:
-[the withdrawal on Sepolia](https://sepolia.etherscan.io/tx/0xfa765385386298cc3880b1d961ae7d483c2d09cf70d028bdb2912928a48f9741)
-(E-016).
+On BNB Chain mainnet, from the deployed app, over Nym: a 0.02 BNB deposit (block 140,689,053), approved
+by 0xbow, then a withdrawal of 0.01989875 BNB through 0xbow's relayer to a new address (block
+140,693,735). The relayer, not the wallet, sent it, and the depositor's address appears nowhere in its
+receipt or call data:
+[the withdrawal on BNB Chain](https://bscscan.com/tx/0x5cffc8e5a524fb59c479e7c53f83e01ff773ec36d77840ba85d82a9bf25cadb6),
+[the deposit](https://bscscan.com/tx/0xd2e2ac26108ffc647300ad97c64c6c92c05ea2fe48e5aea627ca08fe5b1a3f6d)
+(E-023, E-024, raw receipts in [docs/evidence/](docs/evidence/)). The same flow, with the rest taken back,
+also runs on Ethereum's Sepolia test network
+([the withdrawal on Sepolia](https://sepolia.etherscan.io/tx/0xfa765385386298cc3880b1d961ae7d483c2d09cf70d028bdb2912928a48f9741), E-016).
 
 #### Explain what stays private, what could still leak, and how the design reduces exposure.
 
@@ -145,7 +150,8 @@ encrypted with your password (D-018).
 - **The deposit is public.** It comes from your wallet's address, and whoever funded that address is
   linked to it on the chain.
 - **Amounts and timing.** An unusual amount withdrawn soon after a deposit can be matched by anyone
-  watching the chain. Cutout does not hide amounts or timing.
+  watching the chain. Cutout does not hide amounts or timing. Our own BNB Chain run is an example: 0.02 BNB
+  in, all of it out 35 minutes later, easy to pair.
 - **The first hops see your IP.** This site, Nym's directory and the entry gateway see it, but none of
   them sees a wallet request.
 - **Your connection's rhythm, by default.** Without constant cover traffic, which is off unless you turn it on, someone watching your own internet line can tell when you send a request, though not what or where. Turning it on needs about 98 KB/s of upload.
@@ -157,7 +163,8 @@ encrypted with your password (D-018).
   so; you open the tunnel again.
 - **The network layer only.** Cutout uses Privacy Pools' circuits as published and does not change the
   proof system.
-- **Not audited.** Proven so far with test money on Sepolia; on BNB Chain only reads.
+- **Not audited.** One real deposit and withdrawal on BNB Chain, of 0.02 BNB; the rest is proven with test
+  money on Sepolia.
 
 ## Contracts
 

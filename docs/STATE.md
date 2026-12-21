@@ -1,10 +1,10 @@
 # State
 
-Last verified: 2026-12-21 (live runs on Sepolia and, without moving money, on BNB Chain; deployed; CI on main).
+Last verified: 2026-12-21 (the private flow on BNB Chain mainnet, E-023 and E-024; live runs on Sepolia; deployed; CI on main).
 
 **Thesis:** No server sees both your IP and your withdrawal.
 **Milestone:** M0 and M1 done 2026-12-20; now in M2 · Core claim (checkpoint 2027-01-06 11:39 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
-**Next action:** the cold judges ran (2026-12-21; report in `internal/benchmarks/`). All five fixes are done (D-031, D-032 and the visual pass). Next: once the builder has the BNB and gives the go-ahead with the figures stated, the first real deposit and withdrawal on BNB Chain (docs/PLAN.md, M2). No real-phone walk-through (D-028). Tunnel: D-027, D-031. Networks: D-025. Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Withdrawing: D-022. Sending: D-023. Restore: D-024. Design: D-011, D-017, D-021, `docs/DESIGN.md`.
+**Next action:** the video. Footage is cut into `internal/film/clips/` (gitignored; no VS Code, no IP, no recovery phrase in any clip). Narration: a synthetic ElevenLabs voice, to be disclosed in the end card and README; key in `internal/film/.elevenlabs-key`, never printed. Then M5: repo public, tag, X post, form, preflight. Tunnel: D-027, D-031. Networks: D-025. Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Withdrawing: D-022. Sending: D-023. Restore: D-024. Design: D-011, D-017, D-021, `docs/DESIGN.md`.
 **Blocked on:** nothing
 
 ## Works (verified 2026-12-20)
@@ -31,6 +31,7 @@ Last verified: 2026-12-21 (live runs on Sepolia and, without moving money, on BN
 | A fresh browser given only the 12 words finds an earlier deposit in the pool's public record, on the device, and takes it back, on Sepolia over Nym | `e2e/deposit.spec.ts` with `RESTORE`, local build and the deployed app; unit tests | E-019, D-024 |
 | The wallet on BNB Chain beside Sepolia: an empty wallet reads its balance and the pool's minimum, searches the pool from its phrase and is refused a payment, over Nym, sending nothing | `e2e/deposit.spec.ts` with `BSC_READ`, on the deployed app; unit tests | E-020, D-025 |
 | The wallet as one route of seven stops, the step chosen from where the money is; the tunnel closes itself when it goes silent. Live on Sepolia: deposit, approval, private withdrawal and take-back, each step on screen at 375 and 1440 | `e2e/deposit.spec.ts` with `APPROVAL_MINUTES`, `WITHDRAW`, `TAKE_BACK`, local build; unit tests | E-021, D-026, D-027 |
+| The private flow on BNB Chain mainnet from the deployed app over Nym: a 0.02 BNB deposit, approved by 0xbow within 27 minutes, withdrawn to a new address through 0xbow's relayer; the depositor appears nowhere in the withdrawal. The first try failed closed and sent nothing | builder's Chrome; `cast` on both receipts, rechecked 2026-12-21 | E-023, E-024 |
 | The tunnel opens and reads a block on a real Android phone over mobile data, lighter mode (one run) | builder's phone | E-009 |
 
 ## Deployed
@@ -42,20 +43,19 @@ Last verified: 2026-12-21 (live runs on Sepolia and, without moving money, on BN
 
 ## Broken or unverified
 
-- Deposits, withdrawals, sending and restore are proven on Sepolia; on BNB Chain only what moves no money is (E-020). The BNB Chain relayer's real quote: not taken yet. A tunnel that goes silent is now closed within about 2½ minutes (D-027, E-021); a download that stalls while the tunnel still answers small reads still waits out its own limit (up to 15 minutes). Its "Source" link 404s for visitors until the repo is public (D-008).
+- On BNB Chain, deposit, approval and private withdrawal are proven (E-023, E-024); take-back, sending and restore only on Sepolia. A tunnel that goes silent is now closed within about 2½ minutes (D-027, E-021); a download that stalls while the tunnel still answers small reads still waits out its own limit (up to 15 minutes). Its "Source" link 404s for visitors until the repo is public (D-008).
 - Lens scene on a phone: 56 frames/s with the tunnel closed (E-017); with it open, unmeasured.
 - The app uses the SDK to read and check the pool; it also proves and sends Sepolia deposits and withdrawals. The pool read, a deposit and a withdrawal on a phone: unverified. Proofs on phones, Safari and Firefox: unverified.
 - The tunnel can drop or fail to connect (2 of 3 live approval runs on 2026-12-20, cause not proven); the app then sends nothing and the user reopens it.
 - The full tunnel opens but its requests time out on a line with less than about 98 KB/s of upload (E-008). The app then suggests the lighter tunnel. Full mode on a phone: unverified.
 - From this machine, the deployed site's script sometimes fails to load (2 of 3 policy-suite runs on 2026-12-21 had one or two tests stuck at "Loading the app"; the third passed 8/8). Cause not proven; two cold judges on other runs also saw ERR_SSL_PROTOCOL_ERROR on the site's own files.
 - Two deployed runs (E-016, E-019) ended on one browser console error: a TLS failure fetching this site's own small circuit file `/circuits/deposit/groth16_vkey.json` during the page-load download. The flow was unaffected (the file is fetched again when needed); the cause is not known.
-- BSC mainnet flow from Cutout: unverified (deposit held, D-007).
-- BSC ASP approval time: unknown; only our own deposit can measure it.
+- BSC ASP approval time: one measurement, at most 27 minutes (E-024).
+- 0.00002035125 BNB of ours stays in the BNB Chain pool (less than the gas to take it back).
 
 ## Claims not yet verified
 
-- C-1 "No server sees both your IP and your withdrawal." — needs the deployed app: BSC mainnet withdrawal, CSP test on the deployed URL, artifacts preloaded, wallet-free withdrawal, fail-closed test.
-- C-2 context line — needs the deployed routing report on BSC.
+- C-2 context line: the routing report on BNB Chain is in the builder's recording, not yet in docs/evidence/.
 
 ## Open questions
 
