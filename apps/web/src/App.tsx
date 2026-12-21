@@ -10,8 +10,7 @@ export function App() {
     <>
       <TunnelControl />
       <Scene />
-      <WalletPanel />
-      <TunnelFacts />
+      <WalletPanel ledger={<TunnelFacts />} />
       <PoolPanel />
       <RoutingReport />
       <footer>

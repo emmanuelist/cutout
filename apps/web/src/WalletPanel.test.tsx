@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readAmount } from "./amount";
 import { DepositFlow } from "./DepositPanel";
@@ -194,8 +194,12 @@ describe("the deposit", () => {
       transactions: [deposit, { ...back, outcome: "succeeded" }],
       receipts: new Map([["0xdd", { succeeded: true, block: 13n, fee: 1n, returned }]]),
     });
-    expect(screen.getByRole("heading", { name: /^0\.001\stest ETH is back at your address\.$/ })).toBeTruthy();
-    expect(screen.queryByText(/approv/i)).toBeNull();
+    const receipt = screen.getByRole("heading", { name: /^0\.001\stest ETH is back at your address\.$/ }).closest<HTMLElement>("article");
+    if (!receipt) throw new Error("the receipt is not an article");
+    expect(within(receipt).queryByText(/approv/i)).toBeNull();
+    // Taken back, so the route does not claim an approval or a private withdrawal.
+    expect(screen.getAllByText(/skipped, the deposit was taken back/)).toHaveLength(2);
+    expect(screen.getByRole("listitem", { current: "step" }).textContent).toMatch(/^Received/);
     expect(screen.queryByRole("button", { name: "Take this deposit back" })).toBeNull();
     cleanup();
     show({ transactions: [deposit], problem: "unreachable", task: "take-back" });

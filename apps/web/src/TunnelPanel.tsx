@@ -56,14 +56,19 @@ export function TunnelControl() {
 
 export function TunnelFacts() {
   const state = useSyncExternalStore(tunnel.subscribe, () => tunnel.state);
-  if (state.phase !== "open") return null;
   return (
-    <section className="panel tunnel" aria-labelledby="connection">
-      <h2 id="connection">Your connection</h2>
-      <OpenFacts state={state} />
-    </section>
+    <div className="ledger-group tunnel" data-phase={state.phase}>
+      <h3>Your connection</h3>
+      {state.phase === "open" ? <OpenFacts state={state} /> : <p>{LEDGER[state.phase]}</p>}
+    </div>
   );
 }
+
+const LEDGER = {
+  closed: "The tunnel is closed, so nothing has been sent. Its button is at the top of the page.",
+  opening: "The tunnel is opening. Nothing is sent until it is open.",
+  down: "The tunnel is down, so nothing is sent. Open it again at the top of the page.",
+} satisfies Record<Exclude<TunnelState["phase"], "open">, string>;
 
 const HEADING = {
   closed: "Tunnel closed.",

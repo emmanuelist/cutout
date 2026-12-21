@@ -311,9 +311,248 @@ button:active {
   margin-block: 0;
 }
 
+/* The journey: the stops from a public deposit to a private withdrawal, the one step being taken
+   raised on its own, and what is done folded into a ledger. White is where you have been; tide marks
+   the two private stops, as it marks the withdrawal side in the scene; doused is a tunnel that is down. */
+.journey {
+  gap: clamp(1rem, 3vw, 1.75rem);
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+.route ol {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.route li {
+  --dot: var(--rule);
+  position: relative;
+  padding-block-start: 1.875rem;
+  color: var(--dusk);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.route li::before,
+.route li::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 0.25rem;
+}
+
+/* The dot. */
+.route li::before {
+  z-index: 1;
+  inset-inline-start: calc(50% - 0.5625rem);
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  border: 2px solid var(--dot);
+  border-radius: 50%;
+  background: var(--ground);
+}
+
+/* The line on to the next stop, lit once this one is behind you. */
+.route li::after {
+  inset-block-start: calc(0.25rem + 0.5625rem - 1px);
+  inset-inline-start: 50%;
+  inline-size: 100%;
+  block-size: 2px;
+  background: var(--rule);
+}
+
+.route li:last-child::after {
+  display: none;
+}
+
+.route li[data-side="private"] {
+  --dot: color-mix(in oklch, var(--tide) 55%, var(--rule));
+}
+
+.route li[data-mark="done"] {
+  --dot: var(--text);
+  color: var(--text);
+}
+
+.route li[data-mark="done"]::before {
+  background: var(--dot);
+}
+
+.route li[data-mark="done"]::after {
+  background: var(--text);
+}
+
+.route li[data-mark="now"] {
+  --dot: var(--text);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.route li[data-mark="now"][data-side="private"] {
+  --dot: var(--tide);
+}
+
+.route li[data-mark="now"]::before {
+  outline: 2px solid color-mix(in oklch, var(--dot) 40%, transparent);
+  outline-offset: 3px;
+}
+
+.route li[data-mark="skipped"]::before {
+  border-style: dashed;
+}
+
+.route li[data-mark="skipped"] {
+  --dot: var(--hand);
+  text-decoration: line-through;
+  text-decoration-color: var(--hand);
+}
+
+.route li[data-mark="down"] {
+  --dot: var(--doused);
+  color: var(--doused);
+}
+
+.route-where {
+  margin: 0.75rem 0 0;
+  color: var(--dusk);
+  font-size: 0.9375rem;
+}
+
+.hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Seven names fit once there is room; on a phone the step's title names it, and the line says which. */
+@media (width < 34rem) {
+  .route .stop-name {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .route li {
+    padding-block-start: 1.5rem;
+  }
+}
+
+@media (width >= 34rem) {
+  .route-where {
+    display: none;
+  }
+}
+
+/* The step being taken: one raised slab of glass, lifted off the night by a real shadow. */
+.step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-content: start;
+  min-inline-size: 0;
+  padding: clamp(1.25rem, 4.5vw, 2.25rem);
+  border: 1px solid var(--rule);
+  border-radius: 1.5rem;
+  background: linear-gradient(172deg, oklch(0.215 0.022 260), oklch(0.165 0.02 262) 75%);
+  box-shadow:
+    0 1.75rem 3rem -1.25rem oklch(0 0 0 / 0.65),
+    0 0.25rem 0.75rem -0.25rem oklch(0 0 0 / 0.4),
+    inset 0 1px 0 oklch(1 0 0 / 0.07);
+}
+
+/* The private stops take the withdrawal side's light. */
+.step:is([data-stop="withdraw"], [data-stop="received"]) {
+  border-color: color-mix(in oklch, var(--tide) 38%, var(--rule));
+  background: linear-gradient(172deg, oklch(0.225 0.035 215), oklch(0.165 0.02 250) 75%);
+}
+
+.step > p,
+.step .closed p {
+  margin: 0;
+}
+
+.step .receipt:first-of-type {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+.closed {
+  display: grid;
+  gap: 0.75rem;
+}
+
+/* What is behind you, and the wallet's other tools: flat rows, quieter than the step. */
+.ledger {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(1.5rem, 4vw, 2.25rem);
+  align-content: start;
+  min-inline-size: 0;
+}
+
+.ledger-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--rule);
+}
+
+.wallet .ledger-group > h3 {
+  font-size: clamp(1.375rem, 1.3rem + 0.4vw, 1.625rem);
+}
+
+.wallet .ledger .receipt h3 {
+  font: 700 1.0625rem/1.4 var(--read);
+}
+
+.ledger .facts {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.ledger p {
+  margin: 0;
+}
+
+/* One step leads: the ledger's buttons never compete with it. */
+.wallet .ledger button {
+  min-block-size: 2.75rem;
+  padding-inline: 1.125rem;
+  border-color: var(--hand);
+  background: var(--glass);
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.tunnel[data-phase="down"] p {
+  color: var(--doused);
+}
+
+@media (width >= 64rem) {
+  .journey {
+    grid-template-columns: minmax(0, 46rem) minmax(18rem, 1fr);
+    column-gap: clamp(2rem, 4vw, 4.5rem);
+    align-items: start;
+  }
+
+  .journey > .route {
+    grid-column: 1 / -1;
+  }
+}
+
 .words {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(7.25rem, 1fr));
   gap: 0.5rem 1rem;
   max-inline-size: 42rem;
   margin: 0;

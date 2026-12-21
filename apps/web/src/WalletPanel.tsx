@@ -1,5 +1,7 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { DepositPanel } from "./DepositPanel";
+import { Journey } from "./Journey";
+import { tunnel } from "./net/tunnel";
 import { StillWaiting } from "./StillWaiting";
 import { wallet as appWallet, type Wallet } from "./wallet/wallet";
 
@@ -8,7 +10,7 @@ const SHORTEST_PASSWORD = 10;
 type Screen = { name: "start" } | { name: "create"; phrase: string } | { name: "restore" };
 
 /** Makes, restores and unlocks the wallet. Nothing here is sent anywhere. */
-export function WalletPanel({ wallet = appWallet }: { wallet?: Wallet }) {
+export function WalletPanel({ wallet = appWallet, ledger }: { wallet?: Wallet; ledger?: ReactNode }) {
   const state = useSyncExternalStore(wallet.subscribe, () => wallet.state);
   const [screen, setScreen] = useState<Screen>({ name: "start" });
   const [failed, setFailed] = useState(false);
@@ -22,6 +24,7 @@ export function WalletPanel({ wallet = appWallet }: { wallet?: Wallet }) {
       <DepositPanel
         key={state.wallet.address}
         wallet={state.wallet}
+        ledger={ledger}
         onLock={() => {
           start();
           wallet.lock();
@@ -31,7 +34,7 @@ export function WalletPanel({ wallet = appWallet }: { wallet?: Wallet }) {
   }
   if (screen.name === "create") {
     return (
-      <Panel title="Write down these 12 words.">
+      <Panel ledger={ledger} title="Write down these 12 words.">
         <p>
           They are your wallet. Anyone who has them can spend from it, and if you lose this device
           they are the only way back. Cutout never sends them anywhere.
@@ -53,7 +56,7 @@ export function WalletPanel({ wallet = appWallet }: { wallet?: Wallet }) {
   }
   if (screen.name === "restore") {
     return (
-      <Panel title="Enter your recovery phrase.">
+      <Panel ledger={ledger} title="Enter your recovery phrase.">
         {state.phase === "locked" && <p>This replaces the wallet saved on this device.</p>}
         <PasswordForm
           isNew
@@ -70,7 +73,7 @@ export function WalletPanel({ wallet = appWallet }: { wallet?: Wallet }) {
   };
   if (state.phase === "locked") {
     return (
-      <Panel title="Unlock your wallet.">
+      <Panel ledger={ledger} title="Unlock your wallet.">
         <PasswordForm
           action="Unlock"
           onSubmit={(password) => wallet.unlock(password)}
@@ -81,7 +84,7 @@ export function WalletPanel({ wallet = appWallet }: { wallet?: Wallet }) {
     );
   }
   return (
-    <Panel title="Your wallet">
+    <Panel ledger={ledger} title="Your wallet">
       <p>
         Cutout has its own wallet, so even a deposit goes out through Nym. A browser wallet would
         send it from your IP.
@@ -122,13 +125,9 @@ export function WalletPanel({ wallet = appWallet }: { wallet?: Wallet }) {
   );
 }
 
-function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="panel wallet" aria-labelledby="wallet-title">
-      <h2 id="wallet-title">{title}</h2>
-      {children}
-    </section>
-  );
+function Panel({ title, ledger, children }: { title: string; ledger: ReactNode; children: ReactNode }) {
+  const phase = useSyncExternalStore(tunnel.subscribe, () => tunnel.state.phase);
+  return <Journey now="wallet" tunnel={phase} title={title} step={children} ledger={ledger} />;
 }
 
 type FormProps = {

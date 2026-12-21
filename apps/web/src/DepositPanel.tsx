@@ -14,17 +14,19 @@ import type { PendingNote } from "./sdk";
 import type { OpenWallet } from "./wallet/keys";
 import { remaining, type Withdrawals } from "./wallet/withdrawals";
 import { FindNotes } from "./FindNotes";
+import { Journey, LedgerGroup, type Stop } from "./Journey";
 import { Send, SentReceipts } from "./Send";
 import type { Found, Recovery } from "./wallet/recovery";
 import { Withdraw, WithdrawalReceipts } from "./Withdraw";
 
 type Parts = { deposits: Deposits; approvals: Approvals; withdrawals: Withdrawals; recovery: Recovery };
-type Props = { wallet: OpenWallet; onLock: () => void; via?: Pick<Tunnel, "state" | "subscribe"> };
+type Props = { wallet: OpenWallet; onLock: () => void; via?: Pick<Tunnel, "state" | "subscribe">; ledger?: ReactNode };
 
 // The choice is kept sealed with the wallet, like everything else this device remembers about it.
 const CHOICE = "network";
 
-export function DepositPanel({ wallet, onLock, via = appTunnel }: Props) {
+export function DepositPanel({ wallet, onLock, via = appTunnel, ledger }: Props) {
+  const phase = useSyncExternalStore(via.subscribe, () => via.state.phase);
   const [network, setNetwork] = useState<Network>();
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -83,31 +85,41 @@ export function DepositPanel({ wallet, onLock, via = appTunnel }: Props) {
     void wallet.storage.set(CHOICE, key).catch(() => undefined);
   };
 
+  const choice = network && (
+    <NetworkProvider value={network}>
+      <NetworkChoice chosen={network.key} disabled={busy} onChoose={choose} />
+    </NetworkProvider>
+  );
+  const address = <Address address={wallet.address} network={network} />;
+  if (network && parts && parts !== "missing") {
+    return (
+      <NetworkProvider value={network}>
+        <DepositFlow key={network.key} {...parts} address={wallet.address} via={via} onBusy={setBusy} choice={choice} shown={address} ledger={ledger}>
+          <KeepSafe phrase={wallet.phrase} onLock={onLock} />
+        </DepositFlow>
+      </NetworkProvider>
+    );
+  }
   return (
-    <section className="panel wallet" aria-labelledby="wallet-title">
-      <div>
-        <h2 id="wallet-title">Deposit</h2>
-        {network && (
-          <NetworkProvider value={network}>
-            <NetworkChoice chosen={network.key} disabled={busy} onChoose={choose} />
-          </NetworkProvider>
-        )}
-      </div>
-      <Address address={wallet.address} network={network} />
-      {(!network || !parts) && <p role="status">Getting the deposit code…</p>}
-      {parts === "missing" && (
-        <p role="alert" className="bad">
-          Part of the app did not download. Check your connection and reload the page.
-        </p>
-      )}
-      {network && parts && parts !== "missing" && (
-        <NetworkProvider value={network}>
-          <DepositFlow key={network.key} {...parts} address={wallet.address} via={via} onBusy={setBusy}>
-            <KeepSafe phrase={wallet.phrase} onLock={onLock} />
-          </DepositFlow>
-        </NetworkProvider>
-      )}
-    </section>
+    <Journey
+      now="fund"
+      tunnel={phase}
+      title="Fund your address"
+      ledger={ledger}
+      step={
+        <>
+          {choice}
+          {address}
+          {parts === "missing" ? (
+            <p role="alert" className="bad">
+              Part of the app did not download. Check your connection and reload the page.
+            </p>
+          ) : (
+            <p role="status">Getting the deposit code…</p>
+          )}
+        </>
+      }
+    />
   );
 }
 
@@ -150,14 +162,22 @@ type FlowProps = Parts & {
   via: Pick<Tunnel, "state" | "subscribe">;
   /** Told whenever something starts or stops being sent. */
   onBusy?: (busy: boolean) => void;
+  /** The network choice, shown while there is nothing in the pool yet. */
+  choice?: ReactNode;
+  /** The deposit address, with its copy button. */
+  shown?: ReactNode;
+  /** What the page adds to the ledger, such as the tunnel's facts. */
+  ledger?: ReactNode;
   children?: ReactNode;
 };
 
 /** The deposit itself, for a wallet that is open. The children wait until nothing is being sent. */
-export function DepositFlow({ deposits, approvals, withdrawals, recovery, address, via, onBusy, children }: FlowProps) {
+export function DepositFlow({ deposits, approvals, withdrawals, recovery, address, via, onBusy, choice, shown, ledger, children }: FlowProps) {
   const { say } = useNetwork();
   const state = useSyncExternalStore(deposits.subscribe, () => deposits.state);
-  const open = useSyncExternalStore(via.subscribe, () => via.state.phase === "open");
+  const phase = useSyncExternalStore(via.subscribe, () => via.state.phase);
+  const open = phase === "open";
+  const { answers } = useSyncExternalStore(approvals.subscribe, () => approvals.state);
   const out = useSyncExternalStore(withdrawals.subscribe, () => withdrawals.state);
   const search = useSyncExternalStore(recovery.subscribe, () => recovery.state);
   const { account, problem, transactions, receipts } = state;
@@ -196,8 +216,51 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
   const paidTo = transactions.flatMap(({ sends, outcome }) => (sends && (!outcome || outcome === "succeeded") ? [sends.to] : []));
   const withdrewTo = out.withdrawals.flatMap(({ recipient, outcome }) => (!outcome || outcome === "succeeded" ? [recipient] : []));
   const keysDone = transactions.some((tx) => tx.purpose === "viewing-key" && tx.outcome === "succeeded");
-  return (
+
+  // Where the money is decides the step: in the pool and approved, in the pool, out, or not in yet.
+  const holding = inPool.filter(({ note }) => BigInt(remaining(note, out.withdrawals).note.value) > 0n);
+  const finished = made.filter((one) => !holding.includes(one));
+  const funded = account !== undefined && account.balance > feeReserve(account, keysDone) + account.minimum;
+  const now: Stop =
+    holding.some(({ hash }) => answers.get(hash)?.approved === true)
+      ? "withdraw"
+      : holding.length > 0
+        ? "approval"
+        : working && state.task === "deposit"
+          ? "deposit"
+          : made.length > 0
+            ? "received"
+            : funded
+              ? "deposit"
+              : "fund";
+  const early = now === "fund" || now === "deposit";
+
+  const receiptsOf = (list: readonly Made[]) => (
+    <Receipts
+      made={list}
+      receipts={receipts}
+      approvals={approvals}
+      open={open}
+      onCheck={() => void approvals.check(inPool)}
+      withdrawals={withdrawals}
+      address={address}
+      paidTo={paidTo}
+      busy={busy || unsettled !== undefined || state.offer !== undefined}
+      onTakeBack={(hash, left, found) => void deposits.takeBack(hash, left, found)}
+    />
+  );
+  const balance = open && !busy && !unsettled && !out.offer && (
     <>
+      <Balance account={account} reading={state.reading} failed={state.accountFailed} onRead={() => void deposits.refresh()} />
+      {account && !state.offer && <Amount account={account} keysDone={keysDone} onDeposit={(value) => void deposits.deposit(value)} />}
+    </>
+  );
+  const find = <FindNotes recovery={recovery} open={open} busy={busy || unsettled !== undefined} first={made.length === 0} />;
+
+  const step = (
+    <>
+      {early && choice}
+      {early && shown}
       <div role="status" className="progress">
         {working && (
           <>
@@ -217,20 +280,14 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
           </>
         )}
       </div>
-      <Receipts
-        made={made}
-        receipts={receipts}
-        approvals={approvals}
-        open={open}
-        onCheck={() => void approvals.check(inPool)}
-        withdrawals={withdrawals}
-        address={address}
-        paidTo={paidTo}
-        busy={busy || unsettled !== undefined || state.offer !== undefined}
-        onTakeBack={(hash, left, found) => void deposits.takeBack(hash, left, found)}
-      />
-      <SentReceipts transactions={transactions} receipts={receipts} open={open} />
-      {!open && !working && <p>Open the tunnel to read your balance and deposit. Nothing is sent while it is closed.</p>}
+      {!open && !working && (
+        <div className="closed">
+          <p>Open the tunnel to read your balance and deposit. Nothing is sent while it is closed.</p>
+          <button type="button" className="quiet" onClick={goToTunnel}>
+            Go to the tunnel
+          </button>
+        </div>
+      )}
       {open && !working && unsettled && (
         <div>
           {!problem && <p>{WAITING_FOR[unsettled.purpose]} was sent, but there is no receipt yet.</p>}
@@ -239,27 +296,65 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
           </button>
         </div>
       )}
-      {open && !busy && !unsettled && !out.offer && (
-        <>
-          <Balance account={account} reading={state.reading} failed={state.accountFailed} onRead={() => void deposits.refresh()} />
-          {account && !state.offer && (
-            <Amount account={account} keysDone={keysDone} onDeposit={(value) => void deposits.deposit(value)} />
-          )}
-        </>
-      )}
-      <FindNotes recovery={recovery} open={open} busy={busy || unsettled !== undefined} first={made.length === 0} />
-      {open && !unsettled && !out.offer && (
-        <Send
-          deposits={deposits}
-          from={address}
-          withdrewTo={withdrewTo}
-          inPool={inPool.some(({ note }) => BigInt(remaining(note, out.withdrawals).note.value) > 0n)}
-          busy={busy}
-        />
-      )}
-      {!busy && children}
+      {now === "approval" || now === "withdraw" ? receiptsOf(holding) : now === "received" ? receiptsOf(finished.slice(-1)) : balance}
+      {early && made.length === 0 && find}
     </>
   );
+
+  const behind = now === "received" ? finished.slice(0, -1) : finished;
+  const sent = transactions.some(({ sends, outcome }) => sends && outcome);
+  return (
+    <Journey
+      now={now}
+      tunnel={phase}
+      tookBack={now === "received" && finished.every(({ takenBack }) => takenBack !== undefined)}
+      title={TITLES[now]}
+      step={step}
+      ledger={
+        <>
+          {ledger}
+          {(behind.length > 0 || sent) && (
+            <LedgerGroup title="Behind you">
+              {receiptsOf(behind)}
+              <SentReceipts transactions={transactions} receipts={receipts} open={open} />
+            </LedgerGroup>
+          )}
+          <LedgerGroup title="Your wallet">
+            {!early && choice}
+            {!early && shown}
+            {!early && balance}
+            {!(early && made.length === 0) && find}
+            {open && !unsettled && !out.offer && (
+              <Send
+                deposits={deposits}
+                from={address}
+                withdrewTo={withdrewTo}
+                inPool={holding.length > 0}
+                busy={busy}
+              />
+            )}
+            {!busy && children}
+          </LedgerGroup>
+        </>
+      }
+    />
+  );
+}
+
+const TITLES: Record<Stop, string> = {
+  wallet: "Your wallet",
+  fund: "Fund your address",
+  deposit: "Deposit into the pool",
+  approval: "Wait for approval",
+  withdraw: "Withdraw privately",
+  received: "Out of the pool",
+};
+
+/** Brings the tunnel's own control into view, where the lighter option is offered too. */
+function goToTunnel() {
+  const control = document.querySelector<HTMLButtonElement>(".control button");
+  control?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+  control?.focus({ preventScroll: true });
 }
 
 const STEPS: Record<Step, string> = {
