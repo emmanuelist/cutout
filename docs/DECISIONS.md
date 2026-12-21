@@ -162,3 +162,19 @@ Append-only. To change a decision, add a new entry that supersedes it.
 **Alternatives:** Asking for the transaction's receipt: quicker, but it names the withdrawal. Sending again after a lost answer: the pool would accept only one, but the user could not tell which.
 **Consequences:** The first fee takes minutes on Sepolia, because the pool's history is about 5 MB. A lost answer means a wait of about six minutes. Taking back the rest of a deposit after a partial withdrawal publicly links the deposit's address to that withdrawal; the app warns first and suggests withdrawing the rest privately.
 **Evidence:** E-016.
+
+## D-023 · The wallet pays from its own address, and guards the private side · 2026-12-20 · accepted
+
+**Context:** Money left at the deposit address, change from fees or a balance not deposited, needs a way out, and leftover BNB from the demo must go back to the builder. That address is public and tied to every deposit it made.
+**Decision:** A payment is worked out first, then signed only for the gas and fee the user saw; if the network now asks more than twice that, nothing is signed. It is saved before it is sent, and a lost answer sends the same bytes again (D-018). The amount and recipient shown afterwards come from the chain's copy of the transaction. Paying an address that a private withdrawal went to is warned about, because it shows both are the same person's; a private withdrawal to an address the wallet has already paid is refused for the same reason. Whether the recipient runs code is read from the chain.
+**Alternatives:** Guessing code from gas: wrong on Sepolia, where a plain payment to a new address used 204,600 gas. Blocking the risky payment outright: a user may have reasons, so it is a warning with a different button.
+**Consequences:** For the demo, the private withdrawal goes to an unused address, and leftovers go back to the address that funded the wallet. "Send everything" leaves behind whatever part of the agreed fee was not used.
+**Evidence:** E-018.
+
+## D-024 · Finding money from the recovery phrase, on the device · 2026-12-21 · accepted
+
+**Context:** A wallet restored from its 12 words on another device knows its keys but none of its notes. Asking a server for "notes of this key" or "notes after block N" would tell it which notes are the user's, or when the wallet was used.
+**Decision:** The app downloads the pool's history (D-020, checked onchain), plans block ranges of about 200 notes each from it, from block zero to the history's last block, and downloads every range of the published note list. Every wallet asks for the same ranges. It tries its viewing key on every note on the device, rebuilds each commitment it opens and keeps it only if the history holds it; a note whose nullifier the history has spent, or that was taken back, is counted as spent. A found note's block, transaction and time come from the history. A failed range is asked once more, as a public read; a second failure stops the search, which then shows nothing rather than a partial answer. A range the service cut short is split. Large public downloads go through the tunnel one at a time, each timed from its turn.
+**Alternatives:** One request for the whole list: 2 MB, and it timed out inside the Nym client. Asking from a start block: smaller, but it hints at when the wallet was used. The SDK session's own discovery: it reads logs the free RPCs no longer serve.
+**Consequences:** About 2 MB of notes on Sepolia (0.4 MB on BNB Chain) plus the history, minutes through the mixnet. Anything newer than the history shows up on the next search. When the tunnel opens but carries nothing, the search fails and the app says to reopen it; with a dead tunnel the history download waits out its full 15 minutes first.
+**Evidence:** E-019.

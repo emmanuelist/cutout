@@ -95,6 +95,9 @@ Note: the SDK's built-in Sepolia table (`DEPLOYMENTS`, "v9", Entrypoint 0xEB3eâ€
 - Leaves and labels are compared as text, and the SDK pads them to 32 bytes. Use `toHex(x, { size: 32 })`; without it a leading zero is dropped and the note is never found. (2026-12-20)
 - PoolVault keeps its last 16 roots on both BNB Chain and Sepolia. Read all of them with `roots(i)` rather than asking about one. (D-022)
 - The Ragequit event after a partial withdrawal carries the same commitment that the withdrawal created, so it links the two in public. (E-016 receipts)
+- Sepolia's gas for a plain payment is not 21,000: it was 204,600 to a never-used address and 21,000 to a used one; BNB Chain estimated 21,000 for both. Read code with `getCode`, never infer it from gas. (E-018, 2026-12-20)
+- The approval service publishes every encrypted note as one list: `GET {asp}/{chainId}/public/note-events?entrypoint=â€¦`, about 2 MB on Sepolia (3,090 notes) and 0.4 MB on BNB Chain (566), 2026-12-20. A deposit's note and a withdrawal's change are encrypted to the wallet's own viewing key. A note's label must be 32 bytes or decoding fails.
+- That list takes `since` and `until`, both inclusive; with `until` set, `lastSyncedBlock` comes back as `until`. It also takes `limit`, and then answers `hasMore: true` when it held events back; the SDK's `getNoteEvents` drops `hasMore`, so read it from the raw answer. Without `limit`, both chains answered `hasMore: false` on 2026-12-21. One 2 MB answer through the lighter tunnel timed out; parts of about 200 notes did not. (E-019)
 - The Sepolia relayer charged 0.1% of the amount plus gas. The BNB Chain relayer's fee: not checked. (2026-12-20)
 
 ## Environment
