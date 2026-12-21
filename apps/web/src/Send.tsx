@@ -3,6 +3,7 @@ import { isAddress, isAddressEqual, type Hex } from "viem";
 import { readAmount } from "./amount";
 import { count } from "./format";
 import { useNetwork } from "./network";
+import { NoReceipt, type ReceiptRead } from "./NoReceipt";
 import type { Deposits, Receipt, SendOffer, SentTransaction } from "./wallet/deposits";
 import { isPoolAddress } from "./wallet/networks";
 
@@ -203,10 +204,10 @@ function Review({ offer, exposes, inPool, onConfirm, onChange }: ReviewProps) {
   );
 }
 
-type SentProps = { transactions: readonly SentTransaction[]; receipts: ReadonlyMap<Hex, Receipt>; open: boolean };
+type SentProps = { transactions: readonly SentTransaction[]; receipts: ReadonlyMap<Hex, Receipt>; open: boolean; read: ReceiptRead };
 
 /** Payments the chain has settled. The amount and the address are the chain's, not what we asked for. */
-export function SentReceipts({ transactions, receipts, open }: SentProps) {
+export function SentReceipts({ transactions, receipts, open, read }: SentProps) {
   const { network, amount: eth } = useNetwork();
   const sent = transactions.filter(({ sends, outcome }) => sends && outcome === "succeeded");
   return [...sent].reverse().map(({ hash }) => {
@@ -238,7 +239,7 @@ export function SentReceipts({ transactions, receipts, open }: SentProps) {
             <p>Read from {network.name}’s own record, through Nym.</p>
           </>
         ) : (
-          <p>{open ? `Reading its receipt from ${network.name}…` : `Open the tunnel to read its receipt from ${network.name}.`}</p>
+          <NoReceipt open={open} read={read} />
         )}
       </article>
     );

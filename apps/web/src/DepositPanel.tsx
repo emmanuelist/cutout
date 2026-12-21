@@ -15,6 +15,7 @@ import type { OpenWallet } from "./wallet/keys";
 import { remaining, type Withdrawals } from "./wallet/withdrawals";
 import { FindNotes } from "./FindNotes";
 import { Journey, LedgerGroup, type Stop } from "./Journey";
+import { NoReceipt, type ReceiptRead } from "./NoReceipt";
 import { Send, SentReceipts } from "./Send";
 import type { Found, Recovery } from "./wallet/recovery";
 import { Withdraw, WithdrawalReceipts } from "./Withdraw";
@@ -242,6 +243,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
     <Receipts
       made={list}
       receipts={receipts}
+      read={{ reading: state.reading, failed: state.accountFailed, again: () => void deposits.refresh() }}
       approvals={approvals}
       open={open}
       onCheck={() => void approvals.check(inPool)}
@@ -327,7 +329,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
           {(behind.length > 0 || sent) && (
             <LedgerGroup title="Behind you">
               {receiptsOf(behind)}
-              <SentReceipts transactions={transactions} receipts={receipts} open={open} />
+              <SentReceipts transactions={transactions} receipts={receipts} open={open} read={{ reading: state.reading, failed: state.accountFailed, again: () => void deposits.refresh() }} />
             </LedgerGroup>
           )}
           <LedgerGroup title="Your wallet">
@@ -649,6 +651,8 @@ type Made = Deposited & { takenBack: Hex | undefined; found?: Found };
 type ReceiptsProps = {
   made: readonly Made[];
   receipts: ReadonlyMap<Hex, Receipt>;
+  /** Whether receipts are being read now, and whether the last read went unanswered. */
+  read: ReceiptRead;
   approvals: Approvals;
   open: boolean;
   onCheck: () => void;
@@ -661,7 +665,7 @@ type ReceiptsProps = {
   onTakeBack: (deposit: Hex, left: PendingNote | undefined, found: PendingNote | undefined) => void;
 };
 
-function Receipts({ made, receipts, approvals, open, onCheck, withdrawals, address, paidTo, busy, onTakeBack }: ReceiptsProps) {
+function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals, address, paidTo, busy, onTakeBack }: ReceiptsProps) {
   const { network, amount: eth } = useNetwork();
   const out = useSyncExternalStore(withdrawals.subscribe, () => withdrawals.state);
   const { answers } = useSyncExternalStore(approvals.subscribe, () => approvals.state);
@@ -724,7 +728,7 @@ function Receipts({ made, receipts, approvals, open, onCheck, withdrawals, addre
             <p>Read from {network.name}’s own receipt, through Nym.</p>
           </>
         ) : (
-          <p>{open ? `Reading its receipt from ${network.name}…` : `Open the tunnel to read its receipt from ${network.name}.`}</p>
+          <NoReceipt open={open} read={read} />
         )}
         <WithdrawalReceipts path={path} />
         {inPool && <ApprovalStatus hash={hash} approvals={approvals} open={open} onCheck={onCheck} />}
