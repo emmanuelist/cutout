@@ -4,7 +4,7 @@ Last verified: 2026-12-21 (live runs on Sepolia and, without moving money, on BN
 
 **Thesis:** No server sees both your IP and your withdrawal.
 **Milestone:** M0 and M1 done 2026-12-20; now in M2 · Core claim (checkpoint 2027-01-06 11:39 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
-**Next action:** with the builder's go-ahead and the figures stated, the first real deposit on BNB Chain (docs/PLAN.md, M2); otherwise the rest of M3: walking the new route (D-026) unaided on a real phone. Tunnel watchdog: D-027. Networks: D-025. Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Withdrawing: D-022. Sending: D-023. Restore: D-024. Design: D-011, D-017, D-021, `docs/DESIGN.md`.
+**Next action:** with the builder's go-ahead and the figures stated, the first real deposit on BNB Chain (docs/PLAN.md, M2); otherwise the rest of M3: the second item, no flat surface, compared side by side with the best products in the category (docs/PLAN.md). No real-phone walk-through (D-028). Tunnel watchdog: D-027. Networks: D-025. Wallet: D-018. Approval: D-019. Taking a deposit back: D-020. Withdrawing: D-022. Sending: D-023. Restore: D-024. Design: D-011, D-017, D-021, `docs/DESIGN.md`.
 **Blocked on:** nothing
 
 ## Works (verified 2026-12-20)

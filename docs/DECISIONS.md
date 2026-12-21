@@ -202,3 +202,11 @@ Append-only. To change a decision, add a new entry that supersedes it.
 **Alternatives:** A shorter download limit: it would also kill healthy slow downloads on a light tunnel. Retrying automatically: a request may already have reached the server (D-022).
 **Consequences:** A dead tunnel is reported in about 2½ minutes instead of 15 (E-021: closed after 224 s). A download that stalls while the tunnel still answers small reads is not caught, and still waits out its own limit (E-021's second attempt).
 **Evidence:** E-021; `src/net/tunnel.test.ts` ("a tunnel that goes silent").
+
+## D-028 · No real-phone walk-through before the demo · 2026-12-21 · accepted (builder's decision)
+
+**Context:** M3's first item was done only when a first-timer got through the journey unaided on a real phone. The demo is filmed on a laptop.
+**Decision:** The builder's words: "since it's laptop and with the demo … I don't want to test the real phone". M3's journey item closes without the phone walk-through. Every UI change is still screenshotted at 375 px and 1440 px, and the 375 px layout is checked for sideways scroll in the browser tests.
+**Alternatives:** Keeping the phone walk-through as the exit check: it would catch touch and real-network problems that screenshots cannot, but it takes the builder's time ahead of the demo.
+**Consequences:** On a real phone, the journey, the pool read, a deposit, a withdrawal and proofs stay unverified. The only phone evidence remains the tunnel opening on an Android phone (E-009) and the lens scene's frame rate (E-017). Judges who open the link on a phone see layouts checked only in a desktop browser at phone width.
+**Evidence:** none; this is a scope decision.
