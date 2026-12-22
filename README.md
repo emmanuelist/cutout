@@ -5,6 +5,7 @@
 Cutout — a Privacy Pools wallet for BNB Chain that sends every wallet request over the Nym mixnet.
 
 - Live app: https://cutout-zeta.vercel.app
+- The 2:46 video: https://youtu.be/Ak5i4OaZXMA (real recordings of the deployed app on BNB Chain mainnet; narration is a synthetic voice; captions included)
 - Routing check (your IP and three wallet requests, with and without Nym): https://cutout-zeta.vercel.app/measure.html
 - Proof for every claim: [docs/EVIDENCE.md](docs/EVIDENCE.md), raw captures in [docs/evidence/](docs/evidence/)
 - Why it is built this way: [docs/DECISIONS.md](docs/DECISIONS.md)
@@ -88,6 +89,17 @@ Recorded on 2026-12-21 without constant cover traffic, the default ([E-022](docs
 | BNB Chain's latest block | 442 ms | 858 ms | +416 ms |
 | 0xbow's approved-list root | 361 ms | 900 ms | +539 ms |
 | The relayer's fees and limits | 295 ms | 2.84 s | +2.54 s |
+
+A second run the same day, the one shown in the video ([E-025](docs/evidence/E-025-routing-check-video-run.png)):
+
+| Request | Directly | Through Nym | Added |
+|---|---|---|---|
+| BNB Chain's latest block | 727 ms | 633 ms | −93 ms |
+| 0xbow's approved-list root | 505 ms | 846 ms | +340 ms |
+| The relayer's fees and limits | 250 ms | 1.30 s | +1.05 s |
+
+The cost varies with the route the mixnet picks: across these two runs Nym added between nothing and
+about 2.5 s per request. The video's "at most about a second" describes its own run.
 
 #### End-to-end functionality on BNB Chain (25%)
 
