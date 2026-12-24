@@ -287,7 +287,8 @@ export class Deposits {
     });
   }
 
-  cancelSend() {
+  /** Puts away the payment on offer, or the last problem. Nothing was signed for the one, and the other was read. */
+  dismiss() {
     this.#set({ offer: undefined, problem: undefined });
   }
 

@@ -47,7 +47,7 @@ export function Send({ deposits, from, withdrewTo, inPool, busy }: Props) {
           });
         }}
         onChange={() => {
-          deposits.cancelSend();
+          deposits.dismiss();
         }}
       />
     );
@@ -135,7 +135,7 @@ export function Send({ deposits, from, withdrewTo, inPool, busy }: Props) {
           type="button"
           className="quiet"
           onClick={() => {
-            deposits.cancelSend();
+            deposits.dismiss();
             setProblem(undefined);
             setAsking(false);
           }}

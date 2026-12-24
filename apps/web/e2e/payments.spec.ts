@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { isAddress, parseEther, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { chain, createWallet, fund, helpers, nymHosts, outsideHosts, unlock, useSepolia } from "./wallet.ts";
@@ -91,13 +91,46 @@ const funderKey = process.env.SEPOLIA_FUNDER_KEY as Hex | undefined;
 const saved = process.env.PAYER ?? "";
 const approvalMinutes = Number(process.env.APPROVAL_MINUTES ?? 180);
 const seconds = (since: number) => `${String(Math.round((Date.now() - since) / 1000))} s`;
-const text = async (page: Page) => (await page.locator("section.wallet").innerText()).replace(/\n+/g, " | ");
+const text = async (part: Locator) => (await part.innerText()).replace(/\n+/g, " | ");
+
+/** Somebody using the app: their page, and what it says when something went wrong. */
+type Person = ReturnType<typeof helpers> & { page: Page; trouble: Locator };
+/** A button the app may offer next, what it should lead to, and how many minutes that may take. */
+type Way = { button: Locator; to: Locator; minutes: number; first?: () => Promise<void>; shot?: string };
+
+/** Offered when a transaction was sent and has no receipt yet. The quiet button of the same name is about approval. */
+const checkAgain = ({ page }: Person) => page.locator("button:not(.quiet)", { hasText: /^Check again$/ });
+
+/**
+ * Presses whatever the app offers, as a person would, until the goal is on screen. Requests do get lost in
+ * the mixnet: the app then says what happened and what to do next, and has to offer a way to do it.
+ */
+async function follow({ page, trouble, waitFor }: Person, goal: Locator, ways: readonly [Way, ...Way[]]) {
+  for (let tries = 1; tries <= 12 && !(await goal.isVisible()); tries++) {
+    await waitFor(ways.map(({ button }) => button).reduce((one, other) => one.or(other)).first(), 5);
+    for (const way of ways) {
+      if (!(await way.button.isVisible())) continue;
+      const name = await way.button.innerText();
+      await way.first?.();
+      const pressed = Date.now();
+      await way.button.click();
+      await expect(way.to.or(trouble).first()).toBeVisible({ timeout: way.minutes * 60_000 });
+      const there = await way.to.isVisible();
+      console.log(`${new Date().toISOString()} "${name}", ${seconds(pressed)} later:`, await text(there ? way.to : trouble));
+      if (there && way.shot) await shot(page, way.shot);
+      // Some answers ask for a minute or more, such as until 0xbow's lists have something new.
+      if (/minute/.test((await page.locator(".progress").allInnerTexts()).join())) await page.waitForTimeout(60_000);
+      break;
+    }
+  }
+  await expect(goal).toBeVisible();
+}
 
 test("live: one wallet pays another through a link, and the chain names neither of them nor the amount", async ({ browser }) => {
   test.skip(!funderKey || !saved, "set SEPOLIA_FUNDER_KEY and PAYER");
   test.setTimeout((approvalMinutes + 90) * 60_000);
   const errors: string[] = [];
-  const open = async (storageState?: string) => {
+  const open = async (storageState?: string): Promise<Person & { context: BrowserContext; hosts: Set<string> }> => {
     const context = await browser.newContext(storageState ? { storageState } : {});
     const page = await context.newPage();
     page.on("console", (message) => {
@@ -120,14 +153,10 @@ test("live: one wallet pays another through a link, and the chain names neither 
   await payer.openTunnel();
   if (!resumed) {
     const inPool = payer.page.getByRole("heading", { name: /^0\.001\stest ETH is in the pool\.$/ });
-    // A request can be lost in the mixnet. The app says nothing was sent; a person presses Deposit again.
-    for (let tries = 1; tries <= 3 && !(await inPool.isVisible()); tries++) {
-      await payer.waitFor(payer.page.getByRole("button", { name: "Deposit", exact: true }), 5);
-      await payer.page.getByRole("button", { name: "Deposit", exact: true }).click();
-      await expect(inPool.or(payer.trouble).first()).toBeVisible({ timeout: 400_000 });
-      if (!(await inPool.isVisible())) console.log(`deposit try ${String(tries)}:`, await payer.trouble.innerText());
-    }
-    await expect(inPool).toBeVisible();
+    await follow(payer, inPool, [
+      { button: checkAgain(payer), to: inPool, minutes: 7 },
+      { button: payer.page.getByRole("button", { name: "Deposit", exact: true }), to: inPool, minutes: 7 },
+    ]);
     await payer.context.storageState({ path: saved, indexedDB: true });
     console.log(new Date().toISOString(), "deposited, and the payer's sealed wallet is kept");
   }
@@ -156,24 +185,11 @@ test("live: one wallet pays another through a link, and the chain names neither 
   const review = request.getByRole("group", { name: "Check the payment" });
   await expect(pay).toBeVisible();
   await shot(payer.page, "live-pay-ask");
-  // A request can be lost in the mixnet. The app says so and sends nothing twice; a person tries again.
-  for (let tries = 1; tries <= 4 && !(await paid.isVisible()); tries++) {
-    const asked = Date.now();
-    await payer.waitFor(pay, 5);
-    await pay.click();
-    await expect(review.or(payer.trouble).first()).toBeVisible({ timeout: 1_200_000 });
-    if (!(await review.isVisible())) {
-      console.log(`pay try ${String(tries)}, no fee after ${seconds(asked)}:`, await payer.trouble.innerText());
-      continue;
-    }
-    console.log(`pay try ${String(tries)}, fee after ${seconds(asked)}:`, (await review.innerText()).replace(/\n+/g, " | "));
-    await shot(payer.page, "live-pay-review");
-    const confirmed = Date.now();
-    await review.getByRole("button", { name: /^Pay / }).click();
-    await expect(paid.or(payer.trouble).first()).toBeVisible({ timeout: 600_000 });
-    console.log(`pay try ${String(tries)}, ${seconds(confirmed)} after confirming:`, (await paid.isVisible()) ? "paid" : await payer.trouble.innerText());
-  }
-  await expect(paid).toBeVisible();
+  await follow(payer, paid, [
+    { button: review.getByRole("button", { name: /^Pay / }), to: paid, minutes: 10 },
+    { button: request.getByRole("button", { name: "Look again" }), to: paid, minutes: 10 },
+    { button: pay, to: review, minutes: 20, shot: "live-pay-review" },
+  ]);
   await expect(pay).toHaveCount(0);
   await shot(payer.page, "live-pay-done");
   // What is left can pay again, so keep it for the next run.
@@ -196,7 +212,7 @@ test("live: one wallet pays another through a link, and the chain names neither 
   await payee.openTunnel();
   const arrived = payee.page.getByRole("heading", { name: /^0\.0003\stest ETH was paid to you inside the pool\.$/ });
   await payee.waitFor(arrived, 10);
-  console.log(`found by the payee ${seconds(looked)} after opening the tunnel:`, await text(payee.page));
+  console.log(`found by the payee ${seconds(looked)} after opening the tunnel:`, await text(payee.page.locator("section.wallet")));
   await expect(payee.page.locator(".receipt").first()).toContainText(payment);
   await payee.waitFor(payee.page.getByRole("button", { name: "Withdraw privately" }), 8);
   await shot(payee.page, "live-paid");
@@ -208,40 +224,27 @@ test("live: one wallet pays another through a link, and the chain names neither 
   await payee.page.getByLabel(/Amount to arrive/).fill("0.0001");
   const out = payee.page.getByRole("group", { name: "Check the withdrawal" });
   const gone = payee.page.getByRole("heading", { name: /^0\.0001\stest ETH was withdrawn privately\.$/ });
-  const register = payee.page.getByRole("button", { name: "Register this wallet" });
-  let registered = false;
-  for (let tries = 1; tries <= 10 && !(await gone.isVisible()); tries++) {
-    const asked = Date.now();
-    await payee.waitFor(payee.page.getByRole("button", { name: "See the fee" }), 5);
-    await payee.page.getByRole("button", { name: "See the fee" }).click();
-    await expect(out.or(payee.trouble).first()).toBeVisible({ timeout: 1_200_000 });
-    if (!(await out.isVisible())) {
-      console.log(`withdraw try ${String(tries)}, no fee after ${seconds(asked)}:`, await payee.trouble.innerText());
-      if (await register.isVisible()) {
-        // Sepolia takes a new wallet's key only from the wallet itself, which costs a little test ETH.
+  const registered = payee.page.getByRole("heading", { name: "This wallet is registered." });
+  let funded = false;
+  await follow(payee, gone, [
+    { button: out.getByRole("button", { name: /^Withdraw / }), to: gone, minutes: 10 },
+    { button: payee.page.getByRole("button", { name: "Look again" }), to: gone, minutes: 10 },
+    { button: checkAgain(payee), to: registered, minutes: 7, shot: "live-registered" },
+    {
+      button: payee.page.getByRole("button", { name: "Register this wallet" }),
+      to: registered,
+      minutes: 7,
+      shot: "live-registered",
+      // Sepolia takes a new wallet's key only from the wallet itself, which costs a little test ETH.
+      first: async () => {
+        if (funded) return;
         await shot(payee.page, "live-unregistered");
         await fund(funderKey ?? "0x", payeeAddress, "0.001");
-        const started = Date.now();
-        await register.click();
-        const done = payee.page.getByRole("heading", { name: "This wallet is registered." });
-        await expect(done.or(payee.trouble).first()).toBeVisible({ timeout: 400_000 });
-        registered = await done.isVisible();
-        console.log(`registering, after ${seconds(started)}:`, registered ? "registered" : await payee.trouble.innerText());
-        await shot(payee.page, "live-registered");
-      }
-      // 0xbow's list of keys takes a while to have it.
-      else await payee.page.waitForTimeout(60_000);
-      continue;
-    }
-    console.log(`withdraw try ${String(tries)}, fee after ${seconds(asked)}:`, (await out.innerText()).replace(/\n+/g, " | "));
-    await shot(payee.page, "live-withdraw-review");
-    const confirmed = Date.now();
-    await payee.page.getByRole("button", { name: /^Withdraw 0\.0001\stest ETH$/ }).click();
-    await expect(gone.or(payee.trouble).first()).toBeVisible({ timeout: 600_000 });
-    console.log(`withdraw try ${String(tries)}, ${seconds(confirmed)} after confirming:`, (await gone.isVisible()) ? "withdrawn" : await payee.trouble.innerText());
-  }
-  await expect(gone).toBeVisible();
-  expect(registered).toBe(true);
+        funded = true;
+      },
+    },
+    { button: payee.page.getByRole("button", { name: "See the fee" }), to: out, minutes: 20, shot: "live-withdraw-review" },
+  ]);
   await shot(payee.page, "live-withdrawn");
   const withdrawal = /0x[0-9a-f]{64}/.exec(await payee.page.locator(".withdrawn").last().innerText())?.[0] as Hex;
   const end = await publicRecord(withdrawal);

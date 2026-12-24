@@ -71,6 +71,8 @@ type Setup = {
 /** An open wallet on Sepolia, with a relayer that charges 0.00001 and a pool that records at once. */
 function flow({ deposits = {}, phase = "open", approved = true, prepared = {}, price = {}, saved = [], links, sources = {} }: Setup = {}) {
   const register = vi.fn(() => Promise.resolve());
+  const dismiss = vi.fn();
+  const settle = vi.fn(() => Promise.resolve());
   const takeBack = vi.fn();
   const onNetwork = vi.fn();
   const spends: Spend[] = [];
@@ -114,7 +116,7 @@ function flow({ deposits = {}, phase = "open", approved = true, prepared = {}, p
   render(
     <NetworkProvider value={SEPOLIA}>
       <DepositFlow
-        deposits={{ state, subscribe: () => () => undefined, refresh: nothing, load: nothing, settle: nothing, register, takeBack } as unknown as Deposits}
+        deposits={{ state, subscribe: () => () => undefined, refresh: nothing, load: nothing, settle, register, dismiss, takeBack } as unknown as Deposits}
         approvals={
           new Approvals({ chainRoot: () => Promise.resolve(1n), download: () => Promise.resolve([approved ? 7n : 8n]), computeRoot: () => Promise.resolve(1n), labelOf: () => Promise.resolve(7n) })
         }
@@ -132,7 +134,7 @@ function flow({ deposits = {}, phase = "open", approved = true, prepared = {}, p
       />
     </NetworkProvider>,
   );
-  return { register, takeBack, onNetwork, priced, recent, withdrawals, links: mine };
+  return { register, dismiss, settle, takeBack, onNetwork, priced, recent, withdrawals, links: mine };
 }
 
 describe("opening a payment link", () => {
@@ -349,5 +351,36 @@ describe("getting paid", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Register this wallet" }));
     expect(go).toBeTruthy();
     expect(register).toHaveBeenCalledOnce();
+  });
+
+  it("offers to register again when that was cut off, and nothing else until it is done or put away", async () => {
+    const { register, dismiss } = flow({ links: await arrived(), deposits: { task: "register", problem: "unreachable" } });
+    expect(await screen.findByRole("heading", { name: "The wallet was not registered." })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Approved by 0xbow." })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Withdraw privately" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pay someone privately" })).toBeNull();
+    press("Register this wallet");
+    expect(register).toHaveBeenCalledOnce();
+    press("Not now");
+    expect(dismiss).toHaveBeenCalledOnce();
+  });
+
+  it("sends nobody to register through a closed tunnel", async () => {
+    flow({ links: await arrived(), phase: "closed", deposits: { task: "register", problem: "unreachable" } });
+    expect(await screen.findByRole("heading", { name: "The wallet was not registered." })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Register this wallet" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Go to the tunnel" })).toBeTruthy();
+    // The money is in the pool already, so it is not told to deposit.
+    expect(screen.getByText("Open the tunnel to go on. Nothing is sent while it is closed.")).toBeTruthy();
+  });
+
+  it("goes on with the second key once the first one's receipt is found", async () => {
+    const waiting = { purpose: "keys", raw: "0xaa", hash: "0xcc", nonce: 1, sentAt: 1 } as const;
+    const { register, settle } = flow({ links: await arrived(), deposits: { task: "register", problem: "unconfirmed", transactions: [waiting] } });
+    expect(await screen.findByRole("heading", { name: "No receipt yet." })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Register this wallet" })).toBeNull();
+    press("Check again");
+    expect(register).toHaveBeenCalledOnce();
+    expect(settle).not.toHaveBeenCalled();
   });
 });

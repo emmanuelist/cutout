@@ -275,7 +275,9 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
   const tookBack = now === "received" && finished.every(({ hash, takenBack }) => takenBack !== undefined && !withdrewPrivately(hash));
   const paidIn = made.length > 0 && made.every(({ found }) => found?.kind === "payment");
 
-  const free = !busy && !unsettled && !state.offer;
+  // A registration that stopped half-way comes first: the rest of the step waits until it is done or put away.
+  const unregistered = state.task === "register" && problem !== undefined && !busy && !unsettled;
+  const free = !busy && !unsettled && !state.offer && !unregistered;
   const holdings = holding.map((one): Holding => ({
     deposit: { hash: one.hash, note: one.note },
     held: BigInt(remaining(one.note, out.withdrawals).note.value),
@@ -351,7 +353,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
       </p>
       {!open && !working && (
         <div className="closed">
-          <p>Open the tunnel to read your balance and deposit. Nothing is sent while it is closed.</p>
+          <p>Open the tunnel to {early ? "read your balance and deposit" : "go on"}. Nothing is sent while it is closed.</p>
           <button type="button" className="quiet" onClick={goToTunnel}>
             Go to the tunnel
           </button>
@@ -360,8 +362,31 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
       {open && !working && unsettled && (
         <div>
           {!problem && <p>{WAITING_FOR[unsettled.purpose]} was sent, but there is no receipt yet.</p>}
-          <button type="button" onClick={() => void deposits.settle()}>
+          <button
+            type="button"
+            onClick={() => {
+              // Registering takes two transactions, so finding the first one's receipt is not the end of it.
+              if (state.task === "register") register();
+              else void deposits.settle();
+            }}
+          >
             Check again
+          </button>
+        </div>
+      )}
+      {open && unregistered && (
+        <div className="actions">
+          <button type="button" onClick={register}>
+            Register this wallet
+          </button>
+          <button
+            type="button"
+            className="quiet"
+            onClick={() => {
+              deposits.dismiss();
+            }}
+          >
+            Not now
           </button>
         </div>
       )}

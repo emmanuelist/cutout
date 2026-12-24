@@ -135,7 +135,7 @@ describe("the deposit", () => {
     const priceSend = vi.fn();
     const send = vi.fn(() => Promise.resolve());
     const fixed = { ...base, ...state };
-    const deposits = { state: fixed, subscribe: () => () => undefined, refresh: () => Promise.resolve(), load: () => Promise.resolve(), deposit, settle, takeBack, priceSend, send, cancelSend: vi.fn() };
+    const deposits = { state: fixed, subscribe: () => () => undefined, refresh: () => Promise.resolve(), load: () => Promise.resolve(), deposit, settle, takeBack, priceSend, send, dismiss: vi.fn() };
     render(
       <NetworkProvider value={network}>
         <DepositFlow
