@@ -29,7 +29,7 @@ import { protocolKeysOf, type OpenWallet } from "./keys";
 import { linkSecrets } from "./linkSecrets";
 import { latestApprovedRoot } from "./networkApprovals";
 import { asProblem, PROOF_TIMEOUT_MS, withTimeout } from "./networkDeposits";
-import { historyOf } from "./networkHistory";
+import { copiesOf, historyOf } from "./networkHistory";
 import { clientOf } from "./networkClients";
 import { readRates } from "./networkRates";
 import type { Coin, Network } from "./networks";
@@ -82,7 +82,7 @@ function withdrawalChain(network: Network, { account }: OpenWallet, approvals: A
   const history = historyOf(network);
   return {
     reachable: () => tunnel.state.phase === "open",
-    async prepare(note, onStep) {
+    async prepare(note, onStep, since) {
       const coin = coinOf(network, note.tokenId);
       if (!coin) throw new Error("This app does not know the note's coin");
       onStep("approval");
@@ -92,10 +92,10 @@ function withdrawalChain(network: Network, { account }: OpenWallet, approvals: A
       if (!list.labels.has(await approvals.labelOf(note))) throw new NotApproved();
       onStep("history");
       const keys = await protocolKeysOf(account);
-      for (const source of [() => history.saved().catch(() => undefined), () => history.download()]) {
-        const history = await source();
-        if (!history) continue;
-        const ready = await readyWithdrawal(note, keys, history, list.inOrder).catch((error: unknown) => {
+      for (const next of copiesOf(history, since)) {
+        const copy = await next();
+        if (!copy) continue;
+        const ready = await readyWithdrawal(note, keys, copy, list.inOrder).catch((error: unknown) => {
           if (error instanceof NoteMissing || error instanceof SnapshotUnreadable) return undefined;
           throw error;
         });

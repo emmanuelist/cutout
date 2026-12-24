@@ -3,7 +3,7 @@ import { depositAndKeys } from "./takeBack.fixture";
 import { CryptoService, EvmAddressFieldConverter, MerkleService, NoteComputationService, PoseidonHashService, type Hex } from "../sdk";
 import { NATIVE } from "./networks";
 import { NoteMissing, readyWithdrawal, type PoolHistory } from "./withdraw";
-import { AlreadyPaid, Unregistered } from "./withdrawals";
+import { AlreadyPaid, AlreadySpent, Unregistered } from "./withdrawals";
 
 let example: Awaited<ReturnType<typeof depositAndKeys>>;
 beforeAll(async () => {
@@ -36,6 +36,17 @@ describe("getting ready to withdraw", () => {
     await expect(ready({ deposits: [{ ...deposit, blockTimestamp: "2026-12-01T00:00:00Z" }] })).rejects.toBeInstanceOf(NoteMissing);
     await expect(ready({ leaves: example.history.leaves.slice(0, 2) })).rejects.toBeInstanceOf(NoteMissing);
     await expect(ready({}, [31n, 32n])).rejects.toBeInstanceOf(NoteMissing);
+  });
+
+  // The same recovery phrase on two devices: the other one's withdrawal is in the pool's record, not in ours.
+  it("stops when the pool has recorded this money as spent or taken back already", async () => {
+    const notes = new NoteComputationService({ hashService: await PoseidonHashService.create(), cryptoService: new CryptoService() });
+    const ours = notes.computeNullifier(example.keys.privateNullifyingKey, example.note.commitment);
+    const spent = (...nullifierHashes: Hex[]) => [{ nullifierHashes, outputCommitments: [], blockTimestamp: null }] as unknown as PoolHistory["transacts"];
+    const back = (commitment: Hex) => [{ commitment }] as unknown as PoolHistory["ragequits"];
+    await expect(ready({ transacts: spent("0x9", ours) })).rejects.toBeInstanceOf(AlreadySpent);
+    await expect(ready({ ragequits: back(example.note.commitment) })).rejects.toBeInstanceOf(AlreadySpent);
+    expect((await ready({ transacts: spent("0x9"), ragequits: back("0x9") })).registers).toBe(false);
   });
 
   it("finds an approval that starts with a zero, as about one in three does", async () => {
@@ -75,7 +86,7 @@ describe("paying a link", () => {
       tokenId: new EvmAddressFieldConverter().toTokenIdField(NATIVE),
       label: example.note.label,
     });
-    const transacts = [{ outputCommitments: [bytes("01"), twin], blockTimestamp: null }] as unknown as PoolHistory["transacts"];
+    const transacts = [{ outputCommitments: [bytes("01"), twin], nullifierHashes: [], blockTimestamp: null }] as unknown as PoolHistory["transacts"];
     const prepared = await ready({ transacts });
     await expect(prepared.prove({ total: 1n, params, pays: link })).rejects.toBeInstanceOf(AlreadyPaid);
   });

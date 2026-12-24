@@ -34,7 +34,8 @@ export type Found = {
 /** What a search found, and how far the pool's record went. Nothing in it was asked about. */
 export type Search = {
   found: Found[];
-  spent: number;
+  /** This wallet's notes that are spent or taken back, by whichever device. A search saved by an older version lacks them. */
+  gone?: Hex[];
   upTo: Hex;
   /** Tokens this phrase has money in that this app cannot handle. It is never shown as another coin. */
   unknown?: Hex[];
@@ -76,7 +77,7 @@ export async function search(
   const found: Found[] = [];
   const seen = new Set<bigint>();
   const unknown = new Set<Hex>();
-  let spent = 0;
+  const gone: Hex[] = [];
   const isSpent = (commitment: Hex) =>
     takenBack.has(BigInt(commitment)) || spentNullifiers.has(BigInt(notes.computeNullifier(keys.privateNullifyingKey, commitment)));
   const discoveries = [];
@@ -91,7 +92,7 @@ export async function search(
     if (!where || seen.has(commitment)) continue;
     seen.add(commitment);
     if (isSpent(discovered.commitment)) {
-      spent++;
+      gone.push(discovered.commitment);
       continue;
     }
     const noteAddressHash = notes.computeNoteAddressHash(owned, discovered.noteSecret);
@@ -126,10 +127,10 @@ export async function search(
     const where = made.get(commitment);
     if (!where || seen.has(commitment)) continue;
     seen.add(commitment);
-    if (isSpent(note.commitment)) spent++;
+    if (isSpent(note.commitment)) gone.push(note.commitment);
     else found.push({ hash: where.hash, kind: "payment", block: where.block, at: Date.parse(where.at), note });
   }
-  return { found: found.sort((a, b) => a.at - b.at), spent, upTo: history.snapshotBlockNumber, ...(unknown.size > 0 && { unknown: [...unknown] }) };
+  return { found: found.sort((a, b) => a.at - b.at), gone, upTo: history.snapshotBlockNumber, ...(unknown.size > 0 && { unknown: [...unknown] }) };
 }
 
 export type RecoverySources = {

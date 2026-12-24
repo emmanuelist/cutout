@@ -56,6 +56,21 @@ describe("Approvals", () => {
     }
   });
 
+  // The list takes minutes on a slow line, and money can be found or paid in meanwhile.
+  it("also answers for money that turned up while the list was on its way", async () => {
+    let arrive: (labels: bigint[]) => void = () => undefined;
+    const { approvals, sources } = setup({ download: () => new Promise((resolve) => (arrive = resolve)) });
+    const first = approvals.check([OURS]);
+    await vi.waitFor(() => {
+      expect(sources.download).toHaveBeenCalledTimes(1);
+    });
+    await approvals.check([OURS, { hash: "0xbb", note: note("2") }]);
+    arrive([1n, 2n]);
+    await first;
+    expect(sources.download).toHaveBeenCalledTimes(1);
+    expect([...approvals.state.answers].map(([hash, { approved }]) => [hash, approved])).toEqual([["0xaa", false], ["0xbb", true]]);
+  });
+
   it("never passes a deposit to the service", async () => {
     const { approvals, sources } = setup();
     await approvals.check([OURS]);

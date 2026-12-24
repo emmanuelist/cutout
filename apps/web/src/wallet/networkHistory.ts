@@ -42,6 +42,15 @@ export function historyOf(network: Network): History {
   return history;
 }
 
+/** The copies to try, in turn. The one on this device is left out when it was made before `since`, in seconds. */
+export const copiesOf = (history: History, since = 0): (() => Promise<EventSnapshot | undefined>)[] => [
+  async () => {
+    const saved = await history.saved().catch(() => undefined);
+    return saved && Date.parse(saved.generatedAt) / 1000 > since ? saved : undefined;
+  },
+  () => history.download(),
+];
+
 export async function latestHistory(network: Network) {
   const saved = await historyOf(network).saved().catch(() => undefined);
   return saved && Date.now() - Date.parse(saved.generatedAt) < FRESH_MS ? saved : historyOf(network).download();

@@ -19,7 +19,7 @@ import { payer } from "./wallet/paid.fixture";
 import { linkCode, linkFor, readLink, type PaymentLink } from "./wallet/paymentLink";
 import { Recovery } from "./wallet/recovery";
 import { Wallet } from "./wallet/wallet";
-import { Unregistered, Withdrawals, type Prepared, type Price, type Spend, type Withdrawal } from "./wallet/withdrawals";
+import { AlreadySpent, Unregistered, Withdrawals, type Prepared, type Price, type Spend, type Withdrawal } from "./wallet/withdrawals";
 import { WalletPanel } from "./WalletPanel";
 
 // A well-known test phrase. It holds nothing anywhere.
@@ -250,6 +250,24 @@ describe("paying a link", () => {
     openWith({ ...LINK, amount: 10_000_000_000_000_000n });
     flow();
     expect(screen.getByText(/0\.011\stest ETH is plenty/)).toBeTruthy();
+  });
+
+  it("does not offer money again that another device has spent, but can pay from another deposit", async () => {
+    openWith(LINK);
+    const spent = { prepared: { estimate: () => Promise.reject(new AlreadySpent()) } };
+    flow({ deposits: HOLDS, ...spent });
+    fireEvent.click(await screen.findByRole("button", { name: /^Pay 0\.0003/ }));
+    expect(await within(request()).findByRole("heading", { name: "This payment cannot happen." })).toBeTruthy();
+    expect(request().textContent).not.toMatch(/first deposit more than/);
+    expect(screen.getByRole("heading", { name: "This deposit is spent." })).toBeTruthy();
+    expect(leads()).toEqual(["Find money from this phrase"]);
+    cleanup();
+
+    const second = { ...deposited, hash: "0xbd", note: note("0x3", 900_000_000_000_000n) } as const;
+    flow({ deposits: { transactions: [deposited, second] }, ...spent });
+    fireEvent.click(await screen.findByRole("button", { name: /^Pay 0\.0003/ }));
+    expect(await screen.findByRole("heading", { name: "This deposit is spent." })).toBeTruthy();
+    expect(within(request()).getByRole("button", { name: /^Pay 0\.0003/ })).toBeTruthy();
   });
 
   it("words a problem as a payment, at the request, and leaves the money where it is", async () => {

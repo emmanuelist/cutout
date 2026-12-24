@@ -6,6 +6,7 @@ import { NATIVE } from "./networks";
 import type { PaymentLink } from "./paymentLink";
 import {
   AlreadyPaid,
+  AlreadySpent,
   NotApproved,
   NotSent,
   RelayRefused,
@@ -148,6 +149,7 @@ describe("Withdrawals", () => {
     for (const [error, problem] of [
       [new NotApproved(), "not-approved"],
       [new ListUnconfirmed(), "list-unconfirmed"],
+      [new AlreadySpent(), "replaced"],
       [new Error("timed out"), "unreachable"],
     ] as const) {
       const { withdrawals } = setup({ chain: { prepare: () => Promise.reject(error) } });
@@ -226,6 +228,18 @@ describe("Withdrawals", () => {
     await withdrawals.begin(DEPOSIT, 100n, TO);
     expect(withdrawals.state.withdrawals).toMatchObject([{ outcome: "succeeded" }]);
     expect(prepare.mock.lastCall?.[0]).toBe(CHANGE);
+  });
+
+  // The copy of the history on this device may be older than what another device did with the same money.
+  it("asks for a newer history after an attempt that failed, and for any before that", async () => {
+    const { withdrawals, relay, prepare } = await offered();
+    expect(prepare.mock.lastCall?.[2]).toBeUndefined();
+    relay.mockRejectedValue(new RelayRefused());
+    await withdrawals.confirm();
+    prepare.mockRejectedValue(new AlreadySpent());
+    await withdrawals.begin(DEPOSIT, 100n, TO);
+    expect(prepare.mock.lastCall?.[2]).toBe(100);
+    expect(withdrawals.state).toMatchObject({ problem: "replaced", offer: undefined });
   });
 
   it("does not call another withdrawal of the same note ours", async () => {

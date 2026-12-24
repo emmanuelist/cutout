@@ -89,7 +89,7 @@ describe("finding money with the recovery phrase", () => {
     );
     expect(result.found.map(({ note }) => note.commitment)).toEqual([change.commitment]);
     expect(result.found[0]).toMatchObject({ hash: `0xe${"0".repeat(63)}`, kind: "change" });
-    expect(result.spent).toBe(2);
+    expect(result.gone).toEqual([withdrawn.commitment, returned.commitment]);
   });
 
   it("finds what was paid to its links, with no record of them, and leaves out what was spent", async () => {
@@ -108,7 +108,7 @@ describe("finding money with the recovery phrase", () => {
     const [kept, spent, phantom] = [paid(5, "0x1f4"), paid(70, "0x2"), paid(9, "0x3")];
     const events = [kept.event, spent.event, phantom.event];
     const result = await search(events, history([], [kept.commitment, spent.commitment], [spent.nullifier]), keys, account.address, SEPOLIA, links);
-    expect(result.spent).toBe(1);
+    expect(result.gone).toEqual([spent.commitment]);
     expect(result.found).toMatchObject([{ kind: "payment", hash: `0xe${"0".repeat(63)}`, note: { commitment: kept.commitment, value: "0x1f4", noteSecret: kept.secret } }]);
   });
 
@@ -122,7 +122,7 @@ describe("finding money with the recovery phrase", () => {
 });
 
 describe("the recovery steps", () => {
-  const empty: Search = { found: [], spent: 0, upTo: "0x1" };
+  const empty: Search = { found: [], gone: [], upTo: "0x1" };
   const sources = (change: object = {}) => ({
     reachable: () => true,
     notes: () => Promise.resolve([]),

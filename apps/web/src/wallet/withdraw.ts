@@ -3,7 +3,7 @@ import { SelfHostedCircuits } from "../circuits";
 import { heldFile } from "../net/sameOrigin";
 import { placeLeaves, SnapshotUnreadable } from "../pool/trees";
 import type { PaymentLink } from "./paymentLink";
-import { AlreadyPaid, Unregistered } from "./withdrawals";
+import { AlreadyPaid, AlreadySpent, Unregistered } from "./withdrawals";
 import {
   COMMITMENT_LEAF_TAG,
   CryptoService,
@@ -26,7 +26,7 @@ import {
   type TransactProof,
 } from "../sdk";
 
-export type PoolHistory = Pick<EventSnapshot, "deposits" | "transacts" | "leaves" | "keystoreLeaves">;
+export type PoolHistory = Pick<EventSnapshot, "deposits" | "transacts" | "ragequits" | "leaves" | "keystoreLeaves">;
 export type Roots = { state: bigint; keystore: bigint; approved: bigint };
 type Keys = { privateNullifyingKey: Hex; privateRevocableKey: Hex; viewingPublicKey: Hex };
 
@@ -102,6 +102,14 @@ export async function readyWithdrawal(
   const owner = fields.toField(note.ownerAddress);
   const tokenId = fields.toTokenIdField(note.tokenId);
   const createdAt = recordedAt(history, note.commitment);
+  // Another device with the same recovery phrase can have spent it. Only our own key gives this number.
+  const nullifier = BigInt(notes.computeNullifier(keys.privateNullifyingKey, note.commitment));
+  if (
+    history.transacts.some(({ nullifierHashes }) => nullifierHashes.some((one) => BigInt(one) === nullifier)) ||
+    history.ragequits.some(({ commitment }) => BigInt(commitment) === BigInt(note.commitment))
+  ) {
+    throw new AlreadySpent();
+  }
   const stateLeaves = placeLeaves(history.leaves);
   const ourLeaf = BigInt(hashService.hash([COMMITMENT_LEAF_TAG, note.commitment, createdAt]));
   if (!stateLeaves.some((leaf) => BigInt(leaf) === ourLeaf)) throw new NoteMissing("The tree does not have this note");

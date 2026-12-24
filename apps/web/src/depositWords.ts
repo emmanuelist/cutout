@@ -105,7 +105,7 @@ const TAKE_BACK: Partial<Words> = {
   },
   refused: {
     title: "{chain} refused it.",
-    help: "The network would not take the transaction, so your money is still in the pool. Try again in a minute.",
+    help: "The network would not take the transaction, so nothing was sent. Try again in a minute. If this wallet is also on another device, the money may have been spent there: search with the phrase, under “More with this wallet”.",
   },
   reverted: {
     title: "The transaction failed.",

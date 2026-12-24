@@ -70,7 +70,8 @@ export type Prepared = {
 /** What a withdrawal needs from outside. Nothing here may name our note, proof or transaction. */
 export type WithdrawalChain = {
   reachable(): boolean;
-  prepare(note: PendingNote, onStep: (step: "history" | "approval") => void): Promise<Prepared>;
+  /** `since` is the chain's time, in seconds: a copy of the pool's history from before it is not used. */
+  prepare(note: PendingNote, onStep: (step: "history" | "approval") => void, since?: number): Promise<Prepared>;
   head(): Promise<{ block: bigint; time: number }>;
   /** Whether this wallet's own phrase made the link. Asks nobody. */
   madeLink(link: PaymentLink): Promise<boolean>;
@@ -86,6 +87,10 @@ export class NotApproved extends Error {
 /** This payment is in the pool already, exactly as asked for. A second one could never be spent. */
 export class AlreadyPaid extends Error {
   override name = "AlreadyPaid";
+}
+/** The pool has recorded this money as spent, by something this device did not send. */
+export class AlreadySpent extends Error {
+  override name = "AlreadySpent";
 }
 /** The pool does not know this wallet's key, and this relayer cannot register it. */
 export class Unregistered extends Error {
@@ -366,9 +371,15 @@ export class Withdrawals {
 
   async #prepare(note: PendingNote): Promise<Prepared> {
     this.#prepared = undefined;
-    this.#prepared = await this.#chain.prepare(note, (step) => {
-      this.#step(step);
-    });
+    // An attempt that failed may have failed because another device had spent this money. Only a newer history shows that.
+    const failed = this.#state.withdrawals.findLast(({ spends, outcome }) => spends === note.commitment && (outcome === "refused" || outcome === "lapsed"));
+    this.#prepared = await this.#chain.prepare(
+      note,
+      (step) => {
+        this.#step(step);
+      },
+      failed?.fromTime,
+    );
     return this.#prepared;
   }
 
@@ -442,6 +453,7 @@ async function before<T>(work: Promise<T>): Promise<T> {
     if (error instanceof RelayRefused) throw new Stop("refused", error);
     if (error instanceof NotDownloaded) throw new Stop("files-missing", error);
     if (error instanceof AlreadyPaid) throw new Stop("already-paid", error);
+    if (error instanceof AlreadySpent) throw new Stop("replaced", error);
     if (error instanceof Unregistered) throw new Stop("unregistered", error);
     throw new Stop(error instanceof ProofFailed ? "proof" : "unreachable", error);
   }

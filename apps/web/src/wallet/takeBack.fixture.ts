@@ -56,6 +56,7 @@ export async function depositAndKeys() {
   const history = {
     deposits: [{ outputCommitment: note.commitment, blockTimestamp: new Date(mined * 1000).toISOString() }],
     transacts: [],
+    ragequits: [],
     leaves: [toHex(21n), toHex(22n), hashService.hash([COMMITMENT_LEAF_TAG, note.commitment, toHex(mined)])].map(row),
     keystoreLeaves: rows,
   } as unknown as PoolHistory;

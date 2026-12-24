@@ -140,7 +140,7 @@ export function Pay({ withdrawals, own, holdings, open, free, onNetwork, onRegis
             !open && <p>Open the tunnel to pay it.</p>
           )
         ) : (
-          <p>{missing(money.amount(here.amount, here.tokenId), purse, enough, money.held)}</p>
+          problem !== "replaced" && <p>{missing(money.amount(here.amount, here.tokenId), purse, enough, money.held)}</p>
         )
       )}
     </AskedToPay>

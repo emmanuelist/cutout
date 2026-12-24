@@ -9,10 +9,13 @@ type Props = {
   open: boolean;
   /** Something is being sent, so nothing else starts. */
   busy: boolean;
+  /** Looking is what to do next. */
+  lead: boolean;
+  onFind: () => void;
 };
 
 /** Finds money in the pool that the recovery phrase can open, deposited here or anywhere else. */
-export function FindNotes({ recovery, open, busy }: Props) {
+export function FindNotes({ recovery, open, busy, lead, onFind }: Props) {
   const { network, say } = useNetwork();
   const { working, problem, last } = useSyncExternalStore(recovery.subscribe, () => recovery.state);
   if (working) {
@@ -70,7 +73,7 @@ export function FindNotes({ recovery, open, busy }: Props) {
       </div>
       {open && !busy && (
         <div className="actions">
-          <button type="button" className="quiet" onClick={() => void recovery.find()}>
+          <button type="button" className={lead ? undefined : "quiet"} onClick={onFind}>
             {last ? "Search again" : "Find money from this phrase"}
           </button>
         </div>
@@ -93,7 +96,7 @@ const STEPS: Record<RecoveryStep, string> = {
 };
 
 const HELP: Record<RecoveryStep, string> = {
-  notes: "Keep this page open. About 2 MB on {chain}, in small parts through the mixnet, so it can take a few minutes on a slow line.",
-  history: "Keep this page open. It shows which notes were spent. About 5 MB the first time; a recent copy on this device is used again.",
+  notes: "Keep this page open. It is {notes} on {chain}, in small parts through the mixnet, so it can take a few minutes on a slow line.",
+  history: "Keep this page open. It shows which notes were spent. The first time it is {history}; a recent copy on this device is used again.",
   scanning: "This happens on your device and takes a few seconds.",
 };

@@ -35,6 +35,8 @@ export type ApprovalsState = {
 export class Approvals {
   #state: ApprovalsState = { checking: undefined, failure: undefined, answers: new Map() };
   #list: ApprovedList | undefined;
+  /** What was asked for last, which can be more than when the running check began. */
+  #wanted: readonly Deposited[] = [];
   readonly #listeners = new Set<() => void>();
   readonly #sources: ApprovalSources;
 
@@ -55,12 +57,13 @@ export class Approvals {
 
   /** Looks every deposit up. Downloads the list again only if the chain's root has moved. */
   async check(deposits: readonly Deposited[]): Promise<void> {
+    this.#wanted = deposits;
     if (this.#state.checking || deposits.length === 0) return;
     this.#set({ checking: { startedAt: Date.now() } });
     try {
       const list = await this.confirmedList();
       const answers = new Map(this.#state.answers);
-      for (const { hash, note } of deposits) {
+      for (const { hash, note } of this.#wanted) {
         const approved = list.labels.has(await this.#sources.labelOf(note));
         answers.set(hash, { approved, checkedAt: Date.now() });
       }

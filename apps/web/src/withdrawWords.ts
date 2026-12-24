@@ -79,7 +79,7 @@ export const PROBLEMS: Record<WithdrawProblem, Words> = {
   },
   refused: {
     title: "The relayer refused it.",
-    help: `It would not send this withdrawal. The pool’s lists may have just changed, or the address cannot receive money. ${SAFE} Try again in a minute.`,
+    help: "It did not send this withdrawal. The network fee may have risen since it named its price, the address may not accept money, or another device with the same recovery phrase may have spent this money. Try again in a minute: Cutout then checks that in the pool’s newest history.",
   },
   unconfirmed: {
     title: "Not in the pool’s log yet.",
@@ -90,8 +90,8 @@ export const PROBLEMS: Record<WithdrawProblem, Words> = {
     help: `The relayer’s price has run out and the pool has no record of it. ${SAFE} You can try again.`,
   },
   replaced: {
-    title: "This money was already withdrawn.",
-    help: "The pool recorded another withdrawal of the same money, so this one can no longer happen. It may have been made on another device with the same recovery phrase.",
+    title: "This withdrawal cannot happen.",
+    help: "The pool’s record shows this money as spent, and this device has no record of sending it. Another device with the same recovery phrase may have. Search below for what is left.",
   },
 };
 
@@ -115,7 +115,7 @@ export const PAY_PROBLEMS: Partial<Record<WithdrawProblem, Words>> = {
   },
   refused: {
     title: "The relayer refused it.",
-    help: `It would not send this payment. The pool’s lists may have just changed. ${SAFE} Try again in a minute.`,
+    help: "It did not send this payment. The network fee may have risen since it named its price, or another device with the same recovery phrase may have spent this money. Try again in a minute: Cutout then checks that in the pool’s newest history.",
   },
   unconfirmed: {
     title: "Not in the pool’s log yet.",
@@ -126,8 +126,8 @@ export const PAY_PROBLEMS: Partial<Record<WithdrawProblem, Words>> = {
     help: `The relayer’s price has run out and the pool has no record of it. ${SAFE} You can try again.`,
   },
   replaced: {
-    title: "This money was already spent.",
-    help: "The pool recorded something else done with the same money, so this payment can no longer happen. It may have been done on another device with the same recovery phrase.",
+    title: "This payment cannot happen.",
+    help: "The pool’s record shows the money for it as spent, and this device has no record of sending it. Another device with the same recovery phrase may have. Search below for what is left.",
   },
 };
 

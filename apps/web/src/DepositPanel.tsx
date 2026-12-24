@@ -207,6 +207,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
   const [registeredAt, setRegisteredAt] = useState<number>();
   const [pasting, setPasting] = useState(false);
   const [requesting, setRequesting] = useState(false);
+  const [looking, setLooking] = useState(false);
   // The coin that was picked, and the link that was open then: a link opened later starts with its own coin.
   const [picked, setPicked] = useState<{ coin: Coin; link: PaymentLink | undefined }>();
   const { account, problem, transactions, receipts } = state;
@@ -256,6 +257,12 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
     made.push({ hash: found.hash, note: found.note, ...wentOut(found.hash), found });
   }
   const inPool = made.filter(({ takenBack }) => !takenBack);
+  // The pool's record can show money as spent that this device never sent. One of our own still on its way is not that.
+  const gone = new Set(search.last?.gone?.map(BigInt));
+  const isGone = (note: PendingNote) => {
+    const left = remaining(note, out.withdrawals).note.commitment;
+    return gone.has(BigInt(left)) && !out.withdrawals.some(({ spends, outcome }) => spends === left && !outcome);
+  };
   useApprovalChecks(approvals, inPool, open && !busy);
   useLinkChecks(links, open && !busy);
   const trouble = problem && problemWords(state.task, problem);
@@ -264,13 +271,17 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
   const keysDone = transactions.some((tx) => tx.purpose === "viewing-key" && tx.outcome === "succeeded");
 
   // Where the money is decides the step: in the pool and approved, in the pool, out, or not in yet.
-  const holding = inPool.filter(({ note }) => BigInt(remaining(note, out.withdrawals).note.value) > 0n);
+  const holding = inPool.filter(({ note }) => BigInt(remaining(note, out.withdrawals).note.value) > 0n && !isGone(note));
   const finished = made.filter((one) => !holding.includes(one));
-  const holdings = holding.map((one): Holding => ({
-    deposit: { hash: one.hash, note: one.note },
-    held: BigInt(remaining(one.note, out.withdrawals).note.value),
-    approved: answers.get(one.hash)?.approved === true,
-  }));
+  // Found out just now, when it was about to be sent. Its card stays where it is until a search says what is left.
+  const foundSpent = out.problem === "replaced" ? out.deposit : undefined;
+  const holdings = holding
+    .filter(({ hash }) => hash !== foundSpent)
+    .map((one): Holding => ({
+      deposit: { hash: one.hash, note: one.note },
+      held: BigInt(remaining(one.note, out.withdrawals).note.value),
+      approved: answers.get(one.hash)?.approved === true,
+    }));
   // The opened link, while there is still money to put in the pool for it.
   const paidFor = ({ paymentId }: PaymentLink) => out.withdrawals.some(({ pays, outcome }) => pays?.paymentId === paymentId && (!outcome || outcome === "succeeded"));
   const due = opened && opened.network === network.key && !own && !paidFor(opened) && !holdings.some((one) => covers(opened, one, money.worth)) ? opened : undefined;
@@ -324,6 +335,8 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
   const receiptsOf = (list: readonly Made[]) => (
     <Receipts
       made={list}
+      isGone={isGone}
+      foundSpent={foundSpent}
       receipts={receipts}
       read={{ reading: state.reading, failed: state.receiptsFailed, again: () => void deposits.refresh() }}
       approvals={approvals}
@@ -333,8 +346,8 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
       address={address}
       paidTo={paidTo}
       busy={!free}
-      second={pasting || opened !== undefined}
-      pay={now === "withdraw" && !asked && open && free && !out.offer && <PasteLink asking={pasting} onAsk={setPasting} />}
+      second={pasting || opened !== undefined || foundSpent !== undefined}
+      pay={list === holding && now === "withdraw" && !asked && open && free && !out.offer && <PasteLink asking={pasting} onAsk={setPasting} />}
       onRegister={register}
       onRegistered={nowRegistered}
       onTakeBack={(hash, left, found) => void deposits.takeBack(hash, left, found)}
@@ -396,7 +409,20 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
       </button>
     </div>
   );
-  const find = <FindNotes recovery={recovery} open={open} busy={busy || unsettled !== undefined} />;
+  const find = (
+    <FindNotes
+      recovery={recovery}
+      open={open}
+      busy={busy || unsettled !== undefined}
+      lead={foundSpent !== undefined}
+      onFind={() => {
+        setLooking(true);
+        void recovery.find();
+      }}
+    />
+  );
+  // In the step when it is the way on, or was asked for. Otherwise it is one of the wallet's other tools.
+  const findHere = early ? made.length === 0 : looking || foundSpent !== undefined;
   const getPaid = <GetPaid links={links} open={open} lead={now === "fund"} asking={requesting} onAsk={setRequesting} />;
 
   const step = (
@@ -481,7 +507,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
       {finish}
       {(now === "approval" || now === "withdraw") && receiptsOf(holding)}
       {early && balance}
-      {early && made.length === 0 && find}
+      {findHere && find}
       {/* Whoever came to pay is not asked to make a link of their own. */}
       {early && (!asked || paid.made.length > 0) && (
         <section className="or">
@@ -525,7 +551,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
             {!early && shown}
             {early ? (
               <>
-                {made.length > 0 && find}
+                {!findHere && find}
                 {tools}
               </>
             ) : (
@@ -535,7 +561,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
                   {choice}
                   {coinChoice}
                   {balance}
-                  {find}
+                  {!findHere && find}
                   {tools}
                 </details>
               )
@@ -764,6 +790,10 @@ type Elsewhere = Pick<Found, "kind" | "block" | "note"> & { asked?: { amount: bi
 type Made = Deposited & { takenBack: Hex | undefined; unwrapped: Hex | undefined; found?: Elsewhere };
 type ReceiptsProps = {
   made: readonly Made[];
+  /** The pool's record shows it spent, and this device did not do it. */
+  isGone: (note: PendingNote) => boolean;
+  /** The one that turned out to be spent when it was about to be sent. */
+  foundSpent: Hex | undefined;
   receipts: ReadonlyMap<Hex, Receipt>;
   /** Whether receipts are being read now, and whether the last read went unanswered. */
   read: ReceiptRead;
@@ -785,7 +815,7 @@ type ReceiptsProps = {
   onTakeBack: (deposit: Hex, left: PendingNote | undefined, found: PendingNote | undefined) => void;
 };
 
-function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals, address, paidTo, busy, second, pay, onRegister, onRegistered, onTakeBack }: ReceiptsProps) {
+function Receipts({ made, isGone, foundSpent, receipts, read, approvals, open, onCheck, withdrawals, address, paidTo, busy, second, pay, onRegister, onRegistered, onTakeBack }: ReceiptsProps) {
   const money = useMoney();
   const out = useSyncExternalStore(withdrawals.subscribe, () => withdrawals.state);
   const { answers } = useSyncExternalStore(approvals.subscribe, () => approvals.state);
@@ -793,7 +823,7 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
   const [asking, setAsking] = useState<Hex>();
   const newestFirst = [...made].reverse();
   // Once, and never after a way out that everybody can see.
-  const paysFrom = newestFirst.find(({ hash }) => answers.get(hash)?.approved)?.hash;
+  const paysFrom = newestFirst.find(({ hash }) => hash !== foundSpent && answers.get(hash)?.approved)?.hash;
   return newestFirst.map(({ hash, note, takenBack, unwrapped, found }) => {
     const { tokenId } = note;
     const coin = money.coin(tokenId);
@@ -801,7 +831,8 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
     const { note: left, path } = remaining(note, out.withdrawals);
     const held = BigInt(left.value);
     const waiting = out.withdrawals.some((one) => one.deposit === hash && !one.outcome);
-    const inPool = !takenBack && held > 0n;
+    const lost = !takenBack && held > 0n && (hash === foundSpent || isGone(note));
+    const inPool = !takenBack && held > 0n && !lost;
     const wasPaid = found?.kind === "payment";
     const approved = answers.get(hash)?.approved;
     // A found note's figures come from the pool's history: asking for its receipt would name it.
@@ -812,8 +843,8 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
     const back = coin?.vault && !unwrapped ? " left the pool, but is still in shares." : wasPaid ? " is at your address." : " is back at your address.";
     const [sum, rest] = takenBack
       ? [cashed ? money.about(cashed, tokenId) : amount ? written(amount.value) : wasPaid ? "A payment" : "A deposit", back]
-      : held === 0n
-        ? [undefined, `This ${wasPaid ? "payment" : "deposit"} is ${path.some(({ pays }) => pays) ? "spent" : "withdrawn"}.`]
+      : held === 0n || lost
+        ? [undefined, `This ${wasPaid ? "payment" : "deposit"} is ${lost || path.some(({ pays }) => pays) ? "spent" : "withdrawn"}.`]
         : amount
           ? [written(path.length > 0 ? held : amount.value), wasPaid && path.length === 0 ? " was paid to you inside the pool." : " is in the pool."]
           : [undefined, "A deposit from this wallet"];
@@ -829,6 +860,12 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
           {sum && <span className="sum">{unitWhole(sum)}</span>}
           {rest}
         </h3>
+        {lost && hash !== foundSpent && (
+          <p>
+            The pool’s record shows it, but this device has no record of sending it. Another device with the same recovery
+            phrase may have. If anything was left of it, that is listed on its own.
+          </p>
+        )}
         {asked && !inFull && (
           <p>
             This link was paid {written(BigInt(note.value))} of the {money.amount(asked.amount, asked.tokenId)} asked for.
@@ -899,7 +936,8 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
         )}
         <WithdrawalReceipts path={path} />
         {inPool && <ApprovalStatus hash={hash} approvals={approvals} open={open} wasPaid={wasPaid} onCheck={onCheck} />}
-        {inPool && asking !== hash && (
+        {/* What was found out is said where it was asked for. */}
+        {(inPool || (lost && hash === foundSpent)) && asking !== hash && (
           <Withdraw
             deposit={{ hash, note }}
             held={held}
@@ -908,7 +946,7 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
             wasPaid={wasPaid}
             paidTo={paidTo}
             open={open}
-            allowed={approved === true && !busy}
+            allowed={approved === true && !busy && !lost}
             second={second}
             onRegister={onRegister}
             onRegistered={onRegistered}
