@@ -34,7 +34,7 @@ Last verified: 2026-12-24 (one wallet paying another on the deployed site, E-029
 | The wallet as one route of seven stops, the step chosen from where the money is; the tunnel closes itself when it goes silent. Live on Sepolia: deposit, approval, private withdrawal and take-back, each step on screen at 375 and 1440 | `e2e/deposit.spec.ts` with `APPROVAL_MINUTES`, `WITHDRAW`, `TAKE_BACK`, local build; unit tests | E-021, D-026, D-027 |
 | The private flow on BNB Chain mainnet from the deployed app over Nym: a 0.02 BNB deposit, approved by 0xbow within 27 minutes, withdrawn to a new address through 0xbow's relayer; the depositor appears nowhere in the withdrawal. The first try failed closed and sent nothing | builder's Chrome; `cast` on both receipts, rechecked 2026-12-21 | E-023, E-024 |
 | One wallet pays another inside the pool through a link, on Sepolia over Nym; the transaction names neither wallet nor the amount; the payee finds it, registers and withdraws to a new address | `e2e/payments.spec.ts` with `PAYER`, on the deployed app and a local build; unit tests | E-028, E-029, D-034 |
-| A deposit whose receipt the servers no longer keep is shown with its amount and block; the live version before this said BNB Chain did not answer | the app's network code on both real chains, read-only; unit tests | E-030, D-036 |
+| A deposit whose receipt the servers no longer keep is shown with its amount and block; the live version before this said BNB Chain did not answer | the deployed app over Nym on BNB Chain; its network code on both real chains; unit tests | E-030, D-036 |
 | A tunnel left idle still works, on the deployed site: 4 of 4 after 150 s, where the earlier build failed 4 of 4; 30 minutes on the wallet page, visible or hidden, on a local build | paired live runs; unit tests | E-026, E-027, D-033 |
 | The tunnel opens and reads a block on a real Android phone over mobile data, lighter mode (one run) | builder's phone | E-009 |
 
@@ -47,7 +47,6 @@ Last verified: 2026-12-24 (one wallet paying another on the deployed site, E-029
 
 ## Broken or unverified
 
-- Deposits older than the free RPC servers keep receipts for (about 75 minutes on BNB Chain) are shown without their network fee (D-036). Checked on both real chains with the app's own code; not yet on the deployed site over Nym.
 - Paying another person through a link (D-034) works on the deployed site, on Sepolia (E-029). Unverified: on BNB Chain, on a phone, and for a payee with no coins of their own, which can be proven only on BNB Chain with real money. On Sepolia a new payee waits for the pool's history twice, about 6 minutes each time, before their first withdrawal.
 - On BNB Chain, deposit, approval and private withdrawal are proven (E-023, E-024); take-back, sending and restore only on Sepolia. A tunnel that goes silent is closed within about 2½ minutes (D-027, E-021); a download that stalls while the tunnel still answers small reads still waits out its own limit (up to 15 minutes).
 - Lens scene on a phone: 56 frames/s with the tunnel closed (E-017); with it open, unmeasured.
