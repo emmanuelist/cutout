@@ -25,7 +25,7 @@ const WHERE_NEXT: Record<Stop, string> = {
 
 type Mark = "done" | "now" | "next" | "down" | "skipped";
 
-const SAID: Record<Mark, string> = { done: "done", now: "you are here", next: "not yet", down: "down", skipped: "skipped, the deposit was taken back" };
+const SAID: Record<Exclude<Mark, "skipped">, string> = { done: "done", now: "you are here", next: "not yet", down: "down" };
 
 type Props = {
   now: Stop;
@@ -35,15 +35,17 @@ type Props = {
   step: ReactNode;
   /** What is already done, and the wallet's other tools. */
   ledger?: ReactNode;
-  /** The money came out by taking it back, so approval and the private withdrawal never happened. */
+  /** The money came out in public, so approval and the private withdrawal never happened. */
   tookBack?: boolean;
+  /** The money came through a payment link, so nothing was funded or deposited here. */
+  paidIn?: boolean;
 };
 
 /**
  * The wallet as one route: a line of stops, the current step raised on its own, and everything
  * finished folded into a ledger beside or below it. The tunnel stop is its real state, not its order.
  */
-export function Journey({ now, tunnel, title, step, ledger, tookBack = false }: Props) {
+export function Journey({ now, tunnel, title, step, ledger, tookBack = false, paidIn = false }: Props) {
   const here = STOPS.findIndex(([key]) => key === now);
   // A new step settles into place, so the change of step is seen; the first one is simply there.
   const stepBox = useRef<HTMLDivElement>(null);
@@ -65,6 +67,7 @@ export function Journey({ now, tunnel, title, step, ledger, tookBack = false }: 
   const mark = (key: (typeof STOPS)[number][0], index: number): Mark => {
     if (key === "tunnel") return tunnel === "open" ? "done" : tunnel === "down" ? "down" : "next";
     if (tookBack && (key === "approval" || key === "withdraw")) return "skipped";
+    if (paidIn && (key === "fund" || key === "deposit")) return "skipped";
     return index < here ? "done" : index === here ? "now" : "next";
   };
   return (
@@ -77,7 +80,18 @@ export function Journey({ now, tunnel, title, step, ledger, tookBack = false }: 
               <li key={key} data-mark={state} data-side={index >= 5 && !tookBack ? "private" : "public"} aria-current={state === "now" ? "step" : undefined}>
                 {/* The tunnel is a state, not a step to finish first: a wallet is made without it. */}
                 <span className="stop-name">{key === "tunnel" && state !== "done" ? (state === "down" ? "Tunnel down" : "Tunnel closed") : name}</span>
-                <span className="hidden">, {key === "tunnel" && state === "next" ? "nothing of yours is sent until it is open" : SAID[state]}</span>
+                <span className="hidden">
+                  ,{" "}
+                  {key === "tunnel" && state === "next"
+                    ? "nothing of yours is sent until it is open"
+                    : state !== "skipped"
+                      ? SAID[state]
+                      : key === "fund" || key === "deposit"
+                        ? "skipped, you were paid inside the pool"
+                        : paidIn
+                          ? "skipped, the money was taken out in public"
+                          : "skipped, the deposit was taken back"}
+                </span>
               </li>
             );
           })}

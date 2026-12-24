@@ -8,6 +8,7 @@ import type { TunnelState } from "./net/tunnel";
 import type { PendingNote } from "./sdk";
 import { Wallet } from "./wallet/wallet";
 import { Withdrawals, type Withdrawal, type WithdrawalChain } from "./wallet/withdrawals";
+import { Links } from "./wallet/links";
 import { Recovery, type Search } from "./wallet/recovery";
 import { WalletPanel } from "./WalletPanel";
 import { NetworkProvider } from "./network";
@@ -103,6 +104,7 @@ describe("the deposit", () => {
         reachable: () => true,
         prepare: () => Promise.reject(new Error("timed out")),
         head: () => Promise.resolve({ block: 1n, time: 1 }),
+        madeLink: () => Promise.resolve(false),
         spendsSince: () => Promise.resolve({ spends: [], until: 1 }),
         ...change,
       },
@@ -117,10 +119,15 @@ describe("the deposit", () => {
         notes: find,
         history: () => Promise.resolve({ snapshotBlockNumber: "0x20", deposits: [], transacts: [], ragequits: [] }),
         keys: () => Promise.reject(new Error("not asked")),
+        links: () => Promise.reject(new Error("not asked")),
         owner: OWN,
       },
       { read: () => Promise.resolve(last), write: () => Promise.resolve() },
     );
+  const noLinks = () => {
+    const never = () => Promise.reject(new Error("not asked"));
+    return new Links("sepolia", { reachable: () => true, secrets: never, recent: never, all: never }, { read: () => Promise.resolve(null), write: never });
+  };
   const show = (state: Partial<DepositsState>, phase: "open" | "closed" = "open", approvals = asp(), withdrawals = relayer(), recovery = searched(), network: Network = SEPOLIA) => {
     const deposit = vi.fn();
     const settle = vi.fn();
@@ -136,8 +143,10 @@ describe("the deposit", () => {
           approvals={approvals}
           withdrawals={withdrawals}
           recovery={recovery}
+          links={noLinks()}
           address={OWN}
           via={{ state: { phase } as TunnelState, subscribe: () => () => undefined }}
+          onNetwork={vi.fn()}
         />
       </NetworkProvider>,
     );
@@ -215,7 +224,7 @@ describe("the deposit", () => {
     expect(screen.queryByRole("button", { name: "Take this deposit back" })).toBeNull();
     cleanup();
     show({ transactions: [deposit], problem: "unreachable", task: "take-back" });
-    expect(screen.getByRole("heading", { name: "Your deposit is still in the pool." })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Your money is still in the pool." })).toBeTruthy();
     expect(screen.queryByText("Nothing was deposited.")).toBeNull();
   });
 
@@ -248,7 +257,7 @@ describe("the deposit", () => {
 
   it("checks the address and the amount, then shows the fee before anything is sent", async () => {
     const price = vi.fn(() => Promise.reject(new Error("not asked")));
-    const prepare = () => Promise.resolve({ estimate: () => Promise.resolve(4_000_000_000_000n), price, current: () => Promise.resolve(true) });
+    const prepare = () => Promise.resolve({ registers: false, estimate: () => Promise.resolve(4_000_000_000_000n), price, current: () => Promise.resolve(true) });
     show(inPool, "open", approvedList(), relayer([], { prepare }));
     fireEvent.click(await screen.findByRole("button", { name: "Withdraw privately" }));
     const ask = () => fireEvent.click(screen.getByRole("button", { name: "See the fee" }));

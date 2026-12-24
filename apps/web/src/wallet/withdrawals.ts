@@ -2,6 +2,7 @@ import type { Hex } from "viem";
 import type { PendingNote } from "../sdk";
 import { NotDownloaded } from "../net/sameOrigin";
 import { ListUnconfirmed, oneTabAtATime, ProofFailed, type SentTransaction } from "./deposits";
+import type { PaymentLink } from "./paymentLink";
 import type { Proven } from "./withdraw";
 
 /** Read from the pool's public log, where the withdrawal was found by its nullifier. */
@@ -14,14 +15,21 @@ export type Withdrawn = {
   paid?: { to: Hex; received: Hex; fee: Hex };
 };
 
-/** One withdrawal handed to the relayer. Saved sealed before it is sent, with the note it leaves behind. */
+/** Where the money goes: an address outside the pool, or another wallet's link inside it. */
+export type Target = Hex | PaymentLink;
+const isLink = (target: Target): target is PaymentLink => typeof target !== "string";
+
+/** One withdrawal or payment handed to the relayer. Saved sealed before it is sent, with the note it leaves behind. */
 export type Withdrawal = {
   /** The deposit this money came from. */
   deposit: Hex;
   /** The commitment of the note that was spent. */
   spends: Hex;
   nullifier: Hex;
+  /** The address it was sent to. For a payment, the link's note address, which names nobody. */
   recipient: Hex;
+  /** Set when this paid another wallet's link, and the money stayed in the pool. */
+  pays?: { paymentId: Hex; commitment: Hex };
   amount: Hex;
   fee: Hex;
   change: PendingNote;
@@ -38,8 +46,10 @@ export type Spend = { nullifier: bigint; outputs: readonly bigint[]; withdrawn: 
 /** The relayer's signed price, already checked against what we asked for. */
 export type Price = { fee: bigint; total: bigint; prove(): Promise<Proven>; relay(proven: Proven): Promise<void> };
 export type Prepared = {
-  estimate(amount: bigint, recipient: Hex): Promise<bigint>;
-  price(amount: bigint, recipient: Hex): Promise<Price>;
+  /** The pool has never seen this wallet, so the relayer registers it on the way and its own address shows. */
+  registers: boolean;
+  estimate(amount: bigint, recipient: Target): Promise<bigint>;
+  price(amount: bigint, recipient: Target): Promise<Price>;
   /** Whether the pool's contracts would still accept a proof made from this. */
   current(): Promise<boolean>;
 };
@@ -49,6 +59,8 @@ export type WithdrawalChain = {
   reachable(): boolean;
   prepare(note: PendingNote, onStep: (step: "history" | "approval") => void): Promise<Prepared>;
   head(): Promise<{ block: bigint; time: number }>;
+  /** Whether this wallet's own phrase made the link. Asks nobody. */
+  madeLink(link: PaymentLink): Promise<boolean>;
   /** Every withdrawal by anyone since that block, and the time of the newest block read. */
   spendsSince(block: bigint): Promise<{ spends: Spend[]; until: number }>;
 };
@@ -57,6 +69,14 @@ export type WithdrawalJournal = { read(): Promise<Withdrawal[]>; write(all: With
 
 export class NotApproved extends Error {
   override name = "NotApproved";
+}
+/** This payment is in the pool already, exactly as asked for. A second one could never be spent. */
+export class AlreadyPaid extends Error {
+  override name = "AlreadyPaid";
+}
+/** Only a withdrawal can register a key on the way. */
+export class Unregistered extends Error {
+  override name = "Unregistered";
 }
 /** The relayer read the request and would not send it. */
 export class RelayRefused extends Error {
@@ -77,6 +97,11 @@ export type WithdrawProblem =
   /** A proving file was not downloaded when the page loaded, and is not fetched now. */
   | "files-missing"
   | "too-much"
+  | "already-paid"
+  | "own-link"
+  | "link-expired"
+  /** The pool does not know this wallet's key yet, and only a withdrawal can register it on the way. */
+  | "unregistered"
   | "fee-rose"
   | "unsaved"
   | "other-tab"
@@ -88,7 +113,7 @@ export type WithdrawProblem =
   | "lapsed"
   | "replaced";
 
-export type Offer = { deposit: Hex; note: PendingNote; amount: bigint; recipient: Hex; maxFee: bigint };
+export type Offer = { deposit: Hex; note: PendingNote; amount: bigint; recipient: Target; maxFee: bigint; registers: boolean };
 
 export type WithdrawalsState = {
   loaded: boolean;
@@ -96,6 +121,8 @@ export type WithdrawalsState = {
   deposit: Hex | undefined;
   working: { step: WithdrawStep; startedAt: number } | undefined;
   problem: WithdrawProblem | undefined;
+  /** The work, the offer or the problem is a payment to a link. */
+  paying: boolean;
   offer: Offer | undefined;
   withdrawals: readonly Withdrawal[];
 };
@@ -141,6 +168,7 @@ export class Withdrawals {
     deposit: undefined,
     working: undefined,
     problem: undefined,
+    paying: false,
     offer: undefined,
     withdrawals: [],
   };
@@ -176,10 +204,12 @@ export class Withdrawals {
   }
 
   /** Gets everything ready and asks for the fee. Sends nothing to be mined. */
-  begin({ hash, note: deposited }: Required<Pick<SentTransaction, "hash" | "note">>, amount: bigint | "all", recipient: Hex): Promise<void> {
-    return this.#run(hash, async () => {
+  begin({ hash, note: deposited }: Required<Pick<SentTransaction, "hash" | "note">>, amount: bigint | "all", recipient: Target): Promise<void> {
+    return this.#run(hash, isLink(recipient), async () => {
       // An attempt we gave up on may have landed after all. Then the note is spent.
       await this.#settle(this.#state.withdrawals.filter(({ deposit }) => deposit === hash));
+      this.#payable(recipient);
+      if (isLink(recipient) && (await before(this.#chain.madeLink(recipient)))) throw new Stop("own-link");
       const { note } = remaining(deposited, this.#state.withdrawals);
       const prepared = await before(this.#prepare(note));
       this.#step("price");
@@ -187,7 +217,7 @@ export class Withdrawals {
       const maxFee = withRoom(await before(prepared.estimate(amount === "all" ? held : amount, recipient)));
       const asked = amount === "all" ? held - maxFee : amount;
       if (asked <= 0n || asked + maxFee > held) throw new Stop("too-much");
-      this.#set({ offer: { deposit: hash, note, amount: asked, recipient, maxFee } });
+      this.#set({ offer: { deposit: hash, note, amount: asked, recipient, maxFee, registers: prepared.registers } });
     });
   }
 
@@ -200,11 +230,12 @@ export class Withdrawals {
     const { offer } = this.#state;
     if (!offer) return;
     const { deposit, note, amount, recipient, maxFee } = offer;
-    await this.#run(deposit, async () => {
+    await this.#run(deposit, isLink(recipient), async () => {
       // The other tab may have spent it since the offer was made.
       if (this.#state.withdrawals.some((one) => one.spends === note.commitment && (unsettled(one) || one.outcome === "succeeded"))) {
         throw new Stop("other-tab");
       }
+      this.#payable(recipient);
       let prepared = this.#prepared;
       if (!prepared || !(await before(prepared.current()))) prepared = await before(this.#prepare(note));
       this.#step("price");
@@ -222,7 +253,8 @@ export class Withdrawals {
         deposit,
         spends: note.commitment,
         nullifier: proven.nullifier,
-        recipient,
+        recipient: isLink(recipient) ? recipient.noteAddressHash : recipient,
+        ...(isLink(recipient) && proven.paid && { pays: { paymentId: recipient.paymentId, commitment: proven.paid } }),
         amount: hex(amount),
         fee: hex(price.fee),
         change: proven.change,
@@ -263,7 +295,7 @@ export class Withdrawals {
     const open = this.#state.withdrawals.filter(unsettled);
     const [first] = open;
     if (!first) return Promise.resolve();
-    return this.#run(first.deposit, async () => {
+    return this.#run(first.deposit, first.pays !== undefined, async () => {
       this.#step("confirming");
       await this.#settle(open);
       const now = this.#state.withdrawals.find((one) => key(one) === key(first));
@@ -272,9 +304,9 @@ export class Withdrawals {
     });
   }
 
-  async #run(deposit: Hex, work: () => Promise<void>): Promise<void> {
+  async #run(deposit: Hex, paying: boolean, work: () => Promise<void>): Promise<void> {
     if (this.#state.working) return;
-    this.#set({ deposit, problem: undefined, offer: undefined });
+    this.#set({ deposit, paying, problem: undefined, offer: undefined });
     this.#step("checking");
     try {
       const ran = await this.#exclusive(async () => {
@@ -288,6 +320,16 @@ export class Withdrawals {
     } finally {
       this.#set({ working: undefined });
     }
+  }
+
+  /** The same amount paid twice to one link can make the same note, and the pool lets a note be spent once. */
+  #payable(target: Target) {
+    if (!isLink(target)) return;
+    const paid = this.#state.withdrawals.some(
+      (one) => one.pays?.paymentId === target.paymentId && (unsettled(one) || one.outcome === "succeeded"),
+    );
+    if (paid) throw new Stop("already-paid");
+    if (Date.now() > target.expiresAt * 1000) throw new Stop("link-expired");
   }
 
   async #prepare(note: PendingNote): Promise<Prepared> {
@@ -320,7 +362,8 @@ export class Withdrawals {
     for (const one of waiting) {
       const spend = spends.find(({ nullifier }) => nullifier === BigInt(one.nullifier));
       if (spend) {
-        const ours = spend.outputs.includes(BigInt(one.change.commitment));
+        const made = [one.change.commitment, ...(one.pays ? [one.pays.commitment] : [])];
+        const ours = made.every((commitment) => spend.outputs.includes(BigInt(commitment)));
         await this.#record(ours ? { ...one, outcome: "succeeded", withdrawn: spend.withdrawn } : { ...one, outcome: "replaced" });
       } else if (unsettled(one) && until > one.fromTime + LAPSES_AFTER_S) {
         await this.#record({ ...one, outcome: "lapsed" });
@@ -366,6 +409,8 @@ async function before<T>(work: Promise<T>): Promise<T> {
     if (error instanceof ListUnconfirmed) throw new Stop("list-unconfirmed", error);
     if (error instanceof RelayRefused) throw new Stop("refused", error);
     if (error instanceof NotDownloaded) throw new Stop("files-missing", error);
+    if (error instanceof AlreadyPaid) throw new Stop("already-paid", error);
+    if (error instanceof Unregistered) throw new Stop("unregistered", error);
     throw new Stop(error instanceof ProofFailed ? "proof" : "unreachable", error);
   }
 }

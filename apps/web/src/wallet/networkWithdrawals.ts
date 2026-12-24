@@ -1,4 +1,5 @@
 import { isAddressEqual, parseAbi, toHex, type Address } from "viem";
+import type { HDAccount } from "viem/accounts";
 import { RoutedHttpClient } from "../net/sdkHttpClient";
 import { tunnel } from "../net/tunnel";
 import { SnapshotUnreadable } from "../pool/trees";
@@ -6,37 +7,46 @@ import {
   AddressSchema,
   assertDecodedPayoutRoutingMatchesQuote,
   assertFeeCommitmentLive,
+  buildSetAuthPolicyTypedData,
   EvmPayoutRoutingCodec,
   HTTPResponseError,
+  NoteComputationService,
+  CryptoService,
+  PoseidonHashService,
   RelayerInteractor,
   type EventSnapshot,
   type Hex,
   type IHTTPClient,
   type PendingNote,
+  type RelayedRegistrationFields,
+  type TransferRelayerQuote,
   type WithdrawalRelayerQuote,
 } from "../sdk";
 import { NotConfirmed, type Approvals } from "./approvals";
 import { ListUnconfirmed } from "./deposits";
 import { protocolKeysOf, type OpenWallet } from "./keys";
+import { linkSecrets } from "./linkSecrets";
 import { latestApprovedRoot } from "./networkApprovals";
 import { asProblem, PROOF_TIMEOUT_MS, withTimeout } from "./networkDeposits";
 import { historyOf } from "./networkHistory";
 import { clientOf } from "./networkClients";
 import { NATIVE, type Network } from "./networks";
-import { NoteMissing, readyWithdrawal, type Proven, type Ready } from "./withdraw";
+import type { PaymentLink } from "./paymentLink";
+import { NoteMissing, readyWithdrawal, type Ready } from "./withdraw";
 import {
   NotApproved,
   NotSent,
   RelayRefused,
+  Unregistered,
   Withdrawals,
   type Prepared,
   type Price,
   type Spend,
+  type Target,
   type Withdrawal,
   type WithdrawalChain,
   type WithdrawalJournal,
 } from "./withdrawals";
-
 
 const reads = parseAbi([
   "function rootHistorySize() view returns (uint32)",
@@ -83,10 +93,11 @@ function withdrawalChain(network: Network, { account }: OpenWallet, approvals: A
           if (error instanceof NoteMissing || error instanceof SnapshotUnreadable) return undefined;
           throw error;
         });
-        if (ready && (await knownToPool(network, ready))) return prepared(network, note, ready);
+        if (ready && (await knownToPool(network, ready))) return prepared(network, account, note, ready);
       }
       throw new ListUnconfirmed();
     },
+    madeLink: async ({ paymentId }) => (await linkSecrets(account, network.id)).made(paymentId),
     async head() {
       const { number, timestamp } = await rpc.getBlock();
       return { block: number, time: Number(timestamp) };
@@ -125,24 +136,62 @@ async function knownToPool(network: Network, { roots }: Ready): Promise<boolean>
   return roots.state !== 0n && known.includes(roots.state) && keystore === roots.keystore;
 }
 
-function prepared(network: Network, note: PendingNote, ready: Ready): Prepared {
+function prepared(network: Network, account: HDAccount, note: PendingNote, ready: Ready): Prepared {
   const { relayer } = network;
   return {
-    async estimate(amount, recipient) {
-      return BigInt((await quoteFor(amount, recipient)).feeAmount);
+    registers: ready.registers,
+    async estimate(amount, target) {
+      if (mustRegisterFirst(network, ready.registers, target)) throw new Unregistered();
+      return typeof target === "string" ? BigInt((await quoteFor(amount, target)).feeAmount) : checkTransferQuote(await transferQuote());
     },
-    async price(amount, recipient): Promise<Price> {
-      const quote = await quoteFor(amount, recipient);
+    async price(amount, target: Target): Promise<Price> {
+      if (mustRegisterFirst(network, ready.registers, target)) throw new Unregistered();
+      if (typeof target !== "string") return paymentPrice(amount, target);
+      const quote = await quoteFor(amount, target);
       const params = { processor: relayer.processorAddress, data: quote.feeCommitment.data };
       return {
         fee: BigInt(quote.feeAmount),
         total: BigInt(quote.amountSent),
         prove: () => withTimeout(ready.prove({ total: BigInt(quote.amountSent), params }), PROOF_TIMEOUT_MS).catch(asProblem),
-        relay: (proven) => relay(network, quote, proven),
+        relay: async (proven) => {
+          const handed = { signedFeeCommitment: quote.feeCommitment, proof: proven.proof, noteData: proven.noteData, inputNullifierNumber: 1, outputCommitmentNumber: 1 };
+          if (!ready.registers) return handOver(network, (through) => through.relayWithdrawal(relayer, handed));
+          // The chain's clock, not this device's, decides when the signature runs out.
+          const { timestamp } = await clientOf(network).getBlock().catch((error: unknown) => {
+            throw new NotSent("The chain did not answer", { cause: error });
+          });
+          const registration = await registrationOf(network, account, timestamp);
+          return handOver(network, (through) => through.relayRegisterAndWithdrawal(relayer, { ...handed, registration }));
+        },
       };
     },
     current: async () => (await latestApprovedRoot(network)) === ready.roots.approved && (await knownToPool(network, ready)),
   };
+
+  // A payment calls the pool itself, so the relayer's own address is the one the proof must name (PoolSessionTransfer.ts).
+  async function paymentPrice(amount: bigint, link: PaymentLink): Promise<Price> {
+    const quote = await transferQuote();
+    const fee = checkTransferQuote(quote);
+    const params = { processor: relayer.address, data: quote.feeCommitment.data };
+    return {
+      fee,
+      total: fee,
+      prove: () => withTimeout(ready.prove({ total: fee, params, pays: { ...link, amount } }), PROOF_TIMEOUT_MS).catch(asProblem),
+      relay: ({ proof, noteData }) =>
+        handOver(network, (through) =>
+          through.relayTransfer(relayer, { signedFeeCommitment: quote.feeCommitment, proof, noteData, inputNullifierNumber: 1, outputCommitmentNumber: 2 }),
+        ),
+    };
+  }
+
+  function transferQuote(): Promise<TransferRelayerQuote> {
+    const { client, refusal } = watched();
+    return relayerThrough(relayer, client)
+      .getTransferQuote(relayer, { asset: note.tokenId, commit: true, inputs: 1, outputs: 2 })
+      .catch((error: unknown) => {
+        throw refusal() ?? error;
+      });
+  }
 
   async function quoteFor(amount: bigint, recipient: Address): Promise<WithdrawalRelayerQuote> {
     const { client, refusal } = watched();
@@ -164,6 +213,10 @@ function prepared(network: Network, note: PendingNote, ready: Ready): Prepared {
   }
 }
 
+/** A wallet the pool has never seen can still withdraw where the relayer registers it on the way, but cannot pay a link. */
+export const mustRegisterFirst = ({ relayer }: Network, isNew: boolean, target: Target): boolean =>
+  isNew && (typeof target !== "string" || !relayer.registers);
+
 /** The proof signs whatever the relayer wrote into its price, so every part of it is checked first. */
 export function checkQuote(quote: WithdrawalRelayerQuote, amount: bigint, recipient: Address) {
   const { feeCommitment } = quote;
@@ -177,18 +230,38 @@ export function checkQuote(quote: WithdrawalRelayerQuote, amount: bigint, recipi
   }
 }
 
-async function relay({ relayer }: Network, { feeCommitment }: WithdrawalRelayerQuote, { proof, noteData }: Proven): Promise<void> {
+/** What the relayer may take for a payment. It is all that leaves the pool. */
+export function checkTransferQuote({ feeAmount, feeCommitment }: TransferRelayerQuote): bigint {
+  const fee = BigInt(feeAmount);
+  assertFeeCommitmentLive(feeCommitment.expiration);
+  if (fee <= 0n || BigInt(feeCommitment.feeAmount) !== fee || !isAddressEqual(feeCommitment.asset, NATIVE)) {
+    throw new Error("The relayer's price is not for this payment");
+  }
+  return fee;
+}
+
+const REGISTER_WITHIN_S = 1_800n;
+
+/** Lets the relayer register this wallet's pool key in the same transaction, so it needs no coins of its own. */
+export async function registrationOf(network: Network, account: HDAccount, now: bigint): Promise<RelayedRegistrationFields> {
+  const [hashService, keys] = await Promise.all([PoseidonHashService.create(), protocolKeysOf(account)]);
+  const fields = {
+    account: account.address,
+    authDigest: new NoteComputationService({ hashService, cryptoService: new CryptoService() }).computeAuthDigest(keys.privateRevocableKey),
+    nullifyingKeyHash: hashService.hash([keys.privateNullifyingKey]),
+    deadline: toHex(now + REGISTER_WITHIN_S),
+  };
+  const typed = buildSetAuthPolicyTypedData({ ...fields, chainId: network.id, keystoreAddress: network.deployment.keystoreAddress });
+  const signature = await account.signTypedData(typed as Parameters<HDAccount["signTypedData"]>[0]);
+  return { ...fields, signature };
+}
+
+async function handOver({ relayer }: Network, send: (through: RelayerInteractor) => Promise<Hex>): Promise<void> {
   const { client, refusal, posted } = watched();
   try {
     if (tunnel.state.phase !== "open") throw new NotSent();
     // The answer holds the transaction's hash. It is not used: asking the RPC about it would name it.
-    await relayerThrough(relayer, client).relayWithdrawal(relayer, {
-      signedFeeCommitment: feeCommitment,
-      proof,
-      noteData,
-      inputNullifierNumber: 1,
-      outputCommitmentNumber: 1,
-    });
+    await send(relayerThrough(relayer, client));
   } catch (error) {
     if (!posted()) throw new NotSent("The price ran out first", { cause: error });
     throw refusal() ?? error;

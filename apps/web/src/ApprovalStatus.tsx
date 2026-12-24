@@ -5,10 +5,17 @@ import { clock } from "./format";
 import { useNetwork } from "./network";
 import type { ApprovalFailure, Approvals } from "./wallet/approvals";
 
-type Props = { hash: Hex; approvals: Approvals; open: boolean; onCheck: () => void };
+type Props = {
+  hash: Hex;
+  approvals: Approvals;
+  open: boolean;
+  /** The money came through a payment link, so what 0xbow approves is the payer's deposit. */
+  wasPaid: boolean;
+  onCheck: () => void;
+};
 
 /** What is known about one deposit's approval. Never calls an unfinished check an answer. */
-export function ApprovalStatus({ hash, approvals, open, onCheck }: Props) {
+export function ApprovalStatus({ hash, approvals, open, wasPaid, onCheck }: Props) {
   const { network, say } = useNetwork();
   const { answers, checking, failure } = useSyncExternalStore(approvals.subscribe, () => approvals.state);
   const answer = answers.get(hash);
@@ -17,7 +24,10 @@ export function ApprovalStatus({ hash, approvals, open, onCheck }: Props) {
     return (
       <div role="status" className="approval" data-state="approved">
         <h4 className="approved">Approved by 0xbow.</h4>
-        <p>It is on 0xbow’s list, and the contracts on {network.name} confirm that list. Checked at {clock(answer.checkedAt)}.</p>
+        <p>
+          {wasPaid ? "The deposit it was paid from" : "It"} is on 0xbow’s list, and the contracts on {network.name}{" "}
+          confirm that list. Checked at {clock(answer.checkedAt)}.
+        </p>
       </div>
     );
   }
@@ -32,11 +42,12 @@ export function ApprovalStatus({ hash, approvals, open, onCheck }: Props) {
   if (answer) {
     return (
       <div role="status" className="approval" data-state="waiting">
-        <h4>Not approved yet.</h4>
+        <h4>{wasPaid ? "Not on the approved list now." : "Not approved yet."}</h4>
         <p>
-          0xbow reviews each deposit before it can be withdrawn privately, which can take an hour or
-          more. Cutout looks again every minute while this page is open. Last answer at{" "}
-          {clock(answer.checkedAt)}.
+          {wasPaid
+            ? "The deposit it was paid from is not on 0xbow’s list, so it cannot be withdrawn privately now."
+            : "0xbow reviews each deposit before it can be withdrawn privately, which can take an hour or more."}{" "}
+          Cutout looks again every minute while this page is open. Last answer at {clock(answer.checkedAt)}.
         </p>
         {failure && !checking && <p>{say(FAILURES[failure])}</p>}
       </div>

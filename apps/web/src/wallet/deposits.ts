@@ -2,7 +2,7 @@ import type { Hex } from "viem";
 import type { PendingNote } from "../sdk";
 
 export type Purpose = "keys" | "viewing-key" | "deposit" | "take-back" | "send";
-export type Task = "deposit" | "take-back" | "send";
+export type Task = "deposit" | "take-back" | "send" | "register";
 export type Limit = { gas: bigint; maxFeePerGas: bigint; maxPriorityFeePerGas: bigint };
 /** With a limit, it is signed for exactly that fee, the one the user agreed to, or not at all. */
 export type Call = { to: Hex; data: Hex; value: bigint; limit?: Limit };
@@ -220,18 +220,24 @@ export class Deposits {
       await this.#settleOpen();
       // The one we were waiting for moved money itself. Moving more is the user's call.
       if (unsettled && movesMoney(unsettled)) return;
-      for (const { purpose, call } of await before(this.#chain.prepareKeys())) {
-        await this.#send(purpose, call);
-      }
+      await this.#registerKeys();
       this.#step("proving");
       const { call, note } = await before(this.#chain.prepareDeposit(value));
       await this.#send("deposit", call, { note });
     });
   }
 
+  /** Registers the wallet's pool keys and nothing else, for money that arrived without a deposit. */
+  register(): Promise<void> {
+    return this.#run("register", async () => {
+      await this.#settleOpen();
+      await this.#registerKeys();
+    });
+  }
+
   /**
-   * Takes a deposit, or what is left of it, back to the address that made it, approved or not.
-   * `found` is the deposit's note when this device did not make it but found it with the phrase.
+   * Takes a deposit, or what is left of it, out in public to this wallet's own address, approved or not.
+   * `found` is its note when this device did not make the deposit: it was found with the phrase, or paid to a link.
    */
   takeBack(deposit: Hex, left?: PendingNote, found?: PendingNote): Promise<void> {
     return this.#run("take-back", async () => {
@@ -239,9 +245,11 @@ export class Deposits {
       await this.#settleOpen();
       if (unsettled && movesMoney(unsettled)) return;
       const { transactions } = this.#state;
-      const made = transactions.find(({ hash, outcome }) => hash === deposit && outcome === "succeeded")?.note ?? found;
-      const note = left ?? made;
-      if (!made || !note || transactions.some((tx) => tx.takesBack === deposit && tx.outcome === "succeeded")) return;
+      const madeHere = transactions.find(({ hash, outcome }) => hash === deposit && outcome === "succeeded")?.note;
+      const note = left ?? madeHere ?? found;
+      if (!(madeHere ?? found) || !note || transactions.some((tx) => tx.takesBack === deposit && tx.outcome === "succeeded")) return;
+      // The pool pays out only to a key it knows. A wallet that was paid inside the pool may not have one yet.
+      if (!madeHere) await this.#registerKeys();
       this.#step("key-list");
       const call = await before(
         this.#chain.prepareTakeBack(note, deposit, () => {
@@ -307,6 +315,10 @@ export class Deposits {
       this.#set({ working: undefined });
     }
     await this.refresh();
+  }
+
+  async #registerKeys() {
+    for (const { purpose, call } of await before(this.#chain.prepareKeys())) await this.#send(purpose, call);
   }
 
   async #settleOpen() {

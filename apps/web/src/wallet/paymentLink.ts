@@ -1,4 +1,4 @@
-import { bytesToHex, hexToBytes, keccak256, numberToHex, type Hex } from "viem";
+import { bytesToHex, concat, hexToBytes, keccak256, numberToHex, type Hex } from "viem";
 import { NETWORKS, type Network } from "./networks";
 
 /**
@@ -28,6 +28,12 @@ const SIZES = [1, 4, 12, 32, 32, 32, 5, 4] as const;
 const LENGTH = SIZES.reduce((a, b) => a + b, 0);
 /** The largest number the pool's proofs can hold. A bigger one would come out as a different note. */
 export const FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+
+/** A short name for a link, the same on both people's screens. It tells links apart, and proves nothing. */
+export const linkCode = ({ paymentId, noteAddressHash }: Pick<PaymentLink, "paymentId" | "noteAddressHash">): string => {
+  const hash = keccak256(concat([paymentId, noteAddressHash]));
+  return `${hash.slice(2, 6)} ${hash.slice(6, 10)}`;
+};
 
 const checksum = (body: Uint8Array) => hexToBytes(keccak256(body)).subarray(0, 4);
 

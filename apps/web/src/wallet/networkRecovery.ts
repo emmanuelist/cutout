@@ -3,7 +3,8 @@ import { tunnel } from "../net/tunnel";
 import { HttpASPDataProvider, type HTTPRequestOptions, type IHTTPClient } from "../sdk";
 import { protocolKeysOf, type OpenWallet } from "./keys";
 import { downloadPages, plan, type Page, type Range } from "./notePages";
-import { Recovery, type Search } from "./recovery";
+import { linkSecrets } from "./linkSecrets";
+import { Recovery, type History, type Search } from "./recovery";
 import { historyOf } from "./networkHistory";
 import type { Network } from "./networks";
 
@@ -42,17 +43,23 @@ async function part(network: Network, { from, to }: Range): Promise<Page> {
   return { events, hasMore: watching.hasMore };
 }
 
+/** Every part from block zero, planned from the public history: the same for every wallet. */
+export const everyNote = (network: Network, history: History, progress: (done: number, of: number) => void) =>
+  downloadPages(plan(history), (range) => part(network, range), progress);
+
+export async function latestHistory(network: Network) {
+  const saved = await historyOf(network).saved().catch(() => undefined);
+  return saved && Date.now() - Date.parse(saved.generatedAt) < FRESH_MS ? saved : historyOf(network).download();
+}
+
 export const recoveryOn = (network: Network, { account, address, storage }: OpenWallet) =>
   new Recovery(
     {
       reachable: () => tunnel.state.phase === "open",
-      // Every part from block zero, planned from the public history: the same for every wallet.
-      notes: (history, progress) => downloadPages(plan(history), (range) => part(network, range), progress),
-      history: async () => {
-        const saved = await historyOf(network).saved().catch(() => undefined);
-        return saved && Date.now() - Date.parse(saved.generatedAt) < FRESH_MS ? saved : historyOf(network).download();
-      },
+      notes: (history, progress) => everyNote(network, history, progress),
+      history: () => latestHistory(network),
       keys: () => protocolKeysOf(account),
+      links: () => linkSecrets(account, network.id),
       owner: address,
     },
     { read: () => storage.get<Search>(`${network.key}-recovery`), write: (search) => storage.set(`${network.key}-recovery`, search) },

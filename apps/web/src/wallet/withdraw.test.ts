@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { depositAndKeys } from "./takeBack.fixture";
 import { CryptoService, EvmAddressFieldConverter, MerkleService, NoteComputationService, PoseidonHashService, type Hex } from "../sdk";
 import { NATIVE } from "./networks";
-import { AlreadyPaid, NoteMissing, readyWithdrawal, Unregistered, type PoolHistory } from "./withdraw";
+import { NoteMissing, readyWithdrawal, type PoolHistory } from "./withdraw";
+import { AlreadyPaid, Unregistered } from "./withdrawals";
 
 let example: Awaited<ReturnType<typeof depositAndKeys>>;
 beforeAll(async () => {

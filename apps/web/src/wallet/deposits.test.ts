@@ -62,6 +62,16 @@ describe("Deposits", () => {
     expect(deposits.state.receipts.get("0xbb03")).toEqual(DONE);
   });
 
+  it("registers the keys alone when that is all that was asked, and moves no money", async () => {
+    const prepareDeposit = vi.fn();
+    const { deposits, disk, sent } = setup({ prepareKeys: () => Promise.resolve([{ purpose: "keys", call: CALL }]), prepareDeposit });
+    await deposits.register();
+    expect(deposits.state).toMatchObject({ problem: undefined, task: "register" });
+    expect(sent).toHaveLength(1);
+    expect(disk.saved.map(({ purpose, outcome }) => [purpose, outcome])).toEqual([["keys", "succeeded"]]);
+    expect(prepareDeposit).not.toHaveBeenCalled();
+  });
+
   it("saves the deposit and its note before sending it", async () => {
     let savedWhenSent: SentTransaction[] = [];
     const { deposits, disk } = setup({
@@ -229,6 +239,17 @@ describe("taking a deposit back", () => {
       expect(prepareTakeBack.mock.lastCall?.[0]).toBe(left);
       expect(deposits.state.problem).toBe(problem);
     }
+  });
+
+  it("registers the keys first for money this device did not deposit, and does not ask about them otherwise", async () => {
+    const prepareKeys = vi.fn<DepositChain["prepareKeys"]>(() => Promise.resolve([{ purpose: "keys", call: CALL }]));
+    const paid = setup({ prepareKeys, receipt: () => Promise.resolve(BACK) });
+    await paid.deposits.takeBack("0xf5", undefined, NOTE);
+    expect(paid.deposits.state).toMatchObject({ problem: undefined, task: "take-back" });
+    expect(paid.disk.saved.map(({ purpose, outcome }) => [purpose, outcome])).toEqual([["keys", "succeeded"], ["take-back", "succeeded"]]);
+    prepareKeys.mockClear();
+    await setup({ prepareKeys, receipt }, [made]).deposits.takeBack("0xd1");
+    expect(prepareKeys).not.toHaveBeenCalled();
   });
 
   it("does not say the money is back unless the pool recorded this deposit as returned", async () => {

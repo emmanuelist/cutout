@@ -4,6 +4,7 @@ import { CryptoService, EvmAddressFieldConverter, NoteComputationService, Poseid
 import { protocolKeysOf } from "./keys";
 import { Recovery, search, type History, type Search } from "./recovery";
 import { NATIVE } from "./networks";
+import { linkSecrets } from "./linkSecrets";
 
 // A well-known test phrase. It holds nothing anywhere.
 const PHRASE = "test test test test test test test test test test test junk";
@@ -76,6 +77,26 @@ describe("finding money with the recovery phrase", () => {
     expect(result.spent).toBe(2);
   });
 
+  it("finds what was paid to its links, with no record of them, and leaves out what was spent", async () => {
+    const { account, keys } = await world();
+    const links = await linkSecrets(account, 11155111);
+    const hashService = await PoseidonHashService.create();
+    const notes = new NoteComputationService({ hashService, cryptoService: new CryptoService() });
+    const tokenId = new EvmAddressFieldConverter().toTokenIdField(NATIVE);
+    const paid = (index: number, value: Hex) => {
+      const { paymentId, noteAddressHash, paymentPubKey } = links.at(index);
+      const { hint, data } = notes.generatePaymentRequestNoteData({ noteAddressHash, value, tokenId, label: LABEL }, paymentPubKey, hashService.hash([paymentId]));
+      const event: NoteEvent = { blockNumber: "0x12", txHash: `0xe${"0".repeat(63)}`, hint, ephemeralPubKey: `0x${data.slice(2, 66)}`, encryptedPayload: `0x${data.slice(66)}` };
+      const commitment = notes.computeFullCommitment({ noteAddressHash, value, tokenId, label: LABEL });
+      return { event, commitment, nullifier: notes.computeNullifier(keys.privateNullifyingKey, commitment), secret: links.at(index).noteSecret };
+    };
+    const [kept, spent, phantom] = [paid(5, "0x1f4"), paid(70, "0x2"), paid(9, "0x3")];
+    const events = [kept.event, spent.event, phantom.event];
+    const result = await search(events, history([], [kept.commitment, spent.commitment], [spent.nullifier]), keys, account.address, links);
+    expect(result.spent).toBe(1);
+    expect(result.found).toMatchObject([{ kind: "payment", hash: `0xe${"0".repeat(63)}`, note: { commitment: kept.commitment, value: "0x1f4", noteSecret: kept.secret } }]);
+  });
+
   it("ignores a note the pool never recorded, and the same note published twice", async () => {
     const { account, keys, make } = await world();
     const phantom = make(9n, keys.viewingPublicKey);
@@ -92,6 +113,7 @@ describe("the recovery steps", () => {
     notes: () => Promise.resolve([]),
     history: () => Promise.resolve(history([])),
     keys: () => Promise.reject(new Error("not needed")),
+    links: () => Promise.reject(new Error("not needed")),
     owner: "0x00000000000000000000000000000000000000AA" as const,
     ...change,
   });

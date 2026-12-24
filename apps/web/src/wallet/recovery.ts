@@ -10,6 +10,7 @@ import {
   type NoteEvent,
   type PendingNote,
 } from "../sdk";
+import { openPayments, type LinkSecrets } from "./linkSecrets";
 import { NATIVE } from "./networks";
 
 type Address = `0x${string}`;
@@ -19,10 +20,10 @@ export type Keys = { viewingPrivateKey: Hex; privateNullifyingKey: Hex };
 
 /** Money in the pool that the recovery phrase can open, found in the pool's public record. */
 export type Found = {
-  /** The transaction that made the note: a deposit, or a withdrawal that left change. */
+  /** The transaction that made the note: a deposit, a withdrawal that left change, or somebody's payment. */
   hash: Hex;
-  /** Change is what a private withdrawal left in the pool. */
-  kind: "deposit" | "change";
+  /** Change is what a private withdrawal left in the pool. A payment came through one of this wallet's links. */
+  kind: "deposit" | "change" | "payment";
   note: PendingNote;
   block: Hex;
   /** When the pool recorded it, in milliseconds. */
@@ -33,11 +34,11 @@ export type Found = {
 export type Search = { found: Found[]; spent: number; upTo: Hex };
 
 /**
- * Tries the wallet's viewing key on every note the pool has published, and keeps those it opens
- * that are still unspent. The whole list is the same for everyone, so getting it shows nothing.
+ * Tries the wallet's viewing key, and every link it can have made, on every note the pool has
+ * published, and keeps those it opens that are still unspent. The whole list is the same for everyone, so getting it shows nothing.
  * A note counts only if the pool's history holds it; a spent or taken-back note is left out.
  */
-export async function search(events: NoteEvent[], history: History, keys: Keys, owner: Address): Promise<Search> {
+export async function search(events: NoteEvent[], history: History, keys: Keys, owner: Address, links?: LinkSecrets): Promise<Search> {
   const hashService = await PoseidonHashService.create();
   const cryptoService = new CryptoService();
   const notes = new NoteComputationService({ hashService, cryptoService });
@@ -61,6 +62,8 @@ export async function search(events: NoteEvent[], history: History, keys: Keys, 
   const found: Found[] = [];
   const seen = new Set<bigint>();
   let spent = 0;
+  const isSpent = (commitment: Hex) =>
+    takenBack.has(BigInt(commitment)) || spentNullifiers.has(BigInt(notes.computeNullifier(keys.privateNullifyingKey, commitment)));
   const discoveries = [];
   // Every note is tried in turn, which takes seconds; in small batches the page keeps responding.
   for (let start = 0; start < events.length; start += BATCH) {
@@ -72,8 +75,7 @@ export async function search(events: NoteEvent[], history: History, keys: Keys, 
     const where = made.get(commitment);
     if (!where || seen.has(commitment)) continue;
     seen.add(commitment);
-    const nullifier = BigInt(notes.computeNullifier(keys.privateNullifyingKey, discovered.commitment));
-    if (spentNullifiers.has(nullifier) || takenBack.has(commitment)) {
+    if (isSpent(discovered.commitment)) {
       spent++;
       continue;
     }
@@ -105,6 +107,14 @@ export async function search(events: NoteEvent[], history: History, keys: Keys, 
       },
     });
   }
+  for (const { note } of links ? openPayments(events, links, links.used(events)) : []) {
+    const commitment = BigInt(note.commitment);
+    const where = made.get(commitment);
+    if (!where || seen.has(commitment)) continue;
+    seen.add(commitment);
+    if (isSpent(note.commitment)) spent++;
+    else found.push({ hash: where.hash, kind: "payment", block: where.block, at: Date.parse(where.at), note });
+  }
   return { found: found.sort((a, b) => a.at - b.at), spent, upTo: history.snapshotBlockNumber };
 }
 
@@ -115,6 +125,7 @@ export type RecoverySources = {
   notes(history: History, progress: (done: number, of: number) => void): Promise<NoteEvent[]>;
   history(): Promise<History>;
   keys(): Promise<Keys>;
+  links(): Promise<LinkSecrets>;
   owner: Address;
 };
 export type RecoveryJournal = { read(): Promise<Search | null>; write(search: Search): Promise<void> };
@@ -174,7 +185,7 @@ export class Recovery {
         this.#set({ working: { step: "notes", startedAt, parts: { done, of } } });
       });
       step("scanning");
-      const result = await search(events, history, await this.#sources.keys(), this.#sources.owner);
+      const result = await search(events, history, await this.#sources.keys(), this.#sources.owner, await this.#sources.links());
       this.#set({ last: result });
       try {
         await this.#journal.write(result);

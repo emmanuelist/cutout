@@ -3,6 +3,7 @@ import { SelfHostedCircuits } from "../circuits";
 import { heldFile } from "../net/sameOrigin";
 import { placeLeaves, SnapshotUnreadable } from "../pool/trees";
 import type { PaymentLink } from "./paymentLink";
+import { AlreadyPaid, Unregistered } from "./withdrawals";
 import {
   COMMITMENT_LEAF_TAG,
   CryptoService,
@@ -51,15 +52,6 @@ export type Ready = {
 /** The history is older than this note, or does not hold it as we know it. */
 export class NoteMissing extends Error {
   override name = "NoteMissing";
-}
-
-/** This payment is in the pool already, exactly as asked for. A second one could never be spent. */
-export class AlreadyPaid extends Error {
-  override name = "AlreadyPaid";
-}
-/** Only a withdrawal can register a key on the way. */
-export class Unregistered extends Error {
-  override name = "Unregistered";
 }
 
 /** Finds each place in its tree once. Building the trees is slow, and a relayer's price lasts a minute. */
@@ -196,7 +188,7 @@ export async function readyWithdrawal(
       const change = leftover(left);
       const { noteSecret, value, label } = change;
       const noteData = [notes.generateNoteData({ noteSecret, value, tokenId, label }, keys.viewingPublicKey)];
-      if (paid && pays) {
+      if (paid) {
         const { noteAddressHash } = paid;
         // The hint lets the link's maker pick this note out of the pool's public list.
         const hint = hashService.hash([pays.paymentId]);

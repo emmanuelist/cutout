@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { AskedToPay } from "./AskedToPay";
 import { DepositPanel } from "./DepositPanel";
 import { Journey } from "./Journey";
 import { tunnel } from "./net/tunnel";
+import { useOpenedLink } from "./openedLink";
 import { StillWaiting } from "./StillWaiting";
 import { wallet as appWallet, type Wallet } from "./wallet/wallet";
 
@@ -83,7 +85,7 @@ export function WalletPanel({ wallet = appWallet, ledger }: { wallet?: Wallet; l
   };
   if (state.phase === "locked") {
     return (
-      <Panel ledger={ledger} title="Unlock your wallet.">
+      <Panel ledger={ledger} title="Unlock your wallet." first={<Asked then="Unlock your wallet to pay it from inside the pool." />}>
         <PasswordForm
           action="Unlock"
           onSubmit={(password) => wallet.unlock(password)}
@@ -94,7 +96,13 @@ export function WalletPanel({ wallet = appWallet, ledger }: { wallet?: Wallet; l
     );
   }
   return (
-    <Panel ledger={ledger} title="Your wallet">
+    <Panel
+      ledger={ledger}
+      title="Your wallet"
+      first={
+        <Asked then="You pay it from inside the pool, so that the chain shows neither of you, nor the amount. For that you need a Cutout wallet with a deposit that 0xbow has approved, which can take an hour or more." />
+      }
+    >
       <p>
         Cutout has its own wallet, so even a deposit goes out through Nym. A browser wallet would
         send it from your IP.
@@ -135,9 +143,41 @@ export function WalletPanel({ wallet = appWallet, ledger }: { wallet?: Wallet; l
   );
 }
 
-function Panel({ title, ledger, children }: { title: string; ledger: ReactNode; children: ReactNode }) {
+type PanelProps = {
+  title: string;
+  ledger: ReactNode;
+  /** Goes above the step itself. */
+  first?: ReactNode;
+  children: ReactNode;
+};
+
+function Panel({ title, ledger, first, children }: PanelProps) {
   const phase = useSyncExternalStore(tunnel.subscribe, () => tunnel.state.phase);
-  return <Journey now="wallet" tunnel={phase} title={title} step={children} ledger={ledger} />;
+  return (
+    <Journey
+      now="wallet"
+      tunnel={phase}
+      title={title}
+      step={
+        <>
+          {first}
+          {children}
+        </>
+      }
+      ledger={ledger}
+    />
+  );
+}
+
+/** The payment link this page was opened with, before there is an open wallet to pay it with. */
+function Asked({ then }: { then: string }) {
+  const read = useOpenedLink();
+  if (!read) return null;
+  return (
+    <AskedToPay read={read} leave="Not now">
+      {"ok" in read && <p>{then}</p>}
+    </AskedToPay>
+  );
 }
 
 type FormProps = {

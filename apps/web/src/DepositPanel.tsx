@@ -9,21 +9,26 @@ import { BSC, NETWORKS, type Network } from "./wallet/networks";
 import { tunnel as appTunnel, type Tunnel } from "./net/tunnel";
 import { useApprovalChecks } from "./useApprovalChecks";
 import type { Approvals, Deposited } from "./wallet/approvals";
-import { feeReserve, type AccountFacts, type Deposits, type Problem, type Receipt, type SentTransaction, type Step } from "./wallet/deposits";
+import { feeReserve, type AccountFacts, type Deposits, type Problem, type Receipt, type SentTransaction, type Step, type Task } from "./wallet/deposits";
 import type { PendingNote } from "./sdk";
 import type { OpenWallet } from "./wallet/keys";
 import { remaining, type Withdrawals } from "./wallet/withdrawals";
 import { FindNotes } from "./FindNotes";
+import { GetPaid } from "./GetPaid";
 import { Journey, LedgerGroup, type Stop } from "./Journey";
 import { Fee } from "./Fee";
+import { openedLink, useOpenedLink } from "./openedLink";
+import { PasteLink, Pay, type Holding } from "./Pay";
 import { unitWhole } from "./Unit";
 import { Proof } from "./Proof";
 import { NoReceipt, type ReceiptRead } from "./NoReceipt";
 import { Send, SentReceipts } from "./Send";
+import { useLinkChecks } from "./useLinkChecks";
+import type { Links } from "./wallet/links";
 import type { Found, Recovery } from "./wallet/recovery";
 import { Withdraw, WithdrawalReceipts } from "./Withdraw";
 
-type Parts = { deposits: Deposits; approvals: Approvals; withdrawals: Withdrawals; recovery: Recovery };
+type Parts = { deposits: Deposits; approvals: Approvals; withdrawals: Withdrawals; recovery: Recovery; links: Links };
 type Props = { wallet: OpenWallet; onLock: () => void; via?: Pick<Tunnel, "state" | "subscribe">; ledger?: ReactNode };
 
 // The choice is kept sealed with the wallet, like everything else this device remembers about it.
@@ -31,7 +36,11 @@ const CHOICE = "network";
 
 export function DepositPanel({ wallet, onLock, via = appTunnel, ledger }: Props) {
   const phase = useSyncExternalStore(via.subscribe, () => via.state.phase);
-  const [network, setNetwork] = useState<Network>();
+  // A payment link says which network it is for, so the wallet opens there.
+  const [network, setNetwork] = useState<Network | undefined>(() => {
+    const read = openedLink.state;
+    return read && "ok" in read ? NETWORKS[read.ok.network] : undefined;
+  });
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   // One set per network for the life of the page, so switching back finds work where it was left.
@@ -42,14 +51,12 @@ export function DepositPanel({ wallet, onLock, via = appTunnel, ledger }: Props)
 
   useEffect(() => {
     let left = false;
-    wallet.storage.get<Network["key"]>(CHOICE).then(
-      (key) => {
-        if (!left) setNetwork(key && key in NETWORKS ? NETWORKS[key] : BSC);
-      },
-      () => {
-        if (!left) setNetwork(BSC);
-      },
-    );
+    const start = (key?: Network["key"] | null) => {
+      if (!left) setNetwork((chosen) => chosen ?? (key && key in NETWORKS ? NETWORKS[key] : BSC));
+    };
+    wallet.storage.get<Network["key"]>(CHOICE).then(start, () => {
+      start();
+    });
     return () => {
       left = true;
     };
@@ -63,14 +70,16 @@ export function DepositPanel({ wallet, onLock, via = appTunnel, ledger }: Props)
       import("./wallet/networkApprovals"),
       import("./wallet/networkWithdrawals"),
       import("./wallet/networkRecovery"),
+      import("./wallet/networkLinks"),
     ]).then(
-      ([{ depositsOn }, { approvalsOn }, { withdrawalsOn }, { recoveryOn }]) => {
+      ([{ depositsOn }, { approvalsOn }, { withdrawalsOn }, { recoveryOn }, { linksOn }]) => {
         const approvals = approvalsOn(network);
         const fresh = {
           deposits: depositsOn(network, wallet),
           approvals,
           withdrawals: withdrawalsOn(network, wallet, approvals),
           recovery: recoveryOn(network, wallet),
+          links: linksOn(network, wallet),
         };
         made.set(network.key, fresh);
         if (!left) setLoads((n) => n + 1);
@@ -98,7 +107,7 @@ export function DepositPanel({ wallet, onLock, via = appTunnel, ledger }: Props)
   if (network && parts && parts !== "missing") {
     return (
       <NetworkProvider value={network}>
-        <DepositFlow key={network.key} {...parts} address={wallet.address} via={via} onBusy={setBusy} choice={choice} shown={address} ledger={ledger}>
+        <DepositFlow key={network.key} {...parts} address={wallet.address} via={via} onNetwork={choose} onBusy={setBusy} choice={choice} shown={address} ledger={ledger}>
           <KeepSafe phrase={wallet.phrase} onLock={onLock} />
         </DepositFlow>
       </NetworkProvider>
@@ -164,6 +173,8 @@ function NetworkChoice({ chosen, disabled, onChoose }: ChoiceProps) {
 type FlowProps = Parts & {
   address: string;
   via: Pick<Tunnel, "state" | "subscribe">;
+  /** Asks for another network, because an opened payment link is for that one. */
+  onNetwork: (key: Network["key"]) => void;
   /** Told whenever something starts or stops being sent. */
   onBusy?: (busy: boolean) => void;
   /** The network choice, shown while there is nothing in the pool yet. */
@@ -176,17 +187,21 @@ type FlowProps = Parts & {
 };
 
 /** The deposit itself, for a wallet that is open. The children wait until nothing is being sent. */
-export function DepositFlow({ deposits, approvals, withdrawals, recovery, address, via, onBusy, choice, shown, ledger, children }: FlowProps) {
-  const { say } = useNetwork();
+export function DepositFlow({ deposits, approvals, withdrawals, recovery, links, address, via, onNetwork, onBusy, choice, shown, ledger, children }: FlowProps) {
+  const { amount: eth, say } = useNetwork();
   const state = useSyncExternalStore(deposits.subscribe, () => deposits.state);
   const phase = useSyncExternalStore(via.subscribe, () => via.state.phase);
   const open = phase === "open";
   const { answers } = useSyncExternalStore(approvals.subscribe, () => approvals.state);
   const out = useSyncExternalStore(withdrawals.subscribe, () => withdrawals.state);
   const search = useSyncExternalStore(recovery.subscribe, () => recovery.state);
+  const paid = useSyncExternalStore(links.subscribe, () => links.state);
+  const asked = useOpenedLink();
+  // How many withdrawals there were when this wallet was registered: the next one makes that old news.
+  const [registeredAt, setRegisteredAt] = useState<number>();
   const { account, problem, transactions, receipts } = state;
   const working = state.working;
-  const busy = working !== undefined || out.working !== undefined || search.working !== undefined;
+  const busy = working !== undefined || out.working !== undefined || search.working !== undefined || paid.working?.step === "all";
   useEffect(() => {
     onBusy?.(busy);
   }, [busy, onBusy]);
@@ -200,7 +215,8 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
   }, [open, deposits]);
   useEffect(() => {
     void recovery.load();
-  }, [recovery]);
+    links.load().catch(() => undefined);
+  }, [recovery, links]);
   useEffect(() => {
     void withdrawals.load().then(() => (open ? withdrawals.settle() : undefined));
   }, [open, withdrawals]);
@@ -210,19 +226,30 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
   const made = transactions.flatMap(({ hash, note, outcome }): Made[] =>
     note && outcome === "succeeded" ? [{ hash, note, takenBack: takenBack(hash) }] : [],
   );
-  // Money found with the phrase that this device does not know already, from its own records.
+  // Money that was paid to a link, or found with the phrase, unless this device's own records have it already.
   const known = new Set([
     ...made.map(({ note }) => BigInt(note.commitment)),
     ...out.withdrawals.map(({ change }) => BigInt(change.commitment)),
   ]);
-  for (const found of search.last?.found ?? []) {
-    if (!known.has(BigInt(found.note.commitment))) made.push({ hash: found.hash, note: found.note, takenBack: takenBack(found.hash), found });
+  const elsewhere = [
+    ...(search.last?.found ?? []),
+    ...paid.received.map(({ index, hash, block, note }) => {
+      const link = paid.made.find((one) => one.index === index);
+      return { kind: "payment" as const, hash, block, note, asked: link && BigInt(link.amount) };
+    }),
+  ];
+  for (const found of elsewhere) {
+    const commitment = BigInt(found.note.commitment);
+    if (known.has(commitment)) continue;
+    known.add(commitment);
+    made.push({ hash: found.hash, note: found.note, takenBack: takenBack(found.hash), found });
   }
   const inPool = made.filter(({ takenBack }) => !takenBack);
   useApprovalChecks(approvals, inPool, open && !busy);
-  const trouble = problem && { ...PROBLEMS[problem], ...(state.task === "take-back" && TAKE_BACK_PROBLEMS[problem]), ...(state.task === "send" && SEND_PROBLEMS[problem]) };
+  useLinkChecks(links, open && !busy);
+  const trouble = problem && { ...PROBLEMS[problem], ...TASK_PROBLEMS[state.task]?.[problem] };
   const paidTo = transactions.flatMap(({ sends, outcome }) => (sends && (!outcome || outcome === "succeeded") ? [sends.to] : []));
-  const withdrewTo = out.withdrawals.flatMap(({ recipient, outcome }) => (!outcome || outcome === "succeeded" ? [recipient] : []));
+  const withdrewTo = out.withdrawals.flatMap(({ recipient, pays, outcome }) => (!pays && (!outcome || outcome === "succeeded") ? [recipient] : []));
   const keysDone = transactions.some((tx) => tx.purpose === "viewing-key" && tx.outcome === "succeeded");
 
   // Where the money is decides the step: in the pool and approved, in the pool, out, or not in yet.
@@ -245,6 +272,21 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
   // Only when nothing left privately: a take-back after a partial private withdrawal still had both.
   const withdrewPrivately = (deposit: Hex) => out.withdrawals.some((one) => one.deposit === deposit && one.outcome === "succeeded");
   const tookBack = now === "received" && finished.every(({ hash, takenBack }) => takenBack !== undefined && !withdrewPrivately(hash));
+  const paidIn = made.length > 0 && made.every(({ found }) => found?.kind === "payment");
+
+  const free = !busy && !unsettled && !state.offer;
+  const holdings = holding.map((one): Holding => ({
+    deposit: { hash: one.hash, note: one.note },
+    held: BigInt(remaining(one.note, out.withdrawals).note.value),
+    approved: answers.get(one.hash)?.approved === true,
+  }));
+  const register = () => {
+    withdrawals.cancel();
+    void deposits.register().then(() => {
+      if (!deposits.state.problem) setRegisteredAt(withdrawals.state.withdrawals.length);
+    });
+  };
+  const registered = registeredAt === out.withdrawals.length && !busy && !problem && !out.problem && !out.offer;
 
   const receiptsOf = (list: readonly Made[]) => (
     <Receipts
@@ -257,7 +299,9 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
       withdrawals={withdrawals}
       address={address}
       paidTo={paidTo}
-      busy={busy || unsettled !== undefined || state.offer !== undefined}
+      busy={!free}
+      second={asked !== undefined && "ok" in asked}
+      onRegister={register}
       onTakeBack={(hash, left, found) => void deposits.takeBack(hash, left, found)}
     />
   );
@@ -269,8 +313,11 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
   );
   const find = <FindNotes recovery={recovery} open={open} busy={busy || unsettled !== undefined} first={made.length === 0 && !funded} />;
 
+  const getPaid = <GetPaid links={links} open={open} />;
+
   const step = (
     <>
+      <Pay withdrawals={withdrawals} links={links} holdings={holdings} open={open} free={free} onNetwork={onNetwork} onRegister={register} />
       {early && choice}
       {early && shown}
       <div role="status" className="progress">
@@ -291,7 +338,16 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
             <p>{say(trouble.help)}</p>
           </>
         )}
+        {registered && (
+          <>
+            <h3>This wallet is registered.</h3>
+            <p>It can take a few minutes until 0xbow’s list of keys has it. Then go on from here.</p>
+          </>
+        )}
       </div>
+      <p role="status" className="hidden">
+        {paid.arrived && `${eth(BigInt(paid.arrived.note.value))} was paid to you inside the pool.`}
+      </p>
       {!open && !working && (
         <div className="closed">
           <p>Open the tunnel to read your balance and deposit. Nothing is sent while it is closed.</p>
@@ -309,7 +365,9 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
         </div>
       )}
       {now === "approval" || now === "withdraw" ? receiptsOf(holding) : now === "received" ? receiptsOf(finished.slice(-1)) : balance}
+      {now === "withdraw" && !asked && open && free && !out.offer && <PasteLink />}
       {early && made.length === 0 && find}
+      {early && getPaid}
     </>
   );
 
@@ -328,6 +386,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
       now={now}
       tunnel={phase}
       tookBack={tookBack}
+      paidIn={paidIn}
       title={TITLES[now]}
       step={step}
       ledger={
@@ -339,6 +398,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
               <SentReceipts transactions={transactions} receipts={receipts} open={open} read={{ reading: state.reading, failed: state.accountFailed, again: () => void deposits.refresh() }} />
             </LedgerGroup>
           )}
+          {!early && <LedgerGroup title="Get paid privately">{getPaid}</LedgerGroup>}
           <LedgerGroup title="Your wallet">
             {busy && <p>Locked while something is being sent.</p>}
             {!early && shown}
@@ -372,7 +432,7 @@ const TITLES: Record<Stop, string> = {
   fund: "Fund your address",
   deposit: "Deposit into the pool",
   approval: "Wait for approval",
-  withdraw: "Withdraw privately",
+  withdraw: "Withdraw or pay privately",
   received: "Out of the pool",
 };
 
@@ -458,32 +518,32 @@ const PROBLEMS: Record<Problem, { title: string; help: string }> = {
 // What differs when the money was on its way out. It stays in the pool unless the chain says otherwise.
 const TAKE_BACK_PROBLEMS: Partial<typeof PROBLEMS> = {
   unreachable: {
-    title: "Your deposit is still in the pool.",
+    title: "Your money is still in the pool.",
     help: "0xbow or {chain} did not answer through the tunnel, so nothing was sent. Try again.",
   },
   proof: {
     title: "The proof was not finished.",
-    help: "Your device could not make the proof in time. Your deposit is still in the pool. Close other tabs and try again.",
+    help: "Your device could not make the proof in time. Your money is still in the pool. Close other tabs and try again.",
   },
   "lacks-funds": {
     title: "Not enough {coin} for the network fee.",
-    help: "Your deposit is still in the pool. Send a little {coin} to the address above, then try again.",
+    help: "Your money is still in the pool. Send a little {coin} to the address under “Your wallet”, then try again.",
   },
   refused: {
     title: "{chain} refused it.",
-    help: "The network would not take the transaction, so your deposit is still in the pool. Try again in a minute.",
+    help: "The network would not take the transaction, so your money is still in the pool. Try again in a minute.",
   },
   reverted: {
     title: "The transaction failed.",
-    help: "{chain}’s receipt says it was reverted, so your deposit is still in the pool. Only the network fee was spent. Try again.",
+    help: "{chain}’s receipt says it was reverted, so your money is still in the pool. Only the network fee was spent. Try again.",
   },
   replaced: {
     title: "The transaction was replaced.",
-    help: "Another transaction from this wallet took its place, so this one can no longer happen. Your deposit is still in the pool unless that one took it back.",
+    help: "Another transaction from this wallet took its place, so this one can no longer happen. Your money is still in the pool unless that one took it out.",
   },
   mismatch: {
     title: "The receipt does not match.",
-    help: "The transaction succeeded, but the pool did not record your deposit as paid back. Compare your balance before trying again.",
+    help: "The transaction succeeded, but the pool did not record this money as paid out. Compare your balance before trying again.",
   },
 };
 
@@ -516,6 +576,40 @@ const SEND_PROBLEMS: Partial<typeof PROBLEMS> = {
     title: "Another tab is sending.",
     help: "Wait for it to finish, or close it, then try again here.",
   },
+};
+
+// Registering moves no money: it only lets the pool pay out to this wallet's key.
+const REGISTER_PROBLEMS: Partial<typeof PROBLEMS> = {
+  unreachable: {
+    title: "The wallet was not registered.",
+    help: "{chain} did not answer through the tunnel. Your money is still in the pool. Try again; steps already done are not repeated.",
+  },
+  "lacks-funds": {
+    title: "Not enough {coin} for the network fee.",
+    help: "Your money is still in the pool. Send a little {coin} to the address under “Your wallet”, then register again.",
+  },
+  refused: {
+    title: "{chain} refused it.",
+    help: "The network would not take the transaction, so the wallet is not registered. Try again in a minute.",
+  },
+  reverted: {
+    title: "The transaction failed.",
+    help: "{chain}’s receipt says it was reverted, so the wallet is not registered. Only the network fee was spent.",
+  },
+  replaced: {
+    title: "The transaction was replaced.",
+    help: "Another transaction from this wallet took its place, so this one can no longer happen. Register again.",
+  },
+  "other-tab": {
+    title: "Another tab is using this wallet.",
+    help: "Wait for it to finish, or close it, then try again here.",
+  },
+};
+
+const TASK_PROBLEMS: Partial<Record<Task, Partial<typeof PROBLEMS>>> = {
+  "take-back": TAKE_BACK_PROBLEMS,
+  send: SEND_PROBLEMS,
+  register: REGISTER_PROBLEMS,
 };
 
 function Address({ address, network }: { address: string; network: Network | undefined }) {
@@ -643,7 +737,9 @@ function Amount({ account, keysDone, onDeposit }: AmountProps) {
   );
 }
 
-type Made = Deposited & { takenBack: Hex | undefined; found?: Found };
+/** Money this device did not deposit itself. `asked` is what the link it was paid to asked for. */
+type Elsewhere = Pick<Found, "kind" | "block" | "note"> & { asked?: bigint | undefined };
+type Made = Deposited & { takenBack: Hex | undefined; found?: Elsewhere };
 type ReceiptsProps = {
   made: readonly Made[];
   receipts: ReadonlyMap<Hex, Receipt>;
@@ -658,10 +754,13 @@ type ReceiptsProps = {
   paidTo: readonly string[];
   /** Nothing new may be sent now. */
   busy: boolean;
+  /** A payment link is open above, and paying it is what to do next. */
+  second: boolean;
+  onRegister: () => void;
   onTakeBack: (deposit: Hex, left: PendingNote | undefined, found: PendingNote | undefined) => void;
 };
 
-function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals, address, paidTo, busy, onTakeBack }: ReceiptsProps) {
+function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals, address, paidTo, busy, second, onRegister, onTakeBack }: ReceiptsProps) {
   const { network, amount: eth } = useNetwork();
   const out = useSyncExternalStore(withdrawals.subscribe, () => withdrawals.state);
   const { answers } = useSyncExternalStore(approvals.subscribe, () => approvals.state);
@@ -673,15 +772,17 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
     const held = BigInt(left.value);
     const waiting = out.withdrawals.some((one) => one.deposit === hash && !one.outcome);
     const inPool = !takenBack && held > 0n;
+    const wasPaid = found?.kind === "payment";
+    const approved = answers.get(hash)?.approved;
     // A found note's figures come from the pool's history: asking for its receipt would name it.
     const amount = takenBack ? receipt?.returned : found ? { value: BigInt(note.value) } : receipt?.deposited;
     // The amount is the line's figure, raised on its own; the rest of the sentence follows it.
     const [sum, rest] = takenBack
-      ? [amount ? eth(amount.value) : "A deposit", " is back at your address."]
+      ? [amount ? eth(amount.value) : wasPaid ? "A payment" : "A deposit", wasPaid ? " is at your address." : " is back at your address."]
       : held === 0n
-        ? [undefined, "This deposit is withdrawn."]
+        ? [undefined, `This ${wasPaid ? "payment" : "deposit"} is ${path.some(({ pays }) => pays) ? "spent" : "withdrawn"}.`]
         : amount
-          ? [eth(path.length > 0 ? held : amount.value), " is in the pool."]
+          ? [eth(path.length > 0 ? held : amount.value), wasPaid && path.length === 0 ? " was paid to you inside the pool." : " is in the pool."]
           : [undefined, "A deposit from this wallet"];
     return (
       <article key={hash} className="receipt">
@@ -689,11 +790,22 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
           {sum && <span className="sum">{unitWhole(sum)}</span>}
           {rest}
         </h3>
+        {found?.asked !== undefined && found.asked !== BigInt(note.value) && (
+          <p>
+            This link was paid {eth(BigInt(note.value))} of the {eth(found.asked)} asked for.
+          </p>
+        )}
         {found && !takenBack ? (
-          <Proof says="Found with your recovery phrase in the pool’s public record, on this device. Nobody was asked about it.">
+          <Proof
+            says={
+              wasPaid
+                ? "Found on this device in the pool’s public record, with a key only you have. Nobody was asked about it."
+                : "Found with your recovery phrase in the pool’s public record, on this device. Nobody was asked about it."
+            }
+          >
             <dl className="facts">
               <div>
-                <dt>{found.kind === "change" ? "Left by a private withdrawal, in block" : "Deposited in block"}</dt>
+                <dt>{FOUND_IN[found.kind]}</dt>
                 <dd>{count(BigInt(found.block))}</dd>
               </div>
               <div>
@@ -731,26 +843,31 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
           <NoReceipt open={open} read={read} />
         )}
         <WithdrawalReceipts path={path} />
-        {inPool && <ApprovalStatus hash={hash} approvals={approvals} open={open} onCheck={onCheck} />}
+        {inPool && <ApprovalStatus hash={hash} approvals={approvals} open={open} wasPaid={wasPaid} onCheck={onCheck} />}
         {inPool && asking !== hash && (
           <Withdraw
             deposit={{ hash, note }}
             held={held}
             withdrawals={withdrawals}
             from={address}
+            wasPaid={wasPaid}
             paidTo={paidTo}
             open={open}
-            allowed={answers.get(hash)?.approved === true && !busy}
+            allowed={approved === true && !busy}
+            second={second}
+            onRegister={onRegister}
           />
         )}
-        {inPool && open && !busy && !waiting && out.offer?.deposit !== hash && (
+        {/* For a payment this shows who paid, so it is only the way out when there is no private one. */}
+        {inPool && open && !busy && !waiting && out.offer?.deposit !== hash && (!wasPaid || approved === false) && (
           <TakeBack
+            wasPaid={wasPaid}
             asking={asking === hash}
             onAsk={(yes) => {
               setAsking(yes ? hash : undefined);
             }}
             amount={eth(held)}
-            exposes={path.length > 0 || found?.kind === "change"}
+            exposes={path.some(({ pays }) => !pays) || found?.kind === "change" ? "withdrawal" : path.length > 0 ? "payment" : undefined}
             onConfirm={() => {
               onTakeBack(hash, path.length > 0 ? left : undefined, found?.note);
             }}
@@ -761,16 +878,24 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
   });
 }
 
+const FOUND_IN: Record<Found["kind"], string> = {
+  deposit: "Deposited in block",
+  change: "Left by a private withdrawal or payment, in block",
+  payment: "Paid in block",
+};
+
 type TakeBackProps = {
+  /** It came through a payment link, so it goes out to this wallet and not back to whoever deposited it. */
+  wasPaid: boolean;
   asking: boolean;
   onAsk: (asking: boolean) => void;
   amount: string;
-  /** Part of it was withdrawn privately, and the pool would publish the note that links the two. */
-  exposes: boolean;
+  /** What was done privately with part of it. The pool would publish the note that links the two. */
+  exposes: "withdrawal" | "payment" | undefined;
   onConfirm: () => void;
 };
 
-function TakeBack({ asking, onAsk: setAsking, amount, exposes, onConfirm }: TakeBackProps) {
+function TakeBack({ wasPaid, asking, onAsk: setAsking, amount, exposes, onConfirm }: TakeBackProps) {
   if (!asking) {
     return (
       <div className="actions">
@@ -781,28 +906,43 @@ function TakeBack({ asking, onAsk: setAsking, amount, exposes, onConfirm }: Take
             setAsking(true);
           }}
         >
-          {exposes ? "Take the rest back" : "Take this deposit back"}
+          {wasPaid ? "Take it out in public" : exposes ? "Take the rest back" : "Take this deposit back"}
         </button>
       </div>
     );
   }
   return (
-    <div className="take-back" role="group" aria-label="Take this deposit back">
-      {exposes && (
+    <div className="take-back" role="group" aria-label={wasPaid ? "Take it out in public" : "Take this deposit back"}>
+      {exposes === "payment" && (
+        <p>
+          <strong className="bad">This would undo your private payment.</strong> The pool would publish a link
+          between your address and that payment, and what is left shows how much you paid. To keep it private,
+          withdraw the rest privately instead.
+        </p>
+      )}
+      {exposes === "withdrawal" && (
         <p>
           <strong className="bad">This would undo your private withdrawal.</strong> The pool would
           publish a link between your deposit address and the address you withdrew to. To keep them
           apart, withdraw the rest privately instead.
         </p>
       )}
-      <p>
-        The pool pays all {amount} back to your deposit address, whether or not 0xbow has approved it.
-        You pay the network fee. It is public: anyone can see that this deposit went back to the address
-        it came from.
-      </p>
+      {wasPaid ? (
+        <p>
+          The pool pays all {amount} to this wallet’s own address, whether or not the deposit it was paid from is
+          approved. You pay the network fee, and the wallet is registered first if it is not yet. It is public, and it
+          exposes whoever paid you: the pool publishes a link between your address and their deposit.
+        </p>
+      ) : (
+        <p>
+          The pool pays all {amount} back to your deposit address, whether or not 0xbow has approved it.
+          You pay the network fee. It is public: anyone can see that this deposit went back to the address
+          it came from.
+        </p>
+      )}
       <div className="actions">
         <button type="button" onClick={onConfirm}>
-          Take back {amount}
+          {wasPaid ? "Take out" : "Take back"} {amount}
         </button>
         <button
           type="button"

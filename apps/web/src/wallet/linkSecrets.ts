@@ -42,6 +42,8 @@ export type LinkSecrets = {
   tagOf(index: number): Hex;
   /** The numbers of every link of ours that these events pay, up to today, without any saved record. */
   used(events: readonly NoteEvent[], now?: number): number[];
+  /** Whether this phrase made the link with this payment id. */
+  made(paymentId: Hex, now?: number): boolean;
   scan(events: NoteEvent[], records: PaymentRequestRecord[]): ReturnType<EvmNoteDiscoveryService["scanPaymentRequests"]>;
 };
 
@@ -67,6 +69,8 @@ export async function linkSecrets(account: HDAccount, chainId: number): Promise<
     return numberToHex(BigInt(half(0) + half(1).slice(2)) % FIELD, { size: 32 });
   };
   const tagOf = (index: number) => hashService.hash([derive("payment id", index)]);
+  // A day more than today, for a device whose clock was ahead.
+  const upTo = (now: number) => Array.from({ length: (Math.max(0, dayOf(now) - FIRST_DAY) + 2) * PER_DAY }, (_, index) => index);
 
   return {
     owner: account.address,
@@ -79,10 +83,9 @@ export async function linkSecrets(account: HDAccount, chainId: number): Promise<
     },
     used(events, now = Date.now()) {
       const hints = new Set(events.map(({ hint }) => BigInt(hint)));
-      // A day more than today, for a device whose clock was ahead.
-      const count = (Math.max(0, dayOf(now) - FIRST_DAY) + 2) * PER_DAY;
-      return Array.from({ length: count }, (_, index) => index).filter((index) => hints.has(BigInt(tagOf(index))));
+      return upTo(now).filter((index) => hints.has(BigInt(tagOf(index))));
     },
+    made: (paymentId, now = Date.now()) => upTo(now).some((index) => BigInt(derive("payment id", index)) === BigInt(paymentId)),
     scan: (events, records) => scanner.scanPaymentRequests(events, records),
   };
 }

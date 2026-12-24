@@ -20,6 +20,8 @@ type Relayer = {
   address: Address;
   /** The relay contract that pays the recipient and the fee: `contracts.relay` in the relayer's `/v1/details`. */
   processorAddress: Address;
+  /** Whether it can register a new wallet's key inside its first withdrawal, so the wallet needs no coins. */
+  registers: boolean;
 };
 
 /** Where the wallet works: one chain, its Privacy Pools deployment, and the services that serve it. */
@@ -68,6 +70,8 @@ export const SEPOLIA: Network = {
     status: "active",
     address: "0x4Ba5fF376865b370790A56276C63e7984DCFf1f7",
     processorAddress: "0x87a5BFbAd7cA6B1FF3d9E631877B5930f17C24B0",
+    // These older contracts have no `setAuthPolicyWithSig` and no `registerAndRelay` (read onchain 2026-12-24).
+    registers: false,
   },
   logRange: 9_000n,
   firstAmount: "0.001",
@@ -93,6 +97,8 @@ export const BSC: Network = {
     status: "active",
     address: "0x9e2f1B234953F46c6091636290E9035618EA3C07",
     processorAddress: "0x01a8Fa4dbb60187aD8d3c3d08E7Fb8C14198A461",
+    // Both functions are there, and this relayer had used them 12 times (read onchain 2026-12-24).
+    registers: true,
   },
   // About 0.45 s a block: 9,000 blocks is about an hour.
   logRange: 9_000n,

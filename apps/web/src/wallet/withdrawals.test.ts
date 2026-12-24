@@ -2,11 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import type { PendingNote } from "../sdk";
 import { NotDownloaded } from "../net/sameOrigin";
 import { ListUnconfirmed, ProofFailed } from "./deposits";
+import type { PaymentLink } from "./paymentLink";
 import {
+  AlreadyPaid,
   NotApproved,
   NotSent,
   RelayRefused,
   remaining,
+  Unregistered,
   Withdrawals,
   type Price,
   type Spend,
@@ -24,7 +27,7 @@ const PROVEN = { nullifier: "0x77", change: CHANGE } as unknown as Awaited<Retur
 const OURS: Spend = { nullifier: 0x77n, outputs: [0x2bn], withdrawn: WITHDRAWN };
 
 /** A relayer that charges 4, and a pool that records at once what it is handed. */
-function setup(change: { chain?: Partial<WithdrawalChain>; price?: Partial<Price>; current?: () => Promise<boolean>; saved?: Withdrawal[] } = {}) {
+function setup(change: { chain?: Partial<WithdrawalChain>; price?: Partial<Price>; current?: () => Promise<boolean>; registers?: boolean; saved?: Withdrawal[] } = {}) {
   const disk = { saved: change.saved ?? [] };
   const pool = { spends: [] as Spend[], until: 100 };
   const relay = vi.fn<Price["relay"]>(() => {
@@ -35,12 +38,13 @@ function setup(change: { chain?: Partial<WithdrawalChain>; price?: Partial<Price
     Promise.resolve({ fee: 4n, total: amount + 4n, prove: () => Promise.resolve(PROVEN), relay, ...change.price }),
   );
   const prepare = vi.fn<WithdrawalChain["prepare"]>(() =>
-    Promise.resolve({ estimate: () => Promise.resolve(4n), price, current: change.current ?? (() => Promise.resolve(true)) }),
+    Promise.resolve({ registers: change.registers ?? false, estimate: () => Promise.resolve(4n), price, current: change.current ?? (() => Promise.resolve(true)) }),
   );
   const chain: WithdrawalChain = {
     reachable: () => true,
     prepare,
     head: () => Promise.resolve({ block: 5n, time: 100 }),
+    madeLink: () => Promise.resolve(false),
     spendsSince: () => Promise.resolve({ ...pool }),
     ...change.chain,
   };
@@ -224,5 +228,99 @@ describe("Withdrawals", () => {
     relay.mockResolvedValue();
     await withdrawals.confirm();
     expect(withdrawals.state.problem).toBe("unconfirmed");
+  });
+});
+
+it("says in the offer when the relayer would also register this wallet, because its address then shows", async () => {
+  expect((await offered()).withdrawals.state.offer?.registers).toBe(false);
+  expect((await offered({ registers: true })).withdrawals.state.offer?.registers).toBe(true);
+});
+
+describe("paying a link", () => {
+  const LINK: PaymentLink = { network: "sepolia", amount: 500n, paymentId: "0x0a", noteAddressHash: "0x0b", paymentPubKey: "0x0c", expiresAt: Date.now() / 1000 + 600 };
+  const paid = { ...PROVEN, paid: "0x2c" } as typeof PROVEN;
+  const settled: Spend = { ...OURS, outputs: [0x2bn, 0x2cn] };
+
+  async function asked(change: Parameters<typeof setup>[0] = {}, link = LINK) {
+    const parts = setup({ ...change, price: { prove: () => Promise.resolve(paid), ...change.price } });
+    parts.relay.mockImplementation(() => {
+      parts.pool.spends.push(settled);
+      return Promise.resolve();
+    });
+    await parts.withdrawals.begin(DEPOSIT, link.amount, link);
+    return parts;
+  }
+
+  it("offers exactly what the link asks for, and remembers which link it paid", async () => {
+    const { withdrawals, disk, price } = await asked();
+    expect(withdrawals.state.offer).toMatchObject({ amount: 500n, maxFee: 5n, recipient: LINK });
+    await withdrawals.confirm();
+    expect(price).toHaveBeenLastCalledWith(500n, LINK);
+    expect(disk.saved).toMatchObject([{ outcome: "succeeded", recipient: "0x0b", pays: { paymentId: "0x0a", commitment: "0x2c" } }]);
+    expect(remaining(DEPOSIT.note, disk.saved).note).toBe(CHANGE);
+  });
+
+  it("calls it paid only when the pool recorded the very note the link asked for", async () => {
+    const { withdrawals, relay, pool } = await asked();
+    relay.mockImplementation(() => {
+      pool.spends.push({ ...settled, outputs: [0x2bn, 0x99n] });
+      return Promise.resolve();
+    });
+    await withdrawals.confirm();
+    expect(withdrawals.state).toMatchObject({ problem: "replaced", withdrawals: [{ outcome: "replaced" }] });
+  });
+
+  it("knows whether it is paying or withdrawing, so a problem is worded for the right one", async () => {
+    const { withdrawals } = await asked({ chain: { prepare: () => Promise.reject(new Error("timed out")) } });
+    expect(withdrawals.state).toMatchObject({ problem: "unreachable", paying: true });
+    await withdrawals.begin(DEPOSIT, 500n, TO);
+    expect(withdrawals.state.paying).toBe(false);
+  });
+
+  it("does not pay a link this wallet made itself", async () => {
+    const { withdrawals, prepare } = await asked({ chain: { madeLink: () => Promise.resolve(true) } });
+    expect(withdrawals.state).toMatchObject({ problem: "own-link", offer: undefined });
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it("does not pay the same link twice from this device", async () => {
+    const { withdrawals, relay, prepare } = await asked();
+    await withdrawals.confirm();
+    await withdrawals.begin(DEPOSIT, 500n, LINK);
+    expect(withdrawals.state).toMatchObject({ problem: "already-paid", offer: undefined });
+    expect(relay).toHaveBeenCalledOnce();
+    expect(prepare).toHaveBeenCalledOnce();
+  });
+
+  it("can try again when the first try did not happen", async () => {
+    const { withdrawals, relay } = await asked();
+    relay.mockRejectedValueOnce(new RelayRefused());
+    await withdrawals.confirm();
+    expect(withdrawals.state.problem).toBe("refused");
+    await withdrawals.begin(DEPOSIT, 500n, LINK);
+    expect(withdrawals.state.offer).toBeDefined();
+  });
+
+  it("does not pay a link that has run out, before or after the offer", async () => {
+    const late = await asked({}, { ...LINK, expiresAt: Date.now() / 1000 - 1 });
+    expect(late.withdrawals.state).toMatchObject({ problem: "link-expired", offer: undefined });
+    expect(late.prepare).not.toHaveBeenCalled();
+    const soon = await asked({}, { ...LINK, expiresAt: Date.now() / 1000 + 0.2 });
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await soon.withdrawals.confirm();
+    expect(soon.relay).not.toHaveBeenCalled();
+    expect(soon.withdrawals.state.problem).toBe("link-expired");
+  });
+
+  it("says so when the pool already holds this payment, or does not know this wallet yet", async () => {
+    for (const [error, problem] of [
+      [new AlreadyPaid(), "already-paid"],
+      [new Unregistered(), "unregistered"],
+    ] as const) {
+      const { withdrawals, relay } = await asked({ price: { prove: () => Promise.reject(error) } });
+      await withdrawals.confirm();
+      expect(relay).not.toHaveBeenCalled();
+      expect(withdrawals.state.problem).toBe(problem);
+    }
   });
 });

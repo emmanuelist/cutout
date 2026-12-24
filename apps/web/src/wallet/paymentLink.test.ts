@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkFor, readLink, type PaymentLink } from "./paymentLink";
+import { linkCode, linkFor, readLink, type PaymentLink } from "./paymentLink";
 
 const hex = (byte: string) => `0x${byte.repeat(32)}` as const;
 const link: PaymentLink = {
@@ -25,6 +25,13 @@ describe("a payment link", () => {
     expect({ origin, pathname, search }).toEqual({ origin: ORIGIN, pathname: "/", search: "" });
     expect(hash).toMatch(/^#pay=[A-Za-z0-9_-]+$/);
     expect(linkFor(link, ORIGIN).length).toBeLessThan(220);
+  });
+
+  it("has a short name that both people can read out, and that another link does not share", () => {
+    expect(linkCode(link)).toMatch(/^[0-9a-f]{4} [0-9a-f]{4}$/);
+    expect(linkCode({ paymentId: link.paymentId, noteAddressHash: link.noteAddressHash })).toBe(linkCode(link));
+    expect(linkCode({ ...link, paymentId: hex("0c") })).not.toBe(linkCode(link));
+    expect(linkCode({ ...link, noteAddressHash: hex("0c") })).not.toBe(linkCode(link));
   });
 
   it("is refused when any one character is changed, or the end is missing", () => {

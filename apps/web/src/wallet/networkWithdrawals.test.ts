@@ -1,6 +1,8 @@
+import { verifyTypedData } from "viem";
+import { mnemonicToAccount } from "viem/accounts";
 import { describe, expect, it } from "vitest";
-import { EvmPayoutRoutingCodec, HTTPRequestFailed, HTTPResponseError, type IHTTPClient, type WithdrawalRelayerQuote } from "../sdk";
-import { checkQuote, spendsInHistory, spendsInLogs, watched } from "./networkWithdrawals";
+import { buildSetAuthPolicyTypedData, EvmPayoutRoutingCodec, HTTPRequestFailed, HTTPResponseError, type IHTTPClient, type WithdrawalRelayerQuote } from "../sdk";
+import { checkQuote, checkTransferQuote, mustRegisterFirst, registrationOf, spendsInHistory, spendsInLogs, watched } from "./networkWithdrawals";
 import { BSC, isPoolAddress, NATIVE, SEPOLIA } from "./networks";
 
 const SEPOLIA_DEPLOYMENT = SEPOLIA.deployment;
@@ -95,4 +97,40 @@ it("knows the addresses that must never be paid, on each network", () => {
     expect(isPoolAddress(network, TO)).toBe(false);
   }
   expect(isPoolAddress(SEPOLIA, BSC.deployment.poolAddress)).toBe(false);
+});
+
+it("accepts the relayer's price for a payment only for this coin, while it lasts, and at one fee", () => {
+  const good = { txCost: "1", gasPrice: "1", feeAmount: "7", feeCommitment: { data: "0x12", asset: NATIVE, expiration: Date.now() + 60_000, feeAmount: "7", signedRelayerCommitment: "0x" } } as const;
+  expect(checkTransferQuote(good)).toBe(7n);
+  for (const bad of [
+    { ...good, feeAmount: "8" },
+    { ...good, feeAmount: "0", feeCommitment: { ...good.feeCommitment, feeAmount: "0" } },
+    { ...good, feeCommitment: { ...good.feeCommitment, asset: SEPOLIA_DEPLOYMENT.poolAddress } },
+    { ...good, feeCommitment: { ...good.feeCommitment, expiration: Date.now() - 1 } },
+  ]) {
+    expect(() => checkTransferQuote(bad)).toThrow();
+  }
+});
+
+it("signs a new wallet's key for this pool, this network and a short time only", async () => {
+  const account = mnemonicToAccount("test test test test test test test test test test test junk");
+  const registration = await registrationOf(SEPOLIA, account, 1_800_000_000n);
+  expect(registration).toMatchObject({ account: account.address, deadline: `0x${(1_800_001_800).toString(16)}` });
+  const { signature, ...signed } = registration;
+  const typed = buildSetAuthPolicyTypedData({ ...signed, chainId: SEPOLIA.id, keystoreAddress: SEPOLIA_DEPLOYMENT.keystoreAddress });
+  const valid = (domain: object) =>
+    verifyTypedData({ ...typed, domain: { ...typed.domain, ...domain }, address: account.address, signature });
+  expect(await valid({})).toBe(true);
+  expect(await valid({ chainId: BSC.id })).toBe(false);
+  expect(await valid({ verifyingContract: BSC.deployment.keystoreAddress })).toBe(false);
+});
+
+it("lets the relayer register a new wallet only for a withdrawal, and only where the contracts can", () => {
+  const link = { network: "bsc", amount: 1n, paymentId: "0x1", noteAddressHash: "0x2", paymentPubKey: "0x3", expiresAt: 1 } as const;
+  expect(mustRegisterFirst(BSC, true, TO)).toBe(false);
+  // Sepolia's older key registry takes a registration only from the wallet's own address.
+  expect(mustRegisterFirst(SEPOLIA, true, TO)).toBe(true);
+  expect(mustRegisterFirst(BSC, true, link)).toBe(true);
+  expect(mustRegisterFirst(BSC, false, link)).toBe(false);
+  expect(mustRegisterFirst(SEPOLIA, false, TO)).toBe(false);
 });
