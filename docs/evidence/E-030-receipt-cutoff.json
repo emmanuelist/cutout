@@ -1,0 +1,91 @@
+{
+ "note": "How long the two free RPC servers answer for a receipt, and for the transaction itself. Read directly, not over Nym. 2026-12-24 13:18 UTC",
+ "networks": [
+  {
+   "network": "BNB Chain",
+   "rpc": "https://bsc-rpc.publicnode.com",
+   "head": 141223259,
+   "results": [
+    {
+     "blocksOld": 50,
+     "transaction": "0x6fd20187b161e8b55edb75b6adfdbf557c324aa6895b54eaa0f8bb82ff7d0754",
+     "eth_getTransactionReceipt": "answered",
+     "eth_getTransactionByHash": "answered"
+    },
+    {
+     "blocksOld": 5000,
+     "transaction": "0x0db68f6be1225e321216082d4095081dff03585d3e591fef4422b2b541488be5",
+     "eth_getTransactionReceipt": "answered",
+     "eth_getTransactionByHash": "answered"
+    },
+    {
+     "blocksOld": 9500,
+     "transaction": "0x502c610449477ee5a9d1ec4e2a244e8e8b9dc5adc2ba02eb86b31ed3edbe1bff",
+     "eth_getTransactionReceipt": "answered",
+     "eth_getTransactionByHash": "answered"
+    },
+    {
+     "blocksOld": 10500,
+     "transaction": "0x747ef6dc56eed29e170e852f24f03119ff4fefa6eeec5480d09d3a4f4b9bb86c",
+     "eth_getTransactionReceipt": "answered",
+     "eth_getTransactionByHash": "answered"
+    },
+    {
+     "blocksOld": 12000,
+     "transaction": "0xb860b02078833a87fccb460df495053e9575c6dc6afeb75735d56271415ec474",
+     "eth_getTransactionReceipt": "HTTP 403: Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode",
+     "eth_getTransactionByHash": "answered"
+    },
+    {
+     "blocksOld": 40000,
+     "transaction": "0xcc16fc28ad9e50b5c21ed71a08c28cd0f764ee26683aa853bdcb28583ccb95c3",
+     "eth_getTransactionReceipt": "HTTP 403: Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode",
+     "eth_getTransactionByHash": "answered"
+    }
+   ]
+  },
+  {
+   "network": "Sepolia",
+   "rpc": "https://ethereum-sepolia-rpc.publicnode.com",
+   "head": 12403170,
+   "results": [
+    {
+     "blocksOld": 50,
+     "transaction": "0x1b20018bd65b5a94a1a1b514ab16a71ce2d1c2693e5fd8de498d5c5966736c06",
+     "eth_getTransactionReceipt": "answered",
+     "eth_getTransactionByHash": "answered"
+    },
+    {
+     "blocksOld": 5000,
+     "transaction": "0xcf88b50a45af2ec45a1ad0b66012fed39b9af96c9293338b409941e9c3edf79d",
+     "eth_getTransactionReceipt": "answered",
+     "eth_getTransactionByHash": "answered"
+    },
+    {
+     "blocksOld": 9500,
+     "transaction": "0x0e094feacfc8e45edd8720ef1d88c8c7cc837a91512fe5dbd23ed336e2da868b",
+     "eth_getTransactionReceipt": "answered",
+     "eth_getTransactionByHash": "answered"
+    },
+    {
+     "blocksOld": 10500,
+     "transaction": "0x50f5989945102ce0a4669e341976fc9d12bbcad963d3fff2f0c6355b56fcde4b",
+     "eth_getTransactionReceipt": "null",
+     "eth_getTransactionByHash": "answered"
+    },
+    {
+     "blocksOld": 12000,
+     "transaction": "0xfbfa3d29ebb89b72c4df4bc3a0678188067594f773b32113801a9000e7363a15",
+     "eth_getTransactionReceipt": "null",
+     "eth_getTransactionByHash": "answered"
+    },
+    {
+     "blocksOld": 50000,
+     "transaction": "0x9ab7321b19fadeb6eb21fa40ffc6320e17633e4752987a8c8f780e6ff4569bbc",
+     "eth_getTransactionReceipt": "null",
+     "eth_getTransactionByHash": "answered"
+    }
+   ]
+  }
+ ]
+}

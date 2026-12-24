@@ -281,3 +281,16 @@ No request made by the user is ever repeated: a deposit or relay may already hav
 **What the first live run found:** The tunnel dropped while a new payee was registering, and the app then had no button to go on. Registering is now offered again, or can be put away; "Check again" goes on to the second key; and through a closed tunnel the app asks to open it first (d67a4d4).
 **Consequences:** The limits listed in D-034 are on the site and in the README, and stay there. No payment has been made on BNB Chain yet.
 **Evidence:** E-029.
+
+## D-036 · A receipt is kept on the device once read, and an older transaction is rebuilt from public records · 2026-12-24 · accepted
+
+**Context:** The free RPC servers keep receipts for about 10,000 blocks: 75 minutes on BNB Chain, 33 hours on Sepolia. The app asked for every receipt again on each visit. On BNB Chain an older deposit therefore showed "BNB Chain did not answer", and so did the balance. On Sepolia a transaction that went through, but was never confirmed on the device, was recorded as replaced.
+**Decision:**
+1. The first time a receipt is read, it is saved with the transaction's own record, sealed like the rest of the wallet.
+2. Without a receipt, the block comes from the chain's copy of the transaction, which the servers do keep. What it did comes from this wallet's record if it was confirmed before. Otherwise it comes from 0xbow's public history of the pool (a deposit, a take-back), from the key registry (a registration), or from the payment itself when it went to a plain address, which cannot turn a payment down.
+3. The network fee is then missing, and the app says so.
+4. A payment to an address that runs code is called unknown, because nothing can tell any more whether it was accepted.
+5. "Replaced" is said only when the chain does not have the transaction at all.
+**Privacy:** The new question names the wallet's own public transaction, as the question for its receipt always did, through Nym. Nothing private is asked about (D-022).
+**Rejected:** a paid archive server (another party that sees the requests, and its key would sit in a public page); the pool's logs for the old block (the same servers refuse logs that old).
+**Evidence:** E-030.
