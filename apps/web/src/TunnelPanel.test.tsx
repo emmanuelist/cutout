@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { fakeScreen } from "./awake.fixture";
 import { LatestBlock } from "./net/probe";
 import { RequestLog } from "./net/requestLog";
 import type { TunnelState } from "./net/tunnel";
@@ -22,6 +23,16 @@ const answering = (block: string) => ({
       headers: [],
       body: new Uint8Array(new TextEncoder().encode(`{"result":"${block}"}`)).buffer,
     }),
+});
+
+it("keeps a phone's screen on while the tunnel opens, and not once it is open", async () => {
+  const phone = fakeScreen();
+  const { rerender } = render(<TunnelControl via={via({ phase: "opening", step: "loading", gateway, cover: "light", startedAt: 0 })} />);
+  await act(() => Promise.resolve());
+  expect(phone.keptOn()).toBe(1);
+  rerender(<TunnelControl via={via({ phase: "open", gateway, cover: "light", openedInMs: 21_000 })} />);
+  await act(() => Promise.resolve());
+  expect(phone.keptOn()).toBe(0);
 });
 
 describe("the connection panel", () => {

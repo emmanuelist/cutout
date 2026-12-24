@@ -7,6 +7,7 @@ import { feeReserve, type Deposits, type DepositsState, type Receipt, type Token
 import { Approvals, type ApprovalSources } from "./wallet/approvals";
 import type { TunnelState } from "./net/tunnel";
 import type { PendingNote } from "./sdk";
+import { fakeScreen } from "./awake.fixture";
 import { Wallet } from "./wallet/wallet";
 import { AlreadySpent, Withdrawals, type Withdrawal, type WithdrawalChain } from "./wallet/withdrawals";
 import { Links } from "./wallet/links";
@@ -187,6 +188,17 @@ describe("the deposit", () => {
     fireEvent.change(screen.getByLabelText("Amount in test ETH"), { target: { value: "0.001" } });
     fireEvent.click(screen.getByRole("button", { name: "Deposit" }));
     expect(deposit).toHaveBeenCalledWith(1_000_000_000_000_000n, NATIVE);
+  });
+
+  it("keeps a phone's screen on while something is being done, and not while it waits for the user", async () => {
+    const phone = fakeScreen();
+    show({});
+    await act(() => Promise.resolve());
+    expect(phone.keptOn()).toBe(0);
+    cleanup();
+    show({ working: { step: "proving", startedAt: 0 } });
+    await act(() => Promise.resolve());
+    expect(phone.keptOn()).toBe(1);
   });
 
   it("offers no new deposit while one has no receipt", () => {

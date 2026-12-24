@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
+import { useAwake } from "./awake";
 import { CoverChoice } from "./CoverChoice";
 import { Elapsed } from "./Elapsed";
 import { clock, count, plainReason, seconds } from "./format";
@@ -10,6 +11,7 @@ export function TunnelControl({ via = tunnel }: { via?: Pick<Tunnel, "state" | "
   const state = useSyncExternalStore(via.subscribe, () => via.state);
   const [cover, setCover] = useState<Cover>("light");
   const canOpen = state.phase === "closed" || state.phase === "down";
+  useAwake(state.phase === "opening");
 
   return (
     <section className="control" data-phase={state.phase} aria-labelledby="tunnel-state">

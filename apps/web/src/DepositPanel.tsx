@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { formatEther, type Hex } from "viem";
 import { ApprovalStatus } from "./ApprovalStatus";
+import { useAwake } from "./awake";
 import { readAmount } from "./amount";
 import { Choice, CoinChoice } from "./Choice";
 import { CHECKING, problemWords, STEPS, WAITING_FOR } from "./depositWords";
@@ -213,6 +214,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
   const { account, problem, transactions, receipts } = state;
   const working = state.working;
   const busy = working !== undefined || out.working !== undefined || search.working !== undefined || paid.working?.step === "all";
+  useAwake(busy);
   useEffect(() => {
     onBusy?.(busy);
   }, [busy, onBusy]);
