@@ -63,7 +63,7 @@ ledger (at least 18rem) sit side by side under the full-width route; below that 
 | next | rule-grey ring, dusk name | not yet |
 | private | ring outlined in tide (55 % tide into rule); tide ring when it is now | Withdraw and Received, the withdrawal side |
 | down | doused ring, name reads "Tunnel down"; the phone line says so too | the tunnel is down; never colour alone |
-| skipped | dashed hand ring, name struck through in hand | Approval and Withdraw after a take-back |
+| skipped | dashed hand ring, name struck through in hand | Approval and Withdraw after a take-back; Fund and Deposit when the money came through a payment link |
 
 - The step comes from where the money is, never from the order: withdraw if a deposit in the pool is
   approved, approval if one is in the pool, deposit while one is being made, received once all is out,
@@ -76,26 +76,40 @@ ledger (at least 18rem) sit side by side under the full-width route; below that 
 - Under 34rem the names are hidden and the dots tighten; one dusk line under the route says "Step n of 7: X."
   and what comes after. From 34rem the names show and that line does not.
 
-**The step slab.** The one raised surface in the wallet: 1px rule border, 1.5rem corners, padding
+**The step slab.** The wallet's one raised surface, except for a payment request laid on it (below): 1px rule border, 1.5rem corners, padding
 `clamp(1.25rem, 4.5vw, 2.25rem)`, a glass gradient (`linear-gradient(172deg, oklch(.215 .022 260),
 oklch(.165 .02 262) 75%)`) and a layered shadow: `0 1.75rem 3rem -1.25rem oklch(0 0 0 / .65), 0 .25rem .75rem
 -.25rem oklch(0 0 0 / .4), inset 0 1px 0 oklch(1 0 0 / .07)`. Its title is the step's h2 in Truculenta. On
 Withdraw and Received it takes the withdrawal side's light (border 38 % tide into rule, gradient from
 `oklch(.225 .035 215)`), unless the money was taken back.
 
+**The slip (D-034).** A payment link is one object seen from two sides: cut out of one wallet, handed to
+another. Both sides show the same amount (Truculenta, `clamp(2.25rem, 1.6rem + 3vw, 3.25rem)`) and the same
+short code on one line, inside a 2px dashed edge, half tide into rule, because the money never leaves the
+private side. Corners are 0.375rem: it is cut paper, not a card.
+
+- **The maker sees the hole it left:** darker than the page, with an inner shadow at its top edge.
+- **The payer sees the piece:** raised, with the withdrawal side's gradient and a shadow under it. The check
+  before paying is its lower half, under a second dashed cut, never a box inside the box.
+- Opening a link puts focus on its title and turns the edge full tide. A damaged or expired link takes a
+  doused edge, always with words.
+
 **The ledger.** Flat groups, each under a 1px rule line with a smaller Truculenta h3, quieter than the slab:
 
 - **Your connection:** the tunnel's facts when open; one sentence for closed, opening or down, in doused when down.
 - **Behind you:** finished receipts and sent transactions, shown only once there are some. On Received the
   latest receipt stays in the slab and the earlier ones move here.
+- **Get paid privately:** making links and what became of them. While there is no money in the pool yet it
+  sits in the slab instead, as "Or get paid privately", and is left out for someone who came to pay.
 - **Your wallet:** the address row, then the wallet's tools. Before money is in the pool (Fund, Deposit) the
-  tools sit open; after, they fold into a "More with this wallet" disclosure, its summary styled as a quiet button (44 px, hand border, glass) with a two-border chevron that turns up when open. While something
-  is being sent the group says "Locked while something is being sent." and hides its tools.
+  tools sit open; after, they fold into a "More with this wallet" disclosure, its summary styled as a quiet button (44 px, hand border, glass) with a two-border chevron that turns up when open. While the
+  wallet is at work the group says "Locked until Cutout finishes what it is doing now." and hides its tools.
 
 ### Journey rules
 
-- One primary (filled, white) button per step, at the slab. Buttons in the ledger are always quiet (glass face,
-  hand border, 44 px), whatever they are elsewhere.
+- One primary (filled, white) button per step, at the slab. Opening a second form there makes the first
+  one's button quiet, and a problem that must be solved first hides the form it interrupts. Buttons in the
+  ledger are always quiet (glass face, hand border, 44 px), whatever they are elsewhere.
 - What is happening now is news inside the slab: progress headings are Atkinson 700 at 1.0625rem, never a
   second Truculenta title.
 - An amount breaks between its number and its unit, never inside either (`.facts dd.amount`); other recorded

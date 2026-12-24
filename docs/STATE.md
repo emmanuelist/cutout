@@ -4,8 +4,9 @@ Last verified: 2026-12-24 (the idle-tunnel fix, live, E-027); 2026-12-21 (the pr
 
 **Thesis:** No server sees both your IP and your withdrawal.
 **Milestone:** M0 and M1 done 2026-12-20; now in M2 · Core claim (checkpoint 2027-01-06 11:39 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
-**Next action:** submitted 2026-12-22 (https://www.hackquest.io/projects/Cutout; Nym and Privacy Pools; video https://youtu.be/Ak5i4OaZXMA, 2:46). Run preflight on the live entry and keep links working through judging (results 2027-01-22). Improvements after submission only if HackQuest allows edits and the rules permit. Tunnel: D-027, D-031. Networks: D-025. Design: D-011, `docs/DESIGN.md`.
-**Blocked on:** nothing
+**Next action:** on the branch `private-payments`, not merged or deployed: the first live payment between two wallets on Sepolia (`e2e/payments.spec.ts` with `PAYER` and `SEPOLIA_FUNDER_KEY`), recorded as E-028; then the README, the site and `llms.txt`; then the builder decides on merging (D-034). The HackQuest entry appears to be editable; that has not been tried, and nothing in it was changed.
+**Submission:** submitted 2026-12-22 (https://www.hackquest.io/projects/Cutout; Nym and Privacy Pools; video https://youtu.be/Ak5i4OaZXMA, 2:46). Run preflight on the live entry and keep links working through judging (results 2027-01-22). Improvements after submission only if HackQuest allows edits and the rules permit. Tunnel: D-027, D-031. Networks: D-025. Design: D-011, `docs/DESIGN.md`.
+**Blocked on:** test ETH for the live payment (the Sepolia test wallet holds 0, read 2026-12-24)
 
 ## Works (verified 2026-12-20)
 
@@ -44,6 +45,7 @@ Last verified: 2026-12-24 (the idle-tunnel fix, live, E-027); 2026-12-21 (the pr
 
 ## Broken or unverified
 
+- Paying another person through a link (D-034) is built on the branch and passes its unit and browser tests, with a real payment proof in Chromium. No payment has been sent on any network yet. A payee with no coins of their own can be proven only on BNB Chain, with real money.
 - On BNB Chain, deposit, approval and private withdrawal are proven (E-023, E-024); take-back, sending and restore only on Sepolia. A tunnel that goes silent is closed within about 2½ minutes (D-027, E-021); a download that stalls while the tunnel still answers small reads still waits out its own limit (up to 15 minutes).
 - Lens scene on a phone: 56 frames/s with the tunnel closed (E-017); with it open, unmeasured.
 - The app uses the SDK to read and check the pool; it also proves and sends Sepolia deposits and withdrawals. The pool read, a deposit and a withdrawal on a phone: unverified. Proofs on phones, Safari and Firefox: unverified.

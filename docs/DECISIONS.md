@@ -254,3 +254,22 @@ No request made by the user is ever repeated: a deposit or relay may already hav
 **Alternatives:** Reopening the tunnel whenever a request follows a long silence: no extra traffic, but every return costs 10 to 20 s, a new exit, and possibly a new gateway that sees the IP. A random interval: it would hide little, because the session's length still shows. Repeating the failed request: unsafe for anything that moves money.
 **Consequences:** Opening takes a few seconds longer, because it includes the first answer. An idle tab sends about 90 small reads an hour. Closing the tunnel stops them.
 **Evidence:** E-026; `src/net/tunnel.test.ts`, `src/net/probe.test.ts`.
+
+## D-034 · Paying another person: a link the payee makes, paid from inside the pool · 2026-12-24 · accepted (builder approved building it, on Sepolia, on a branch)
+
+**Context:** The Privacy Pools track asks to "Build private payments, swaps, or yield into an application on BNB Chain". Cutout had deposits, withdrawals and sending from its own public address, so its only private payment was a withdrawal, which shows the amount and the recipient's address.
+**Decision:** The payee makes a payment link; the payer opens or pastes it and pays from an approved deposit with the SDK's 1-in, 2-out transfer through 0xbow's relayer; the payee finds the money on their own device.
+1. **The link carries everything after `#pay=`,** which browsers never send to a server. It holds a one-time note address, the amount, the network and an expiry of 7 days, and names nobody. A checksum refuses a damaged link, because money paid to one would be lost.
+2. **Each link is one note slot, meant to be paid once.** The payer's wallet refuses a link it has paid, a link whose note is already in the pool, and a link it made itself.
+3. **A link's secrets come from the 12 words** and a random unused number for that day (at most 64 a day), so a restored wallet can still find the money.
+4. **Finding a payment asks nothing about it.** The app reads the pool's logs for the newest 9,000 blocks, the same range for everybody, and counts a payment only if the pool recorded that exact note in the same transaction. For an older link it says so and downloads the whole record only when asked.
+5. **A payee whose wallet the pool has not seen** is registered by the relayer in their first withdrawal on BNB Chain. Sepolia's contracts cannot do that, so there the wallet registers itself, for a little test ETH. An unregistered wallet is now reported as such, where it used to look like a missing note.
+**What stays private, and what does not:** The chain shows that a payment happened and what the relayer took, not the amount, the payer or the payee. Known limits, to be stated wherever the feature is claimed:
+- Anyone who has the link can see whether and when it was paid, not by whom or how much.
+- The payee's note carries the label of the payer's deposit, so the payee may be able to tell which deposit paid them.
+- On BNB Chain a new payee's first withdrawal shows their Cutout wallet's own address beside the address they withdraw to. If that wallet is later funded in public, the two can be connected.
+- Taking a received payment out with `ragequit` publishes the label, and so the payer's deposit. A payer who takes the rest of a deposit back in public ties their address to the payment, and the amount can be worked out from what is left.
+- The short code on a link tells two links apart. It proves nothing about who made it.
+**Alternatives:** A permanent address to be paid at: every payer would hold the same identifier and could compare notes. Withdrawing straight to the payee's address: simpler, already possible, but public in amount and recipient. The payer making a claimable link: the money could be claimed by whoever sees the link first.
+**Consequences:** Every visitor downloads one more circuit at page load, about 22 MB, after the others, so that paying does not ask this site for a file (D-032). 9,000 blocks is about an hour on BNB Chain, so a payee who comes back later will often need the longer look. The route without coins of one's own can be proven only on BNB Chain, with real money.
+**Evidence:** unit tests (`links`, `linkSecrets`, `paymentLink`, `withdrawals`, `Payments`), `e2e/sdk.spec.ts` (a real payment proof that only the link's maker can open), `e2e/payments.spec.ts`. The live run is still to be done.
