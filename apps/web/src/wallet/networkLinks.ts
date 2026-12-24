@@ -6,7 +6,8 @@ import { Links, type LinksSaved, type Published } from "./links";
 import { linkSecrets, type LinkSecrets } from "./linkSecrets";
 import { clientOf } from "./networkClients";
 import type { Network } from "./networks";
-import { everyNote, latestHistory } from "./networkRecovery";
+import { latestHistory } from "./networkHistory";
+import { everyNote } from "./networkRecovery";
 import type { History } from "./recovery";
 
 // As in IPoolVault.sol.

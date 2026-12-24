@@ -4,7 +4,7 @@ import { readAmount } from "./amount";
 import { count } from "./format";
 import { Fee } from "./Fee";
 import { useNetwork } from "./network";
-import { NoReceipt, type ReceiptRead } from "./NoReceipt";
+import { NoReceipt, ReceiptSource, type ReceiptRead } from "./NoReceipt";
 import type { Deposits, Receipt, SendOffer, SentTransaction } from "./wallet/deposits";
 import { isPoolAddress } from "./wallet/networks";
 
@@ -211,7 +211,7 @@ type SentProps = { transactions: readonly SentTransaction[]; receipts: ReadonlyM
 
 /** Payments the chain has settled. The amount and the address are the chain's, not what we asked for. */
 export function SentReceipts({ transactions, receipts, open, read }: SentProps) {
-  const { network, amount: eth } = useNetwork();
+  const { amount: eth } = useNetwork();
   const sent = transactions.filter(({ sends, outcome }) => sends && outcome === "succeeded");
   return [...sent].reverse().map(({ hash }) => {
     const receipt = receipts.get(hash);
@@ -230,18 +230,22 @@ export function SentReceipts({ transactions, receipts, open, read }: SentProps) 
                 <dt>In block</dt>
                 <dd>{count(receipt.block)}</dd>
               </div>
-              <div>
-                <dt>Network fee</dt>
-                <dd>
-                  <Fee wei={receipt.fee} />
-                </dd>
-              </div>
+              {receipt.fee !== undefined && (
+                <div>
+                  <dt>Network fee</dt>
+                  <dd>
+                    <Fee wei={receipt.fee} />
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt>Transaction</dt>
                 <dd>{hash}</dd>
               </div>
             </dl>
-            <p>Read from {network.name}’s own record, through Nym.</p>
+            <p>
+              <ReceiptSource receipt={receipt} />
+            </p>
           </>
         ) : (
           <NoReceipt open={open} read={read} />

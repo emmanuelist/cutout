@@ -21,7 +21,7 @@ import { openedLink, useOpenedLink } from "./openedLink";
 import { PasteLink, Pay, type Holding } from "./Pay";
 import { unitWhole } from "./Unit";
 import { Proof } from "./Proof";
-import { NoReceipt, type ReceiptRead } from "./NoReceipt";
+import { NoReceipt, ReceiptSource, type ReceiptRead } from "./NoReceipt";
 import { Send, SentReceipts } from "./Send";
 import { useLinkChecks } from "./useLinkChecks";
 import type { Links } from "./wallet/links";
@@ -295,7 +295,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
     <Receipts
       made={list}
       receipts={receipts}
-      read={{ reading: state.reading, failed: state.accountFailed, again: () => void deposits.refresh() }}
+      read={{ reading: state.reading, failed: state.receiptsFailed, again: () => void deposits.refresh() }}
       approvals={approvals}
       open={open}
       onCheck={() => void approvals.check(inPool)}
@@ -330,7 +330,9 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
             <p>
               {working.step === "key-list"
                 ? say("Keep this page open. The proof needs the pool’s public list of keys. It comes with the pool’s whole history, {history} on {chain}, so the first time can take minutes.")
-                : "Keep this page open. Each step crosses the mixnet, so this takes a minute or two."}{" "}
+                : working.step === "pool-record"
+                  ? say("Keep this page open. {chain}’s free server no longer keeps this receipt, so Cutout looks for the transaction in the pool’s whole history, {history}. That can take minutes.")
+                  : "Keep this page open. Each step crosses the mixnet, so this takes a minute or two."}{" "}
               <Elapsed since={working.startedAt} />
             </p>
           </>
@@ -427,7 +429,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
           {(behind.length > 0 || sent) && (
             <LedgerGroup title="Behind you">
               {receiptsOf(behind)}
-              <SentReceipts transactions={transactions} receipts={receipts} open={open} read={{ reading: state.reading, failed: state.accountFailed, again: () => void deposits.refresh() }} />
+              <SentReceipts transactions={transactions} receipts={receipts} open={open} read={{ reading: state.reading, failed: state.receiptsFailed, again: () => void deposits.refresh() }} />
             </LedgerGroup>
           )}
           {!early && <LedgerGroup title="Get paid privately">{getPaid}</LedgerGroup>}
@@ -486,6 +488,7 @@ const STEPS: Record<Step, string> = {
   "key-list": "Getting the pool’s list of keys…",
   "take-back": "Taking the deposit back…",
   confirming: "Waiting for the receipt…",
+  "pool-record": "Looking in the pool’s public record…",
 };
 
 const WAITING_FOR = {
@@ -523,7 +526,7 @@ const PROBLEMS: Record<Problem, { title: string; help: string }> = {
   },
   reverted: {
     title: "The transaction failed.",
-    help: "{chain}’s receipt says it was reverted, so nothing was deposited. Only the network fee was spent.",
+    help: "{chain} reverted it, so nothing was deposited. Only the network fee was spent.",
   },
   replaced: {
     title: "The transaction was replaced.",
@@ -540,6 +543,10 @@ const PROBLEMS: Record<Problem, { title: string; help: string }> = {
   "other-tab": {
     title: "Another tab is depositing.",
     help: "Wait for it to finish, or close it, then try again here.",
+  },
+  unread: {
+    title: "Cutout cannot tell whether it was accepted.",
+    help: "It is in a block, but {chain}’s free server no longer keeps its receipt, and the address it went to runs code, which can turn a payment down. Check the balance there before you send again.",
   },
   unsaved: {
     title: "Nothing was sent.",
@@ -567,7 +574,7 @@ const TAKE_BACK_PROBLEMS: Partial<typeof PROBLEMS> = {
   },
   reverted: {
     title: "The transaction failed.",
-    help: "{chain}’s receipt says it was reverted, so your money is still in the pool. Only the network fee was spent. Try again.",
+    help: "{chain} reverted it, so your money is still in the pool. Only the network fee was spent. Try again.",
   },
   replaced: {
     title: "The transaction was replaced.",
@@ -594,7 +601,7 @@ const SEND_PROBLEMS: Partial<typeof PROBLEMS> = {
   },
   reverted: {
     title: "The payment failed.",
-    help: "{chain}’s receipt says it was reverted, so your money is still at your address. Only the network fee was spent.",
+    help: "{chain} reverted it, so your money is still at your address. Only the network fee was spent.",
   },
   replaced: {
     title: "The payment was replaced.",
@@ -626,7 +633,7 @@ const REGISTER_PROBLEMS: Partial<typeof PROBLEMS> = {
   },
   reverted: {
     title: "The transaction failed.",
-    help: "{chain}’s receipt says it was reverted, so the wallet is not registered. Only the network fee was spent.",
+    help: "{chain} reverted it, so the wallet is not registered. Only the network fee was spent.",
   },
   replaced: {
     title: "The transaction was replaced.",
@@ -793,7 +800,7 @@ type ReceiptsProps = {
 };
 
 function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals, address, paidTo, busy, second, onRegister, onTakeBack }: ReceiptsProps) {
-  const { network, amount: eth } = useNetwork();
+  const { amount: eth } = useNetwork();
   const out = useSyncExternalStore(withdrawals.subscribe, () => withdrawals.state);
   const { answers } = useSyncExternalStore(approvals.subscribe, () => approvals.state);
   // While a take-back is being confirmed, it is the receipt's only action.
@@ -847,7 +854,7 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
             </dl>
           </Proof>
         ) : receipt ? (
-          <Proof says={`Read from ${network.name}’s own receipt, through Nym.`}>
+          <Proof says={<ReceiptSource receipt={receipt} />}>
             <dl className="facts">
               {path.length > 0 && amount && !takenBack && (
                 <div>
@@ -859,12 +866,14 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
                 <dt>In block</dt>
                 <dd>{count(receipt.block)}</dd>
               </div>
-              <div>
-                <dt>Network fee</dt>
-                <dd className="amount">
-                  <Fee wei={receipt.fee} />
-                </dd>
-              </div>
+              {receipt.fee !== undefined && (
+                <div>
+                  <dt>Network fee</dt>
+                  <dd className="amount">
+                    <Fee wei={receipt.fee} />
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt>Transaction</dt>
                 <dd>{takenBack ?? hash}</dd>

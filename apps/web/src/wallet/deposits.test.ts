@@ -4,7 +4,7 @@ import type { PendingNote } from "../sdk";
 import { Deposits, FeeRose, ListUnconfirmed, ProofFailed, Refused, type DepositChain, type Journal, type Receipt, type SentTransaction } from "./deposits";
 
 const CALL = { to: "0x01", data: "0x", value: 1n } as const;
-const NOTE = { commitment: "0x2a" } as unknown as PendingNote;
+const NOTE = { commitment: "0x2a", value: "0x5" } as unknown as PendingNote;
 const DONE: Receipt = { succeeded: true, block: 7n, fee: 1n, deposited: { value: 5n, commitment: 42n } };
 
 /** A chain that mines everything at once, unless told otherwise, and a journal that outlives a reload. */
@@ -14,8 +14,9 @@ function setup(change: Partial<DepositChain> = {}, saved: SentTransaction[] = []
   let nonce = 0;
   const journal: Journal = {
     read: () => Promise.resolve(disk.saved),
+    // As the real one does: what is written goes through JSON.
     write: (transactions) => {
-      disk.saved = transactions;
+      disk.saved = JSON.parse(JSON.stringify(transactions)) as SentTransaction[];
       return Promise.resolve();
     },
   };
@@ -31,6 +32,8 @@ function setup(change: Partial<DepositChain> = {}, saved: SentTransaction[] = []
       return Promise.resolve();
     },
     receipt: () => Promise.resolve(sent.length > 0 ? DONE : undefined),
+    minedIn: () => Promise.resolve(undefined),
+    poolRecord: () => Promise.reject(new Error("not asked")),
     settledNonce: () => Promise.resolve(0),
     prepareKeys: () => Promise.resolve([]),
     prepareDeposit: () => Promise.resolve({ call: CALL, note: NOTE }),
@@ -369,6 +372,98 @@ describe("sending from the wallet's own address", () => {
       expect(deposits.state).toMatchObject({ problem, task: "send" });
       expect(deposits.state.offer !== undefined).toBe(kept);
       expect([sent, disk.saved]).toEqual([[], []]);
+    }
+  });
+});
+
+// The free servers keep receipts for about 10,000 blocks: 75 minutes on BNB Chain, which then refuses to
+// answer, and 33 hours on Sepolia, which then says there is none.
+describe("a receipt the chain's server no longer keeps", () => {
+  const unsettled: SentTransaction = { purpose: "deposit", raw: "0x1", hash: "0xd1", nonce: 3, sentAt: 1, note: NOTE };
+  const made: SentTransaction = { ...unsettled, outcome: "succeeded" };
+  const refused: DepositChain["receipt"] = () => Promise.reject(new Error("Archive requests require a personal token"));
+  const missing: DepositChain["receipt"] = () => Promise.resolve(undefined);
+  const gone = [refused, missing];
+  const settledNonce = () => Promise.resolve(4);
+  const minedIn = () => Promise.resolve(7n);
+
+  it("is not needed again: it is kept with the record, and shown without the tunnel", async () => {
+    const receipt = vi.fn<DepositChain["receipt"]>(() => Promise.resolve(DONE));
+    const { deposits, chain, journal, options } = setup({ receipt });
+    await deposits.deposit(5n);
+    receipt.mockClear();
+    const later = new Deposits(chain, journal, options);
+    await later.load();
+    expect(later.state.receipts.get("0xbb01")).toEqual(DONE);
+    await later.refresh();
+    expect(receipt).not.toHaveBeenCalled();
+  });
+
+  it("leaves an older record its amount, and the block the chain has it in", async () => {
+    for (const receipt of gone) {
+      const { deposits, disk } = setup({ receipt, minedIn }, [made]);
+      await deposits.refresh();
+      expect(deposits.state).toMatchObject({ accountFailed: false, receiptsFailed: false });
+      expect(deposits.state.receipts.get("0xd1")).toEqual({ succeeded: true, block: 7n, deposited: DONE.deposited });
+      expect(disk.saved[0]?.receipt).toBeDefined();
+    }
+  });
+
+  it("does not pass for an unread balance when only the receipt goes unanswered", async () => {
+    const silent = () => Promise.reject(new Error("no answer"));
+    const { deposits } = setup({ receipt: silent, minedIn: silent }, [made]);
+    await deposits.refresh();
+    expect(deposits.state).toMatchObject({ accountFailed: false, receiptsFailed: true, account: { balance: 9n } });
+  });
+
+  it("settles a deposit from the pool's public record, and sends nothing", async () => {
+    for (const receipt of gone) {
+      const poolRecord = vi.fn<DepositChain["poolRecord"]>(() => Promise.resolve({ succeeded: true, deposited: { value: 5n, commitment: 42n } }));
+      const { deposits, disk, sent } = setup({ receipt, minedIn, settledNonce, poolRecord }, [unsettled]);
+      await deposits.settle();
+      expect(deposits.state.problem).toBeUndefined();
+      expect(poolRecord.mock.calls).toEqual([["0xd1", 7n]]);
+      expect(disk.saved).toMatchObject([{ hash: "0xd1", outcome: "succeeded" }]);
+      expect(deposits.state.receipts.get("0xd1")).toEqual({ succeeded: true, block: 7n, deposited: DONE.deposited });
+      expect(sent).toEqual([]);
+    }
+  });
+
+  it("does not count a deposit the pool's record does not have, and keeps asking when the record does not answer", async () => {
+    for (const [poolRecord, problem, outcome] of [
+      [() => Promise.resolve({ succeeded: false }), "reverted", "reverted"],
+      [() => Promise.reject(new Error("the record does not reach that block yet")), "unconfirmed", undefined],
+    ] as const) {
+      const { deposits, disk } = setup({ receipt: refused, minedIn, settledNonce, poolRecord }, [unsettled]);
+      await deposits.settle();
+      expect(deposits.state.problem).toBe(problem);
+      expect(disk.saved[0]?.outcome).toBe(outcome);
+    }
+  });
+
+  it("settles a key registration from the keys that are still missing", async () => {
+    const keys: SentTransaction = { purpose: "keys", raw: "0x1", hash: "0xd1", nonce: 3, sentAt: 1 };
+    for (const [left, outcome] of [["viewing-key", "succeeded"], ["keys", "reverted"]] as const) {
+      const prepareKeys = () => Promise.resolve([{ purpose: left, call: CALL }]);
+      const { deposits, disk } = setup({ receipt: missing, minedIn, settledNonce, prepareKeys }, [keys]);
+      await deposits.settle();
+      expect(disk.saved[0]?.outcome).toBe(outcome);
+    }
+  });
+
+  it("settles a payment to a plain address, which cannot refuse it, and says when it cannot tell", async () => {
+    const paid = { to: "0x0c", value: "0x5" } as const;
+    for (const [sends, problem, outcome] of [
+      [{ ...paid, plain: true }, undefined, "succeeded"],
+      [paid, "unread", "unread"],
+    ] as const) {
+      const { deposits, disk } = setup({ receipt: refused, minedIn, settledNonce }, [
+        { purpose: "send", raw: "0x1", hash: "0xd1", nonce: 3, sentAt: 1, sends },
+      ]);
+      await deposits.settle();
+      expect(deposits.state.problem).toBe(problem);
+      expect(disk.saved[0]?.outcome).toBe(outcome);
+      expect(deposits.open).toBeUndefined(); // the wallet can go on
     }
   });
 });

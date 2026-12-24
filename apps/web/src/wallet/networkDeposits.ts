@@ -7,6 +7,7 @@ import {
   parseAbi,
   RpcRequestError,
   toHex,
+  TransactionNotFoundError,
   TransactionReceiptNotFoundError,
   type Hex,
   type TransactionReceipt,
@@ -22,12 +23,13 @@ import {
   PoolSessionBuilder,
   RelayerInteractor,
   ViemRPCInteractor,
+  type EventSnapshot,
   type PoolSession,
   type PreparedTransaction,
 } from "../sdk";
 import { Deposits, FeeRose, ListUnconfirmed, ProofFailed, Refused, type Call, type DepositChain, type Journal, type Limit, type Receipt, type SendOffer, type SentTransaction } from "./deposits";
 import { protocolKeysOf, type OpenWallet } from "./keys";
-import { keyListOf } from "./networkHistory";
+import { historyOf, keyListOf, latestHistory } from "./networkHistory";
 import { KeysUnconfirmed, readyTakeBack } from "./takeBack";
 import { clientOf } from "./networkClients";
 import { isPoolAddress, NATIVE, type Network } from "./networks";
@@ -124,6 +126,21 @@ function chainOn(network: Network, { account, address }: OpenWallet): DepositCha
         if (error instanceof TransactionReceiptNotFoundError) return undefined;
         throw error;
       }
+    },
+    async minedIn(hash) {
+      const tx = await client.getTransaction({ hash }).catch((error: unknown) => {
+        if (error instanceof TransactionNotFoundError) return undefined;
+        throw error;
+      });
+      if (!tx) return undefined;
+      // Null while it waits to be mined, which viem's types leave out.
+      const block = tx.blockNumber as bigint | null;
+      if (block === null) throw new Error("It is not in a block yet");
+      return block;
+    },
+    async poolRecord(hash, block) {
+      const recent = await latestHistory(network);
+      return recordIn(BigInt(recent.snapshotBlockNumber) < block ? await historyOf(network).download() : recent, hash, block);
     },
     settledNonce: () => client.getTransactionCount({ address, blockTag: "latest" }),
     async prepareKeys() {
@@ -240,6 +257,28 @@ export function asRefusal(error: unknown): Refused | undefined {
   // Busy, rate-limited or broken nodes answer with an error too, and may still have it.
   if (!lacksFunds && [-32603, -32005, 429].includes(answer.code)) return undefined;
   return new Refused(answer.details, lacksFunds);
+}
+
+/** A row that is missing or unreadable is not a "no", so only a whole record can say that nothing happened. */
+export function recordIn(
+  { snapshotBlockNumber, deposits, ragequits, drops }: Pick<EventSnapshot, "snapshotBlockNumber" | "deposits" | "ragequits" | "drops">,
+  hash: Hex,
+  block: bigint,
+): Omit<Receipt, "block" | "fee"> {
+  const ours = ({ txHash }: { txHash: Hex | null }) => txHash?.toLowerCase() === hash.toLowerCase();
+  const made = deposits.find(ours);
+  if (made?.depositedValue) {
+    return { succeeded: true, deposited: { value: BigInt(made.depositedValue), commitment: BigInt(made.outputCommitment) } };
+  }
+  const back = ragequits.find(ours);
+  if (back?.withdrawnValue && back.ragequitter) {
+    return { succeeded: true, returned: { value: BigInt(back.withdrawnValue), commitment: BigInt(back.commitment), to: back.ragequitter } };
+  }
+  if (BigInt(snapshotBlockNumber) < block) throw new Error("The pool's record does not reach that block yet");
+  if (made || back || drops?.deposits || drops?.ragequits || [...deposits, ...ragequits].some(({ txHash }) => !txHash)) {
+    throw new Error("The pool's record is incomplete");
+  }
+  return { succeeded: false };
 }
 
 export function readReceipt(receipt: TransactionReceipt, poolAddress: Hex): Receipt {

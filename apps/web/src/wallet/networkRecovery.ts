@@ -5,13 +5,11 @@ import { protocolKeysOf, type OpenWallet } from "./keys";
 import { downloadPages, plan, type Page, type Range } from "./notePages";
 import { linkSecrets } from "./linkSecrets";
 import { Recovery, type History, type Search } from "./recovery";
-import { historyOf } from "./networkHistory";
+import { latestHistory } from "./networkHistory";
 import type { Network } from "./networks";
 
 // One part of the note list, about 130 KB, over a slow mixnet line.
 const PART_TIMEOUT_MS = 120_000;
-// A saved history older than this may miss a recent spend, so it is downloaded again.
-const FRESH_MS = 3_600_000;
 
 const client = downloadClient(PART_TIMEOUT_MS);
 
@@ -46,11 +44,6 @@ async function part(network: Network, { from, to }: Range): Promise<Page> {
 /** Every part from block zero, planned from the public history: the same for every wallet. */
 export const everyNote = (network: Network, history: History, progress: (done: number, of: number) => void) =>
   downloadPages(plan(history), (range) => part(network, range), progress);
-
-export async function latestHistory(network: Network) {
-  const saved = await historyOf(network).saved().catch(() => undefined);
-  return saved && Date.now() - Date.parse(saved.generatedAt) < FRESH_MS ? saved : historyOf(network).download();
-}
 
 export const recoveryOn = (network: Network, { account, address, storage }: OpenWallet) =>
   new Recovery(

@@ -9,6 +9,8 @@ import type { KeyList } from "./takeBack";
 // The keys come inside the pool's whole history, about 5 MB on Sepolia (1 MB on BNB Chain). The
 // Nym client cannot unpack compressed answers, and carries about 12 KB/s on a slow line.
 const DOWNLOAD_TIMEOUT_MS = 900_000;
+// A saved history older than this may miss something recent, so it is downloaded again.
+const FRESH_MS = 3_600_000;
 
 const registry = parseAbi(["function isKnownRoot(uint256 root) view returns (bool)"]);
 
@@ -38,6 +40,11 @@ export function historyOf(network: Network): History {
     histories.set(network.key, history);
   }
   return history;
+}
+
+export async function latestHistory(network: Network) {
+  const saved = await historyOf(network).saved().catch(() => undefined);
+  return saved && Date.now() - Date.parse(saved.generatedAt) < FRESH_MS ? saved : historyOf(network).download();
 }
 
 /** Every registered key, from the history, accepted only if the Keystore knows its root. */

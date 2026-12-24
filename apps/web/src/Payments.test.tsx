@@ -104,7 +104,7 @@ function flow({ deposits = {}, phase = "open", approved = true, prepared = {}, p
   const state: DepositsState = {
     loaded: true,
     account: { balance: 0n, minimum: 1n, maxFeePerGas: 1_000_000n, block: 9n, readAt: 0 },
-    accountFailed: false, reading: false, working: undefined, problem: undefined, task: "deposit", offer: undefined, transactions: [], receipts: new Map(),
+    accountFailed: false, receiptsFailed: false, reading: false, working: undefined, problem: undefined, task: "deposit", offer: undefined, transactions: [], receipts: new Map(),
     ...deposits,
   };
   const nothing = () => Promise.resolve();

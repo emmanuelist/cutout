@@ -71,17 +71,19 @@ export function GetPaid({ links, open, lead }: Props) {
           {older.map((one) => (
             <Slip key={one.index} links={links} made={one} lead={false} />
           ))}
-          <ul className="links">
-            {settled.map((one) => {
-              const asked = BigInt(one.amount);
-              const got = received.filter(({ index }) => index === one.index).reduce((sum, { note }) => sum + BigInt(note.value), 0n);
-              return (
-                <li key={one.index}>
-                  {got === 0n ? `${eth(asked)}, not paid before it expired` : got === asked ? `${eth(asked)}, paid` : `${eth(asked)}, but ${eth(got)} was paid`}
-                </li>
-              );
-            })}
-          </ul>
+          {settled.length > 0 && (
+            <ul className="links">
+              {settled.map((one) => {
+                const asked = BigInt(one.amount);
+                const got = received.filter(({ index }) => index === one.index).reduce((sum, { note }) => sum + BigInt(note.value), 0n);
+                return (
+                  <li key={one.index}>
+                    {got === 0n ? `${eth(asked)}, not paid before it expired` : got === asked ? `${eth(asked)}, paid` : `${eth(asked)}, but ${eth(got)} was paid`}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </details>
       )}
       {latest && <p>{say("Anyone who has the link can see whether it was paid, but not by whom or how much. Send it only to the person who should pay you.")}</p>}

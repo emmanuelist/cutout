@@ -82,6 +82,7 @@ describe("the deposit", () => {
     loaded: true,
     account: { balance: 2_000_000_000_000_000n, minimum: 1n, maxFeePerGas: 1_000_000n, block: 9n, readAt: 0 },
     accountFailed: false,
+    receiptsFailed: false,
     reading: false,
     working: undefined,
     problem: undefined,
@@ -189,6 +190,36 @@ describe("the deposit", () => {
       receipts: new Map([["0xbb", { succeeded: true, block: 12n, fee: 1n, deposited }]]),
     });
     expect(screen.getByRole("heading", { name: /^0\.001\stest ETH is in the pool\.$/ })).toBeTruthy();
+  });
+
+  // The free servers keep a receipt for about 10,000 blocks: 75 minutes on BNB Chain.
+  it("shows a deposit and a payment whose receipts are no longer kept, and says why the fee is missing", () => {
+    const paid = { purpose: "send", raw: "0x1", hash: "0x5e", nonce: 2, sentAt: 2, sends: { to: OWN, value: "0x1" }, outcome: "succeeded" } as const;
+    const figures = (fee?: { fee: bigint }) =>
+      new Map([
+        ["0xbb", { succeeded: true, block: 12n, ...fee, deposited: { value: 1_000_000_000_000_000n, commitment: 1n } }],
+        ["0x5e", { succeeded: true, block: 9n, ...fee, paid: { to: OWN, value: 2_000_000_000_000_000n } }],
+      ] as const);
+    const transactions = [{ ...sent, outcome: "succeeded" as const }, paid];
+    show({ transactions, receipts: figures({ fee: 1n }) });
+    expect(screen.getAllByText("Network fee")).toHaveLength(2);
+    expect(screen.queryByText(/no longer keeps/)).toBeNull();
+    cleanup();
+    show({ transactions, receipts: figures() });
+    expect(screen.getByRole("heading", { name: /^0\.001\stest ETH is in the pool\.$/ })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /^0\.002\stest ETH was sent\.$/ })).toBeTruthy();
+    expect(screen.queryByText("Network fee")).toBeNull();
+    expect(screen.getAllByText(/no longer keeps/)).toHaveLength(2);
+  });
+
+  it("tells an unread receipt from an unread balance", () => {
+    const transactions = [{ ...sent, outcome: "succeeded" as const }];
+    const silent = /did not answer through the tunnel/;
+    show({ transactions, receiptsFailed: true });
+    expect(screen.getByText(silent).closest("article")).not.toBeNull();
+    cleanup();
+    show({ transactions, accountFailed: true, account: undefined });
+    expect(screen.getByText(silent).closest("article")).toBeNull();
   });
 
   it("asks before taking a deposit back, and offers it only when something can be sent", () => {

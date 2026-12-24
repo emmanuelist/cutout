@@ -634,8 +634,8 @@ button:active:not(:disabled) {
 }
 
 /* A fold's contents sit in a box of their own, which its gap does not reach. */
-.ledger-more > .slip + * {
-  margin-block-start: 1rem;
+.ledger-more > :not(summary) + :not(summary) {
+  margin-block-start: 1.5rem;
 }
 
 /* One step leads: the ledger's buttons never compete with it. */

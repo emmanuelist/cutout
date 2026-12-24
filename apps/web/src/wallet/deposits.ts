@@ -27,17 +27,23 @@ export type SentTransaction = Signed & {
   takesBack?: Hex;
   /** The note it takes, when part of the deposit was withdrawn before. */
   takes?: Hex;
-  /** What a plain payment sends, and where. */
-  sends?: { to: Hex; value: Hex };
-  /** Unset until the chain has settled it. "replaced" means another transaction took its place. */
-  outcome?: "succeeded" | "reverted" | "replaced";
+  /** What a plain payment sends, and where. A plain address runs no code, so it cannot turn a payment down. */
+  sends?: { to: Hex; value: Hex; plain?: true };
+  /**
+   * Unset until the chain has settled it. "replaced" means another transaction took its place, and "unread"
+   * that it is in a block, but nothing can tell any more whether it went through.
+   */
+  outcome?: "succeeded" | "reverted" | "replaced" | "unread";
+  /** The chain's receipt as this device read it. Servers keep them for an hour or so, so it is read once. */
+  receipt?: string;
 };
 
-/** Everything here was read from the chain's receipt. */
+/** What the chain's receipt said. */
 export type Receipt = {
   succeeded: boolean;
   block: bigint;
-  fee: bigint;
+  /** Missing when the receipt was no longer kept, and the rest is known from elsewhere. */
+  fee?: bigint;
   /** What the pool itself recorded, if it recorded a deposit. */
   deposited?: { value: bigint; commitment: bigint };
   /** What the pool recorded as paid back to the depositor, if anything. */
@@ -45,6 +51,11 @@ export type Receipt = {
   /** A payment that called no pool contract, as the chain holds it. */
   paid?: { value: bigint; to: Hex };
 };
+
+/** JSON holds no bigints, so a saved receipt has them as digits with an n. */
+const packed = (receipt: Receipt) => JSON.stringify(receipt, (_, value: unknown) => (typeof value === "bigint" ? `${String(value)}n` : value));
+const unpacked = (saved: string) =>
+  JSON.parse(saved, (_, value: unknown) => (typeof value === "string" && /^\d+n$/.test(value) ? BigInt(value.slice(0, -1)) : value)) as Receipt;
 
 export type AccountFacts = { balance: bigint; minimum: bigint; maxFeePerGas: bigint; block: bigint; readAt: number };
 
@@ -57,7 +68,12 @@ export type DepositChain = {
   sign(call: Call, nonceFloor: number): Promise<Signed>;
   /** Resolves once a node has taken it. Throws Refused if a node turned it down. */
   broadcast(raw: Hex): Promise<void>;
+  /** Its servers keep receipts for about 10,000 blocks. After that this throws or finds nothing. */
   receipt(hash: Hex): Promise<Receipt | undefined>;
+  /** The block a transaction is in, known long after its receipt is gone. Undefined if the chain does not have it. */
+  minedIn(hash: Hex): Promise<bigint | undefined>;
+  /** What the pool's public record says a transaction did. Throws while the record does not reach that block. */
+  poolRecord(hash: Hex, block: bigint): Promise<Omit<Receipt, "block" | "fee">>;
   /** How many of the account's transactions are in a block. */
   settledNonce(): Promise<number>;
   /** Registration steps still missing onchain. */
@@ -95,7 +111,7 @@ export class FeeRose extends Error {
   override name = "FeeRose";
 }
 
-export type Step = "checking" | "pricing" | Purpose | "key-list" | "proving" | "confirming";
+export type Step = "checking" | "pricing" | Purpose | "key-list" | "proving" | "confirming" | "pool-record";
 export type Problem =
   /** Nothing was signed. */
   | "unreachable"
@@ -110,6 +126,8 @@ export type Problem =
   | "unconfirmed"
   /** The receipt is there, but does not record our deposit. */
   | "mismatch"
+  /** It is in a block, and nothing can tell any more whether it went through. */
+  | "unread"
   | "other-tab"
   /** This device would not save the record, so nothing was sent. */
   | "unsaved";
@@ -118,6 +136,7 @@ export type DepositsState = {
   loaded: boolean;
   account: AccountFacts | undefined;
   accountFailed: boolean;
+  receiptsFailed: boolean;
   reading: boolean;
   working: { step: Step; startedAt: number } | undefined;
   problem: Problem | undefined;
@@ -155,6 +174,7 @@ export class Deposits {
     loaded: false,
     account: undefined,
     accountFailed: false,
+    receiptsFailed: false,
     reading: false,
     working: undefined,
     problem: undefined,
@@ -202,7 +222,7 @@ export class Deposits {
   /** Reads the account, and every receipt we do not have yet. Sends nothing to be mined. */
   async refresh(): Promise<void> {
     if (this.#state.reading || this.#state.working) return;
-    this.#set({ reading: true, accountFailed: false });
+    this.#set({ reading: true, accountFailed: false, receiptsFailed: false });
     try {
       await this.#load();
       await Promise.all([this.#readAccount(), this.#readReceipts()]);
@@ -280,7 +300,7 @@ export class Deposits {
       await this.#settleOpen();
       if (unsettled && movesMoney(unsettled)) return;
       const { to, value } = offer.call;
-      await this.#send("send", offer.call, { sends: { to, value: `0x${value.toString(16)}` } });
+      await this.#send("send", offer.call, { sends: { to, value: `0x${value.toString(16)}`, ...(!offer.runsCode && { plain: true }) } });
     }).then(() => {
       // Nothing was signed, so the same payment can be tried again.
       if (this.#state.problem === "unreachable" || this.#state.problem === "other-tab") this.#set({ offer });
@@ -330,10 +350,15 @@ export class Deposits {
     if (!known) {
       const settled = await this.#chain.settledNonce().catch(() => undefined);
       if (settled !== undefined && settled > tx.nonce) {
-        // The place is taken. Look once more, in case it was taken by this very transaction.
-        if (!(await this.#chain.receipt(tx.hash).catch(() => tx))) {
+        // The place is taken, perhaps by this very transaction. Without an answer, that stays open.
+        const block = await this.#chain.minedIn(tx.hash).catch(() => null);
+        if (block === undefined) {
           await this.#record({ ...tx, outcome: "replaced" });
           throw new Stop("replaced");
+        }
+        if (block !== null && !(await this.#chain.receipt(tx.hash).catch(() => undefined))) {
+          await this.#recall(tx, block);
+          return;
         }
       }
       await this.#broadcast(tx);
@@ -391,8 +416,37 @@ export class Deposits {
       if (Date.now() >= until || !this.#chain.reachable()) throw new Stop("unconfirmed");
       await new Promise((resolve) => setTimeout(resolve, this.#pollMs));
     }
-    this.#keepReceipt(tx.hash, receipt);
-    await this.#record({ ...tx, outcome: receipt.succeeded ? "succeeded" : "reverted" });
+    await this.#conclude(tx, receipt);
+  }
+
+  /** It is in a block whose receipt is no longer kept. What it did is still public in other places. */
+  async #recall(tx: SentTransaction, block: bigint) {
+    const { hash, purpose, sends } = tx;
+    let did: Omit<Receipt, "block" | "fee">;
+    if (sends) {
+      if (!sends.plain) {
+        await this.#record({ ...tx, outcome: "unread" });
+        throw new Stop("unread");
+      }
+      did = { succeeded: true, paid: { to: sends.to, value: BigInt(sends.value) } };
+    } else {
+      try {
+        if (purpose === "keys" || purpose === "viewing-key") {
+          const missing = await this.#chain.prepareKeys();
+          did = { succeeded: !missing.some((one) => one.purpose === purpose) };
+        } else {
+          this.#step("pool-record");
+          did = await this.#chain.poolRecord(hash, block);
+        }
+      } catch (error) {
+        throw new Stop("unconfirmed", error);
+      }
+    }
+    await this.#conclude(tx, { ...did, block });
+  }
+
+  async #conclude(tx: SentTransaction, receipt: Receipt) {
+    await this.#keepReceipt({ ...tx, outcome: receipt.succeeded ? "succeeded" : "reverted" }, receipt);
     if (!receipt.succeeded) throw new Stop("reverted");
     if (!this.#matches(tx, receipt)) throw new Stop("mismatch");
   }
@@ -407,7 +461,10 @@ export class Deposits {
   }
 
   async #load() {
-    this.#set({ transactions: await this.#journal.read(), loaded: true });
+    const transactions = await this.#journal.read();
+    const receipts = new Map(this.#state.receipts);
+    for (const { hash, receipt } of transactions) if (receipt) receipts.set(hash, unpacked(receipt));
+    this.#set({ transactions, receipts, loaded: true });
   }
 
   async #readAccount() {
@@ -417,16 +474,36 @@ export class Deposits {
 
   async #readReceipts() {
     for (const tx of this.#state.transactions) {
-      if (this.#state.receipts.has(tx.hash) || (!movesMoney(tx) && tx.outcome)) continue;
-      const receipt = await this.#chain.receipt(tx.hash);
-      if (!receipt) continue;
-      this.#keepReceipt(tx.hash, receipt);
-      if (!tx.outcome) await this.#record({ ...tx, outcome: receipt.succeeded ? "succeeded" : "reverted" });
+      const { hash, outcome } = tx;
+      if (this.#state.receipts.has(hash) || outcome === "replaced" || outcome === "unread" || (!movesMoney(tx) && outcome)) continue;
+      try {
+        // Settled before receipts were saved: what it did is known, and the chain still knows its block.
+        const receipt = outcome
+          ? ((await this.#chain.receipt(hash).catch(() => undefined)) ?? (await this.#remembered(tx)))
+          : await this.#chain.receipt(hash);
+        if (receipt) await this.#keepReceipt({ ...tx, outcome: outcome ?? (receipt.succeeded ? "succeeded" : "reverted") }, receipt);
+      } catch {
+        this.#set({ receiptsFailed: true });
+      }
     }
   }
 
-  #keepReceipt(hash: Hex, receipt: Receipt) {
-    this.#set({ receipts: new Map(this.#state.receipts).set(hash, receipt) });
+  /** What this device's own record says of a settled transaction, and the block the chain has it in. */
+  async #remembered({ hash, note, sends, outcome }: SentTransaction): Promise<Receipt | undefined> {
+    const block = await this.#chain.minedIn(hash);
+    if (block === undefined) return undefined;
+    if (outcome !== "succeeded") return { succeeded: false, block };
+    return {
+      succeeded: true,
+      block,
+      ...(note && { deposited: { value: BigInt(note.value), commitment: BigInt(note.commitment) } }),
+      ...(sends && { paid: { to: sends.to, value: BigInt(sends.value) } }),
+    };
+  }
+
+  #keepReceipt(tx: SentTransaction, receipt: Receipt) {
+    this.#set({ receipts: new Map(this.#state.receipts).set(tx.hash, receipt) });
+    return this.#record({ ...tx, receipt: packed(receipt) });
   }
 
   #record(tx: SentTransaction) {
