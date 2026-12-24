@@ -1,0 +1,209 @@
+{
+ "note": "2026-12-24, https://cutout-zeta.vercel.app at 8959295, lighter tunnel, Chromium, times UTC. Round 1 overlapped a burst of our own automated tests: the line was cutting downloads short, and Vercel was found challenging this machine at 09:10. Round 2 ran after ten quiet minutes, in one browser that kept its cache. No addresses are recorded.",
+ "round1": [
+  {
+   "at": "09:05:19",
+   "label": "deployed-A",
+   "idle": 0,
+   "openS": 10.515,
+   "opened": false,
+   "down": "The tunnel is down: it could not connect. Nothing more is sent until you open it again."
+  },
+  {
+   "at": "09:05:31",
+   "label": "deployed-A",
+   "idle": 150,
+   "openS": 13.983,
+   "opened": false,
+   "down": "The tunnel is down: it could not connect. Nothing more is sent until you open it again."
+  },
+  {
+   "at": "09:05:29",
+   "label": "deployed-B",
+   "idle": 0,
+   "openS": 29.053,
+   "opened": false,
+   "down": "The tunnel is down: it could not connect. Nothing more is sent until you open it again."
+  },
+  {
+   "at": "09:05:48",
+   "label": "deployed-A",
+   "idle": 0,
+   "openS": 13.426,
+   "opened": false,
+   "down": "The tunnel is down: it could not connect. Nothing more is sent until you open it again."
+  },
+  {
+   "at": "09:06:00",
+   "label": "deployed-B",
+   "idle": 150,
+   "openS": 10.92,
+   "opened": false,
+   "down": "The tunnel is down: it could not connect. Nothing more is sent until you open it again."
+  },
+  {
+   "at": "09:06:03",
+   "label": "deployed-A",
+   "idle": 150,
+   "openS": 13.928,
+   "opened": false,
+   "down": "The tunnel is down: it could not connect. Nothing more is sent until you open it again."
+  },
+  {
+   "at": "09:06:14",
+   "label": "deployed-B",
+   "idle": 0,
+   "openS": 26.522,
+   "opened": true,
+   "measureS": 29.977,
+   "rows": [
+    "717 ms",
+    "869 ms",
+    "2.17 s"
+   ],
+   "ok": true
+  },
+  {
+   "at": "09:07:12",
+   "label": "deployed-B",
+   "idle": 150,
+   "openS": 8.412,
+   "opened": false,
+   "down": "The tunnel is down: it could not connect. Nothing more is sent until you open it again."
+  }
+ ],
+ "round2": [
+  {
+   "at": "09:20:15",
+   "label": "deployed A",
+   "idle": 0,
+   "page": 200,
+   "openS": 23.007,
+   "opened": true,
+   "stillOpen": true,
+   "measureS": 27.968,
+   "rows": [
+    "667 ms",
+    "1.82 s",
+    "982 ms"
+   ],
+   "ok": true,
+   "client": [
+    "worker did not load",
+    "open:"
+   ],
+   "siteErrors": [
+    "tunnel.worker-CrmVMBWT.js net::ERR_SSL_PROTOCOL_ERROR"
+   ]
+  },
+  {
+   "at": "09:20:55",
+   "label": "deployed B",
+   "idle": 0,
+   "page": 200,
+   "openS": 15.944,
+   "opened": true,
+   "stillOpen": true,
+   "measureS": 19.933,
+   "rows": [
+    "565 ms",
+    "945 ms",
+    "1.19 s"
+   ],
+   "ok": true,
+   "client": [
+    "open:"
+   ],
+   "siteErrors": []
+  },
+  {
+   "at": "09:21:08",
+   "label": "deployed A",
+   "idle": 150,
+   "page": 200,
+   "openS": 13.886,
+   "opened": true,
+   "stillOpen": true,
+   "measureS": 31.515,
+   "rows": [
+    "637 ms",
+    "931 ms",
+    "1.23 s"
+   ],
+   "ok": true,
+   "client": [
+    "open:"
+   ],
+   "siteErrors": []
+  },
+  {
+   "at": "09:21:32",
+   "label": "deployed B",
+   "idle": 150,
+   "page": 200,
+   "openS": 14.42,
+   "opened": true,
+   "stillOpen": true,
+   "measureS": 23.942,
+   "rows": [
+    "656 ms",
+    "974 ms",
+    "968 ms"
+   ],
+   "ok": true,
+   "client": [
+    "open:"
+   ],
+   "siteErrors": []
+  },
+  {
+   "at": "09:24:23",
+   "label": "deployed A",
+   "idle": 150,
+   "page": 200,
+   "openS": 21.454,
+   "opened": true,
+   "stillOpen": true,
+   "measureS": 26.978,
+   "rows": [
+    "733 ms",
+    "799 ms",
+    "1.08 s"
+   ],
+   "ok": true,
+   "client": [
+    "down:tunnel error: describe nodes failed: failed to read response body from https://validator.nymtech.net/api/v2/nym-nodes/described?page=0: error decoding response body unkno",
+    "open:"
+   ],
+   "siteErrors": [
+    "described net::ERR_SSL_PROTOCOL_ERROR"
+   ]
+  },
+  {
+   "at": "09:24:41",
+   "label": "deployed B",
+   "idle": 150,
+   "page": 200,
+   "openS": 24.477,
+   "opened": true,
+   "stillOpen": true,
+   "measureS": 21.939,
+   "rows": [
+    "689 ms",
+    "733 ms",
+    "1000 ms"
+   ],
+   "ok": true,
+   "client": [
+    "down:tunnel error: describe nodes failed: failed to read response body from https://validator.nymtech.net/api/v2/nym-nodes/described?page=0: error decoding response body unkno",
+    "open:"
+   ],
+   "siteErrors": [
+    "described net::ERR_SSL_PROTOCOL_ERROR"
+   ]
+  },
+  {
+   "siteRequests": 57
+  }
+ ]
+}

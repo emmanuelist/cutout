@@ -87,6 +87,7 @@ Note: the SDK's built-in Sepolia table (`DEPLOYMENTS`, "v9", Entrypoint 0xEB3eâ€
 - In Vitest's jsdom environment `import.meta.url` is not a `file:` URL; resolve test fixtures from `process.cwd()`.
 - The SDK's own toolchain is TypeScript 5.9.2 + tsup 8.5.1 (upstream lockfile); the app uses TypeScript 6.0.3. pnpm keeps both: the vendored packages compile with theirs.
 - Vercel restores `node_modules` from its build cache, so `pnpm install` finds nothing to do and skips `postinstall`, which is what builds the SDK. CI installs from scratch and does not show this. `vercel.json` therefore builds the SDK in its build command. (failed deploy of d93694f, 2026-12-20)
+- Many automated page loads from one address make Vercel answer it with a 403 "Security Checkpoint" page (`x-vercel-mitigated: challenge`), which looks like the app failing. Others are unaffected. Run suites against production once, one worker, with the browser cache kept. (2026-12-24)
 - A push is not a deploy. Check that the commit in the page footer is the new one before testing production.
 - The Nym client always sends `Accept-Encoding: identity`, so the 1 MB pool snapshot cannot arrive compressed (351 KB with gzip). Through Nym it took 52 s on the lighter tunnel. (mix-fetch README; measured 2026-12-20)
 - The pool tree's leaves are not note commitments: 1,042 leaves and 628 notes on 2026-12-20, with no value in common. Do not call them notes or deposits.
