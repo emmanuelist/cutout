@@ -1,10 +1,15 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import type { Hex } from "viem";
 import { readAmount } from "./amount";
+import { CoinChoice } from "./Choice";
 import { Elapsed } from "./Elapsed";
 import { clock, count, dateTime } from "./format";
+import { useMoney } from "./money";
 import { useNetwork } from "./network";
 import { unitWhole } from "./Unit";
-import type { Links, LinksProblem, MadeLink } from "./wallet/links";
+import { settles } from "./wallet/coins";
+import type { Links, LinksProblem, MadeLink, Received } from "./wallet/links";
+import { NATIVE } from "./wallet/networks";
 import { linkCode, linkFor, type PaymentLink } from "./wallet/paymentLink";
 
 type Props = {
@@ -12,13 +17,15 @@ type Props = {
   open: boolean;
   /** Sending the newest link is what to do next in this step. */
   lead: boolean;
+  /** The form for a new link is open. */
+  asking: boolean;
+  onAsk: (asking: boolean) => void;
 };
 
 /** Makes links to be paid through, and says whether each one was paid. */
-export function GetPaid({ links, open, lead }: Props) {
-  const { network, amount: eth, say } = useNetwork();
+export function GetPaid({ links, open, lead, asking, onAsk: setAsking }: Props) {
+  const { network, say } = useNetwork();
   const { made, received, problem } = useSyncExternalStore(links.subscribe, () => links.state);
-  const [asking, setAsking] = useState(false);
   const { waiting } = links;
   const [latest, ...older] = [...waiting].reverse();
   const settled = made.filter((one) => !waiting.includes(one)).reverse();
@@ -41,8 +48,8 @@ export function GetPaid({ links, open, lead }: Props) {
       )}
       {asking ? (
         <Ask
-          onMake={(amount) =>
-            void links.make(amount).then((link) => {
+          onMake={(amount, tokenId) =>
+            void links.make(amount, tokenId).then((link) => {
               if (link) setAsking(false);
             })
           }
@@ -73,21 +80,33 @@ export function GetPaid({ links, open, lead }: Props) {
           ))}
           {settled.length > 0 && (
             <ul className="links">
-              {settled.map((one) => {
-                const asked = BigInt(one.amount);
-                const got = received.filter(({ index }) => index === one.index).reduce((sum, { note }) => sum + BigInt(note.value), 0n);
-                return (
-                  <li key={one.index}>
-                    {got === 0n ? `${eth(asked)}, not paid before it expired` : got === asked ? `${eth(asked)}, paid` : `${eth(asked)}, but ${eth(got)} was paid`}
-                  </li>
-                );
-              })}
+              {settled.map((one) => (
+                <Settled key={one.index} made={one} notes={received.filter(({ index }) => index === one.index).map(({ note }) => note)} />
+              ))}
             </ul>
           )}
         </details>
       )}
       {latest && <p>{say("Anyone who has the link can see whether it was paid, but not by whom or how much. Send it only to the person who should pay you.")}</p>}
     </div>
+  );
+}
+
+/** What became of a link that is no longer waiting. Whoever paid it chose the coin and the amount, so both are compared. */
+function Settled({ made, notes }: { made: MadeLink; notes: readonly Received["note"][] }) {
+  const { coin, worth, amount, held } = useMoney();
+  const { tokenId = NATIVE } = made;
+  const wanted = BigInt(made.amount);
+  const got = new Map<Hex, bigint>();
+  for (const note of notes) got.set(note.tokenId, (got.get(note.tokenId) ?? 0n) + BigInt(note.value));
+  const units = got.get(tokenId) ?? 0n;
+  const asked = coin(tokenId);
+  const inFull = got.size === 1 && asked && settles(asked, worth(units, tokenId) ?? 0n, wanted);
+  return (
+    <li>
+      {amount(wanted, tokenId)}
+      {got.size === 0 ? ", not paid before it expired" : inFull ? ", paid" : `, but ${[...got].map(([id, paid]) => held(paid, id)).join(" and ")} was paid`}
+    </li>
   );
 }
 
@@ -143,10 +162,10 @@ function Looking({ links, open, latest }: { links: Links; open: boolean; latest:
 
 /** One link, on the same slip the payer will see. */
 function Slip({ links, made, lead }: { links: Links; made: MadeLink; lead: boolean }) {
-  const { amount: eth } = useNetwork();
+  const { amount: written } = useMoney();
   const [link, setLink] = useState<PaymentLink>();
   const [copied, setCopied] = useState<"yes" | "no">();
-  const { index, amount, expiresAt } = made;
+  const { index, amount, tokenId = NATIVE, expiresAt } = made;
   useEffect(() => {
     let left = false;
     void links.linkOf(index).then((one) => {
@@ -161,7 +180,7 @@ function Slip({ links, made, lead }: { links: Links; made: MadeLink; lead: boole
     <section className="slip" aria-label="Payment link">
       <div>
         <h4>
-          You asked for <span className="sum">{unitWhole(eth(BigInt(amount)))}</span>
+          You asked for <span className="sum">{unitWhole(written(BigInt(amount), tokenId))}</span>
         </h4>
         <p className="slip-code">
           Link <span className="code">{link ? linkCode(link) : "…"}</span>, good until {dateTime(expiresAt * 1000)}
@@ -205,8 +224,10 @@ function Slip({ links, made, lead }: { links: Links; made: MadeLink; lead: boole
   );
 }
 
-function Ask({ onMake, onCancel }: { onMake: (amount: bigint) => void; onCancel: () => void }) {
+function Ask({ onMake, onCancel }: { onMake: (amount: bigint, tokenId: Hex) => void; onCancel: () => void }) {
   const { network } = useNetwork();
+  // What people owe each other is mostly counted in dollars.
+  const [coin, setCoin] = useState(() => network.coins.find(({ vault }) => vault) ?? network.coins[0]);
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<string>();
   return (
@@ -216,20 +237,21 @@ function Ask({ onMake, onCancel }: { onMake: (amount: bigint) => void; onCancel:
         event.preventDefault();
         const amount = readAmount(text);
         if (!amount) {
-          setProblem(`Enter an amount like ${network.firstAmount}.`);
+          setProblem(`Enter an amount like ${coin.firstAmount}.`);
           return;
         }
         setProblem(undefined);
-        onMake(amount);
+        onMake(amount, coin.tokenId);
       }}
     >
+      <CoinChoice chosen={coin} onChoose={setCoin} />
       <label>
-        Amount to ask for, in {network.coin}
+        Amount to ask for, in {coin.name}
         <input
           type="text"
           inputMode="decimal"
           autoComplete="off"
-          placeholder={network.firstAmount}
+          placeholder={coin.firstAmount}
           value={text}
           onChange={(event) => {
             setText(event.target.value);

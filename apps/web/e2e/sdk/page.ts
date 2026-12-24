@@ -25,6 +25,7 @@ import { requestLog } from "../../src/net/requestLog";
 import { routedFetch } from "../../src/net/routedFetch";
 import { RoutedHttpClient } from "../../src/net/sdkHttpClient";
 import { linkSecrets, openPayments } from "../../src/wallet/linkSecrets";
+import { BSC } from "../../src/wallet/networks";
 import { linkFor, readLink } from "../../src/wallet/paymentLink";
 import { readyTakeBack } from "../../src/wallet/takeBack";
 import { readyWithdrawal } from "../../src/wallet/withdraw";
@@ -207,7 +208,7 @@ async function provePayment() {
   const payee = await linkSecrets(mnemonicToAccount("test test test test test test test test test test test junk"), bsc.id);
   const made = payee.at(5);
   // Through the link itself, so that only what it carries can reach the payer.
-  const read = readLink(new URL(linkFor({ ...made, network: "bsc", amount: 400_000_000_000_000n, expiresAt: Math.floor(Date.now() / 1000) + 600 }, location.origin)).hash);
+  const read = readLink(new URL(linkFor({ ...made, network: "bsc", tokenId: NATIVE, amount: 400_000_000_000_000n, expiresAt: Math.floor(Date.now() / 1000) + 600 }, location.origin)).hash);
   if (!read || !("ok" in read)) throw new Error("the link did not come back");
   const fee = 1_000_000_000_000n;
   const params = { processor: RELAYER.address, data: "0x1234" } as const;
@@ -217,7 +218,7 @@ async function provePayment() {
   const proofs = new ProofService({ circuitArtifacts: new SelfHostedCircuits(), groth16Prover: new Groth16Prover() });
   const signals = proof.publicSignals.map((signal) => BigInt(signal));
   const events = noteData.map(({ hint, data }): NoteEvent => ({ hint, ephemeralPubKey: `0x${data.slice(2, 66)}`, encryptedPayload: `0x${data.slice(66)}`, blockNumber: "0x1", txHash: "0x1" }));
-  const [got] = openPayments(events, payee, [5]);
+  const [got] = openPayments(events, payee, [5], BSC);
   const hidden = [read.ok.amount, note.value, change.value, note.label, payee.owner, note.ownerAddress, made.noteSecret, made.noteAddressHash];
   return {
     ms,

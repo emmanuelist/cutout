@@ -1,10 +1,11 @@
 import type { Hex } from "viem";
 import { describe, expect, it, vi } from "vitest";
 import type { PendingNote } from "../sdk";
-import { Deposits, FeeRose, ListUnconfirmed, ProofFailed, Refused, type DepositChain, type Journal, type Receipt, type SentTransaction } from "./deposits";
+import { BSC, NATIVE } from "./networks";
+import { Deposits, feeReserve, FeeRose, ListUnconfirmed, ProofFailed, Refused, roomFor, type DepositChain, type Journal, type Receipt, type SentTransaction } from "./deposits";
 
 const CALL = { to: "0x01", data: "0x", value: 1n } as const;
-const NOTE = { commitment: "0x2a", value: "0x5" } as unknown as PendingNote;
+const NOTE = { commitment: "0x2a", value: "0x5", tokenId: NATIVE } as unknown as PendingNote;
 const DONE: Receipt = { succeeded: true, block: 7n, fee: 1n, deposited: { value: 5n, commitment: 42n } };
 
 /** A chain that mines everything at once, unless told otherwise, and a journal that outlives a reload. */
@@ -22,7 +23,7 @@ function setup(change: Partial<DepositChain> = {}, saved: SentTransaction[] = []
   };
   const chain: DepositChain = {
     reachable: () => true,
-    readAccount: () => Promise.resolve({ balance: 9n, minimum: 1n, maxFeePerGas: 1n, block: 1n }),
+    readAccount: () => Promise.resolve({ balance: 9n, minimum: 1n, maxFeePerGas: 1n, block: 1n, tokens: [] }),
     sign: () => {
       nonce += 1;
       return Promise.resolve({ raw: `0xaa0${String(nonce)}`, hash: `0xbb0${String(nonce)}`, nonce });
@@ -36,6 +37,8 @@ function setup(change: Partial<DepositChain> = {}, saved: SentTransaction[] = []
     poolRecord: () => Promise.reject(new Error("not asked")),
     settledNonce: () => Promise.resolve(0),
     prepareKeys: () => Promise.resolve([]),
+    prepareAllowance: () => Promise.resolve(undefined),
+    prepareUnwrap: () => Promise.reject(new Error("not asked")),
     prepareDeposit: () => Promise.resolve({ call: CALL, note: NOTE }),
     prepareTakeBack: () => Promise.resolve(CALL),
     priceSend: () => Promise.reject(new Error("not asked")),
@@ -54,7 +57,7 @@ describe("Deposits", () => {
           { purpose: "viewing-key", call: CALL },
         ]),
     });
-    await deposits.deposit(5n);
+    await deposits.deposit(5n, NATIVE);
     expect(deposits.state.problem).toBeUndefined();
     expect(sent).toHaveLength(3);
     expect(disk.saved.map(({ purpose, outcome }) => [purpose, outcome])).toEqual([
@@ -84,14 +87,14 @@ describe("Deposits", () => {
       },
       receipt: () => Promise.resolve(DONE),
     });
-    await deposits.deposit(5n);
+    await deposits.deposit(5n, NATIVE);
     expect(savedWhenSent).toMatchObject([{ purpose: "deposit", hash: "0xbb01", note: NOTE }]);
   });
 
   it("sends nothing when the record cannot be saved", async () => {
     const { deposits, journal, sent } = setup();
     journal.write = () => Promise.reject(new Error("full"));
-    await deposits.deposit(5n);
+    await deposits.deposit(5n, NATIVE);
     expect(deposits.state.problem).toBe("unsaved");
     expect(sent).toEqual([]);
     expect(deposits.open).toBeUndefined();
@@ -109,14 +112,14 @@ describe("Deposits", () => {
       },
       receipt: () => Promise.resolve(mined ? DONE : undefined),
     });
-    await deposits.deposit(5n);
+    await deposits.deposit(5n, NATIVE);
     expect(deposits.state.problem).toBe("unconfirmed");
     expect(disk.saved).toMatchObject([{ hash: "0xbb" }]);
     expect(disk.saved[0]?.outcome).toBeUndefined();
 
     // Pressing deposit again finishes the first one. It does not make another.
     mined = true;
-    await deposits.deposit(5n);
+    await deposits.deposit(5n, NATIVE);
     expect(deposits.state.problem).toBeUndefined();
     expect(disk.saved).toMatchObject([{ hash: "0xbb", outcome: "succeeded" }]);
     expect(sign).toHaveBeenCalledTimes(1);
@@ -146,7 +149,7 @@ describe("Deposits", () => {
   it("stops waiting at once when the tunnel drops", async () => {
     const { deposits } = setup({ reachable: () => false, receipt: () => Promise.reject(new Error("closed")) });
     const started = Date.now();
-    await deposits.deposit(5n);
+    await deposits.deposit(5n, NATIVE);
     expect(deposits.state.problem).toBe("unconfirmed");
     expect(Date.now() - started).toBeLessThan(15);
   });
@@ -162,7 +165,7 @@ describe("Deposits", () => {
 
   it("forgets a transaction the node refused, because it will never be mined", async () => {
     const { deposits, disk } = setup({ broadcast: () => Promise.reject(new Refused("insufficient funds", true)) });
-    await deposits.deposit(5n);
+    await deposits.deposit(5n, NATIVE);
     expect(deposits.state.problem).toBe("lacks-funds");
     expect(disk.saved).toEqual([]);
   });
@@ -172,7 +175,7 @@ describe("Deposits", () => {
       prepareKeys: () => Promise.resolve([{ purpose: "keys", call: CALL }]),
       receipt: () => Promise.resolve({ succeeded: false, block: 7n, fee: 1n }),
     });
-    await deposits.deposit(5n);
+    await deposits.deposit(5n, NATIVE);
     expect(deposits.state.problem).toBe("reverted");
     expect(sent).toHaveLength(1);
   });
@@ -181,7 +184,7 @@ describe("Deposits", () => {
     const { deposits } = setup({
       receipt: () => Promise.resolve({ ...DONE, deposited: { value: 5n, commitment: 1n } }),
     });
-    await deposits.deposit(5n);
+    await deposits.deposit(5n, NATIVE);
     expect(deposits.state.problem).toBe("mismatch");
   });
 
@@ -191,7 +194,7 @@ describe("Deposits", () => {
       [new Error("no answer"), "unreachable"],
     ] as const) {
       const { deposits, sent } = setup({ prepareDeposit: () => Promise.reject(error) });
-      await deposits.deposit(5n);
+      await deposits.deposit(5n, NATIVE);
       expect(deposits.state.problem).toBe(problem);
       expect(sent).toEqual([]);
     }
@@ -208,7 +211,7 @@ describe("Deposits", () => {
       },
       [{ purpose: "keys", raw: "0x1", hash: "0x2", nonce: 8, sentAt: 1, outcome: "succeeded" }],
     );
-    await deposits.deposit(5n);
+    await deposits.deposit(5n, NATIVE);
     expect(floors).toEqual([9]);
   });
 });
@@ -233,7 +236,7 @@ describe("taking a deposit back", () => {
 
   it("takes back only what is left after a withdrawal, and checks the receipt against that", async () => {
     const made: SentTransaction = { purpose: "deposit", raw: "0xaa", hash: "0xd1", nonce: 0, sentAt: 1, note: NOTE, outcome: "succeeded" };
-    const left = { commitment: "0x2b" } as unknown as PendingNote;
+    const left = { commitment: "0x2b", tokenId: NATIVE } as unknown as PendingNote;
     const prepareTakeBack = vi.fn<DepositChain["prepareTakeBack"]>(() => Promise.resolve(CALL));
     for (const [commitment, problem] of [[43n, undefined], [42n, "mismatch"]] as const) {
       const receipt: Receipt = { succeeded: true, block: 8n, fee: 1n, returned: { value: 2n, commitment, to: "0x0a" } };
@@ -304,6 +307,9 @@ describe("sending from the wallet's own address", () => {
   const TO = "0x00000000000000000000000000000000000000CD";
   const offer = {
     call: { to: TO, data: "0x", value: 5n, limit: { gas: 21_000n, maxFeePerGas: 3n, maxPriorityFeePerGas: 1n } },
+    to: TO,
+    amount: 5n,
+    tokenId: NATIVE,
     maxFee: 63_000n,
     leaves: 0n,
     runsCode: false,
@@ -315,7 +321,7 @@ describe("sending from the wallet's own address", () => {
     const sign = vi.fn<DepositChain["sign"]>(() => Promise.resolve({ raw: "0xaa", hash: "0xbb", nonce: 1 }));
     const { deposits, disk, sent } = setup({ priceSend, sign, receipt: () => Promise.resolve(PAID) });
     await deposits.send();
-    await deposits.priceSend(TO, "all");
+    await deposits.priceSend(TO, "all", NATIVE);
     expect(deposits.state).toMatchObject({ offer, problem: undefined });
     expect(sign).not.toHaveBeenCalled();
     await deposits.send();
@@ -339,12 +345,12 @@ describe("sending from the wallet's own address", () => {
       },
       receipt: () => Promise.resolve(mined ? PAID : undefined),
     });
-    await deposits.priceSend(TO, 5n);
+    await deposits.priceSend(TO, 5n, NATIVE);
     await deposits.send();
     expect(deposits.state).toMatchObject({ problem: "unconfirmed", task: "send", offer: undefined });
     mined = true;
     // Asking for a new payment settles the first, and stops there.
-    await deposits.priceSend(TO, 5n);
+    await deposits.priceSend(TO, 5n, NATIVE);
     expect(deposits.open).toBeUndefined();
     expect(deposits.state.offer).toBeUndefined();
     expect(sign).toHaveBeenCalledTimes(1);
@@ -354,7 +360,7 @@ describe("sending from the wallet's own address", () => {
   it("says so when the chain recorded another amount or address", async () => {
     for (const paid of [undefined, { to: TO, value: 4n }, { to: "0x0a", value: 5n }] as const) {
       const { deposits } = setup({ priceSend, receipt: () => Promise.resolve({ succeeded: true, block: 9n, fee: 1n, ...(paid && { paid }) }) });
-      await deposits.priceSend(TO, 5n);
+      await deposits.priceSend(TO, 5n, NATIVE);
       await deposits.send();
       expect(deposits.state.problem).toBe("mismatch");
     }
@@ -367,12 +373,168 @@ describe("sending from the wallet's own address", () => {
       [new Refused("insufficient funds", true), "lacks-funds", false],
     ] as const) {
       const { deposits, disk, sent } = setup({ priceSend, sign: () => Promise.reject(error) });
-      await deposits.priceSend(TO, 5n);
+      await deposits.priceSend(TO, 5n, NATIVE);
       await deposits.send();
       expect(deposits.state).toMatchObject({ problem, task: "send" });
       expect(deposits.state.offer !== undefined).toBe(kept);
       expect([sent, disk.saved]).toEqual([[], []]);
     }
+  });
+});
+
+// The pool holds USDT as shares in a lending vault: a router takes the USDT and deposits the shares, and
+// shares that were taken back out are turned into USDT by hand.
+describe("USDT, which the pool holds as shares", () => {
+  const USDT = BSC.coins[1]?.tokenId ?? NATIVE;
+  const SHARES = { ...NOTE, tokenId: USDT };
+  const made: SentTransaction = { purpose: "deposit", raw: "0x1", hash: "0xd1", nonce: 0, sentAt: 1, note: SHARES, outcome: "succeeded" };
+  const BACK: Receipt = { succeeded: true, block: 9n, fee: 1n, returned: { value: 5n, commitment: 42n, to: "0x0a" } };
+  const steps = [{ purpose: "allow", call: CALL }, { purpose: "unwrap", call: CALL }] as const;
+  const record = (saved: SentTransaction[]) => saved.map(({ purpose, outcome }) => [purpose, outcome]);
+
+  it("lets the router take exactly the deposit first, and only when it may not already", async () => {
+    for (const [allowance, sends] of [[CALL, ["allow", "deposit"]], [undefined, ["deposit"]]] as const) {
+      const prepareAllowance = vi.fn<DepositChain["prepareAllowance"]>(() => Promise.resolve(allowance));
+      const prepareDeposit = vi.fn<DepositChain["prepareDeposit"]>(() => Promise.resolve({ call: CALL, note: SHARES }));
+      const { deposits, disk } = setup({ prepareAllowance, prepareDeposit });
+      await deposits.deposit(5n, USDT);
+      expect(deposits.state.problem).toBeUndefined();
+      expect([prepareAllowance.mock.calls, prepareDeposit.mock.calls]).toEqual([[[5n, USDT]], [[5n, USDT]]]);
+      expect(disk.saved.map(({ purpose }) => purpose)).toEqual(sends);
+    }
+  });
+
+  it("after a lost answer to the first step, goes on to the deposit the user asked for", async () => {
+    const waiting: SentTransaction = { purpose: "allow", raw: "0xaa", hash: "0xbb", nonce: 1, sentAt: 2 };
+    const { deposits, disk } = setup({ receipt: () => Promise.resolve(DONE) }, [waiting]);
+    await deposits.deposit(5n, USDT);
+    expect(record(disk.saved)).toEqual([["allow", "succeeded"], ["deposit", "succeeded"]]);
+  });
+
+  it("takes a deposit back as USDT, and remembers which transaction paid it out", async () => {
+    const prepareUnwrap = vi.fn<DepositChain["prepareUnwrap"]>(() => Promise.resolve([...steps]));
+    const { deposits, disk } = setup({ prepareUnwrap, receipt: (hash) => Promise.resolve(hash === "0xbb01" ? BACK : DONE) }, [made]);
+    await deposits.takeBack("0xd1");
+    expect(deposits.state.problem).toBeUndefined();
+    expect(prepareUnwrap.mock.calls).toEqual([[USDT]]);
+    expect(record(disk.saved).slice(1)).toEqual([["take-back", "succeeded"], ["allow", "succeeded"], ["unwrap", "succeeded"]]);
+    expect(disk.saved.at(-1)).toMatchObject({ unwraps: "0xd1" });
+  });
+
+  it("asks again when a server a block behind does not see the shares yet", async () => {
+    let asked = 0;
+    const prepareUnwrap = vi.fn<DepositChain["prepareUnwrap"]>(() => Promise.resolve(++asked < 3 ? [] : [...steps]));
+    const { deposits, disk } = setup({ prepareUnwrap, receipt: (hash) => Promise.resolve(hash === "0xbb01" ? BACK : DONE) }, [made]);
+    await deposits.takeBack("0xd1");
+    expect(record(disk.saved).at(-1)).toEqual(["unwrap", "succeeded"]);
+    // It does not wait for ever: what is left is seen, and can be finished, when the account is read.
+    prepareUnwrap.mockClear().mockResolvedValue([]);
+    const other = setup({ prepareUnwrap, receipt: () => Promise.resolve(BACK) }, [made]);
+    await other.deposits.takeBack("0xd1");
+    expect(other.deposits.state).toMatchObject({ problem: undefined, working: undefined });
+    expect(prepareUnwrap.mock.calls.length).toBeLessThan(10);
+  });
+
+  it("does not say the money is still in the pool when only the last step failed, and can finish it later", async () => {
+    let answers = false;
+    const prepareUnwrap = vi.fn<DepositChain["prepareUnwrap"]>(() => (answers ? Promise.resolve([...steps]) : Promise.reject(new Error("no answer"))));
+    const { deposits, disk } = setup({ prepareUnwrap, receipt: (hash) => Promise.resolve(hash === "0xbb01" ? BACK : DONE) }, [
+      made,
+      // Another deposit was taken back before, whole. This one is what is left to finish.
+      { purpose: "take-back", raw: "0x2", hash: "0xb2", nonce: 1, sentAt: 2, takesBack: "0xd2", tokenId: USDT, outcome: "succeeded" },
+      { purpose: "unwrap", raw: "0x3", hash: "0xb3", nonce: 2, sentAt: 3, unwraps: "0xd2", tokenId: USDT, outcome: "succeeded" },
+    ]);
+    await deposits.takeBack("0xd1");
+    expect(deposits.state).toMatchObject({ problem: "unreachable", task: "unwrap" });
+    expect(record(disk.saved).at(-1)).toEqual(["take-back", "succeeded"]);
+    answers = true;
+    await deposits.unwrap(USDT);
+    expect(deposits.state).toMatchObject({ problem: undefined, task: "unwrap" });
+    expect(disk.saved.at(-1)).toMatchObject({ purpose: "unwrap", unwraps: "0xd1", outcome: "succeeded" });
+  });
+
+  it("has nothing to turn back for the chain's own coin", async () => {
+    const prepareUnwrap = vi.fn<DepositChain["prepareUnwrap"]>();
+    const { deposits, disk } = setup({ prepareUnwrap, receipt: () => Promise.resolve(BACK) }, [{ ...made, note: NOTE }]);
+    await deposits.takeBack("0xd1");
+    expect(prepareUnwrap).not.toHaveBeenCalled();
+    expect(deposits.state).toMatchObject({ problem: undefined, task: "take-back" });
+    expect(disk.saved).toHaveLength(2);
+  });
+
+  it("sends USDT itself to an address, and accepts no receipt for another coin", async () => {
+    const TO = "0x00000000000000000000000000000000000000CD";
+    const offer = { call: { to: "0x55", data: "0xa9", value: 0n }, to: TO, amount: 5n, tokenId: USDT, maxFee: 1n, leaves: 0n, runsCode: false } as const;
+    for (const [tokenId, problem] of [[USDT, undefined], [undefined, "mismatch"]] as const) {
+      const priceSend = vi.fn<DepositChain["priceSend"]>(() => Promise.resolve(offer));
+      const receipt: Receipt = { succeeded: true, block: 9n, fee: 1n, paid: { to: TO, value: 5n, ...(tokenId && { tokenId }) } };
+      const { deposits, disk } = setup({ priceSend, receipt: () => Promise.resolve(receipt) });
+      await deposits.priceSend(TO, 5n, USDT);
+      expect(priceSend.mock.calls).toEqual([[TO, 5n, USDT]]);
+      await deposits.send();
+      expect(deposits.state.problem).toBe(problem);
+      // It is a call, which can fail, so without its receipt nobody could tell: it is not marked as plain.
+      expect(disk.saved[0]?.sends).toEqual({ to: TO, value: "0x5", tokenId: USDT });
+    }
+  });
+
+  it("goes on when the chain no longer keeps the receipt of a step that moved nothing", async () => {
+    const gone = { receipt: () => Promise.resolve(undefined), minedIn: () => Promise.resolve(7n), settledNonce: () => Promise.resolve(4) };
+    const open = (purpose: "allow" | "unwrap"): SentTransaction => ({ purpose, raw: "0x1", hash: "0xb1", nonce: 3, sentAt: 1, tokenId: USDT });
+    const allowed = setup(gone, [open("allow")]);
+    await allowed.deposits.settle();
+    expect(allowed.deposits.open).toBeUndefined();
+    expect(allowed.deposits.state.problem).toBeUndefined();
+    // Whether the shares were turned into USDT shows in whether any are left.
+    for (const [left, outcome] of [[[], "succeeded"], [[...steps], "reverted"]] as const) {
+      const { deposits, disk } = setup({ ...gone, prepareUnwrap: () => Promise.resolve([...left]) }, [open("unwrap")]);
+      await deposits.load();
+      await deposits.settle();
+      expect(disk.saved[0]?.outcome).toBe(outcome);
+      expect(deposits.state.task).toBe("unwrap");
+    }
+  });
+
+  it("keeps back enough for the network fees of every step there and back", () => {
+    const account = { maxFeePerGas: 1n };
+    // Measured on a copy of BNB Chain: 46,206 to allow, 1,103,319 estimated for the deposit, 553,595 to take it back, 299,802 to turn it into USDT.
+    expect(feeReserve(account, true, USDT)).toBeGreaterThan((46_206n + 1_103_319n + 553_595n + 299_802n) * 12n / 10n);
+    expect(feeReserve(account, true, USDT)).toBeGreaterThan(feeReserve(account, true, NATIVE));
+    expect(feeReserve(account, false, USDT) - feeReserve(account, true, USDT)).toBe(873_000n);
+  });
+
+  const [bnb, usdt] = BSC.coins;
+  if (!usdt) throw new Error("no USDT");
+
+  it("says how much of each coin can go in, with the fees kept back in the chain's own coin", () => {
+    const facts = { balance: 0n, minimum: 1_000n, tokens: [], maxFeePerGas: 1n, block: 1n, readAt: 0 };
+    const fees = feeReserve(facts, true, NATIVE);
+    expect(roomFor({ ...facts, balance: fees + 999n }, bnb, true)).toEqual({ least: 1_000n, most: 999n, fees, missing: 1n, missingFees: 0n, ready: false });
+    // What the screen asks for is enough when exactly that arrives.
+    expect(roomFor({ ...facts, balance: fees + 1_000n }, bnb, true)).toMatchObject({ most: 1_000n, missing: 0n, ready: true });
+    expect(roomFor(facts, bnb, true)).toMatchObject({ most: 0n, missing: fees + 1_000n, missingFees: 0n, ready: false });
+    // Something is there, but it does not even cover the fees.
+    expect(roomFor({ ...facts, balance: 5n }, bnb, true)).toMatchObject({ most: 0n, missing: fees + 995n, ready: false });
+
+    const dearer = feeReserve(facts, true, USDT);
+    const token = { tokenId: USDT, balance: 25n, minimum: 10n, loose: 0n };
+    const held = { ...facts, balance: dearer, tokens: [token] };
+    expect(roomFor(held, usdt, true)).toEqual({ least: 10n, most: 25n, fees: dearer, missing: 0n, missingFees: 0n, ready: true });
+    expect(roomFor({ ...held, balance: dearer - 7n }, usdt, true)).toMatchObject({ most: 25n, missing: 0n, missingFees: 7n, ready: false });
+    expect(roomFor({ ...held, tokens: [{ ...token, balance: 9n }] }, usdt, true)).toMatchObject({ most: 9n, missing: 1n, ready: false });
+    // The pool can stop taking a coin, and then there is no least.
+    expect(roomFor({ ...held, tokens: [{ tokenId: USDT, balance: 25n, loose: 0n }] }, usdt, true)).toEqual({ most: 25n, fees: dearer, missing: 0n, missingFees: 0n, ready: false });
+  });
+
+  it("is ready for what somebody wants to pay only when that much is there, and the pool's least still counts", () => {
+    const facts = { balance: 0n, minimum: 1_000n, tokens: [], maxFeePerGas: 1n, block: 1n, readAt: 0 };
+    const fees = feeReserve(facts, true, NATIVE);
+    expect(roomFor({ ...facts, balance: fees + 1_000n }, bnb, true, 1_500n)).toMatchObject({ least: 1_000n, most: 1_000n, missing: 500n, ready: false });
+    expect(roomFor({ ...facts, balance: fees + 1_500n }, bnb, true, 1_500n)).toMatchObject({ missing: 0n, ready: true });
+    expect(roomFor({ ...facts, balance: fees }, bnb, true, 10n)).toMatchObject({ missing: 1_000n, ready: false });
+    const held = { ...facts, balance: feeReserve(facts, true, USDT), tokens: [{ tokenId: USDT, balance: 25n, minimum: 10n, loose: 0n }] };
+    expect(roomFor(held, usdt, true, 26n)).toMatchObject({ least: 10n, most: 25n, missing: 1n, ready: false });
+    expect(roomFor(held, usdt, true, 25n)).toMatchObject({ missing: 0n, ready: true });
   });
 });
 
@@ -390,7 +552,7 @@ describe("a receipt the chain's server no longer keeps", () => {
   it("is not needed again: it is kept with the record, and shown without the tunnel", async () => {
     const receipt = vi.fn<DepositChain["receipt"]>(() => Promise.resolve(DONE));
     const { deposits, chain, journal, options } = setup({ receipt });
-    await deposits.deposit(5n);
+    await deposits.deposit(5n, NATIVE);
     receipt.mockClear();
     const later = new Deposits(chain, journal, options);
     await later.load();

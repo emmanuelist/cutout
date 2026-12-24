@@ -9,12 +9,10 @@ type Props = {
   open: boolean;
   /** Something is being sent, so nothing else starts. */
   busy: boolean;
-  /** This device shows no money in the pool, so finding it is the next thing to do. */
-  first: boolean;
 };
 
 /** Finds money in the pool that the recovery phrase can open, deposited here or anywhere else. */
-export function FindNotes({ recovery, open, busy, first }: Props) {
+export function FindNotes({ recovery, open, busy }: Props) {
   const { network, say } = useNetwork();
   const { working, problem, last } = useSyncExternalStore(recovery.subscribe, () => recovery.state);
   if (working) {
@@ -33,6 +31,7 @@ export function FindNotes({ recovery, open, busy, first }: Props) {
     );
   }
   const found = last?.found.length ?? 0;
+  const unknown = last?.unknown ?? [];
   return (
     <div className="find">
       <div role="status" className="progress">
@@ -52,14 +51,26 @@ export function FindNotes({ recovery, open, busy, first }: Props) {
           <p>
             {found > 0
               ? `${String(found)} ${found === 1 ? "note" : "notes"} in the pool, found with this phrase.`
-              : "Nothing in the pool for this phrase."}{" "}
+              : unknown.length === 0 && "Nothing in the pool for this phrase."}{" "}
             Searched up to block {count(BigInt(last.upTo))}; anything newer shows up next time.
           </p>
+        )}
+        {!problem && unknown.length > 0 && (
+          <>
+            <p>This phrase also has money in the pool in a token that Cutout cannot show or move. It stays where it is:</p>
+            <ul className="links">
+              {unknown.map((token) => (
+                <li key={token} className="value">
+                  {token}
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </div>
       {open && !busy && (
         <div className="actions">
-          <button type="button" className={first && !last ? undefined : "quiet"} onClick={() => void recovery.find()}>
+          <button type="button" className="quiet" onClick={() => void recovery.find()}>
             {last ? "Search again" : "Find money from this phrase"}
           </button>
         </div>

@@ -9,9 +9,12 @@ import type { Proven } from "./withdraw";
 export type Withdrawn = {
   hash: Hex;
   block: Hex;
-  /** Everything that left the pool. */
+  /** Everything that left the pool, as the pool counts it. */
   total: Hex;
-  /** From the relay contract's own event in the same transaction, when it could still be read. */
+  /**
+   * From the relay contract's own event in the same transaction, when it could still be read. What was
+   * received is in the coin itself, and the fee as the pool counts it.
+   */
   paid?: { to: Hex; received: Hex; fee: Hex };
 };
 
@@ -30,7 +33,11 @@ export type Withdrawal = {
   recipient: Hex;
   /** Set when this paid another wallet's link, and the money stayed in the pool. */
   pays?: { paymentId: Hex; commitment: Hex };
+  /** Set when this only made this wallet known to the pool. It pays nothing out, and names its own address. */
+  registers?: true;
+  /** What had to arrive, in the coin itself. */
   amount: Hex;
+  /** As the pool counts it. */
   fee: Hex;
   change: PendingNote;
   sentAt: number;
@@ -45,11 +52,17 @@ export type Withdrawal = {
 export type Spend = { nullifier: bigint; outputs: readonly bigint[]; withdrawn: Withdrawn };
 /** The relayer's signed price, already checked against what we asked for. */
 export type Price = { fee: bigint; total: bigint; prove(): Promise<Proven>; relay(proven: Proven): Promise<void> };
+/** "Units" are what the pool counts: shares, when it holds the coin in a lending vault. */
 export type Prepared = {
-  /** The pool has never seen this wallet, so the relayer registers it on the way and its own address shows. */
+  /** The pool has never seen this wallet. Its first transaction makes it known, and can do nothing else. */
   registers: boolean;
-  estimate(amount: bigint, recipient: Target): Promise<bigint>;
-  price(amount: bigint, recipient: Target): Promise<Price>;
+  /** What must leave the pool, beside the fee, for this much of the coin to arrive. */
+  unitsFor(amount: bigint): bigint;
+  /** What is sure to arrive when this much leaves the pool. */
+  arrives(units: bigint): bigint;
+  estimate(units: bigint, recipient: Target): Promise<bigint>;
+  /** `amount` is the least of the coin that must arrive. */
+  price(units: bigint, recipient: Target, amount: bigint): Promise<Price>;
   /** Whether the pool's contracts would still accept a proof made from this. */
   current(): Promise<boolean>;
 };
@@ -74,7 +87,7 @@ export class NotApproved extends Error {
 export class AlreadyPaid extends Error {
   override name = "AlreadyPaid";
 }
-/** Only a withdrawal can register a key on the way. */
+/** The pool does not know this wallet's key, and this relayer cannot register it. */
 export class Unregistered extends Error {
   override name = "Unregistered";
 }
@@ -100,7 +113,7 @@ export type WithdrawProblem =
   | "already-paid"
   | "own-link"
   | "link-expired"
-  /** The pool does not know this wallet's key yet, and only a withdrawal can register it on the way. */
+  /** The pool does not know this wallet's key yet, and only its own address can register it here. */
   | "unregistered"
   | "fee-rose"
   | "unsaved"
@@ -113,7 +126,18 @@ export type WithdrawProblem =
   | "lapsed"
   | "replaced";
 
-export type Offer = { deposit: Hex; note: PendingNote; amount: bigint; recipient: Target; maxFee: bigint; registers: boolean };
+export type Offer = {
+  deposit: Hex;
+  note: PendingNote;
+  /** What arrives, in the coin itself. */
+  amount: bigint;
+  /** What leaves the pool for it, beside the fee. */
+  units: bigint;
+  recipient: Target;
+  maxFee: bigint;
+  /** Only makes this wallet known to the pool: nothing is paid out, and the recipient is its own address. */
+  registers: boolean;
+};
 
 export type WithdrawalsState = {
   loaded: boolean;
@@ -214,10 +238,17 @@ export class Withdrawals {
       const prepared = await before(this.#prepare(note));
       this.#step("price");
       const held = BigInt(note.value);
-      const maxFee = withRoom(await before(prepared.estimate(amount === "all" ? held : amount, recipient)));
-      const asked = amount === "all" ? held - maxFee : amount;
-      if (asked <= 0n || asked + maxFee > held) throw new Stop("too-much");
-      this.#set({ offer: { deposit: hash, note, amount: asked, recipient, maxFee, registers: prepared.registers } });
+      if (prepared.registers) {
+        const maxFee = withRoom(await before(prepared.estimate(0n, note.ownerAddress)));
+        if (maxFee > held) throw new Stop("too-much");
+        this.#set({ offer: { deposit: hash, note, amount: 0n, units: 0n, recipient: note.ownerAddress, maxFee, registers: true } });
+        return;
+      }
+      const maxFee = withRoom(await before(prepared.estimate(amount === "all" ? held : prepared.unitsFor(amount), recipient)));
+      const units = amount === "all" ? held - maxFee : prepared.unitsFor(amount);
+      const arriving = amount === "all" ? prepared.arrives(units) : amount;
+      if (arriving <= 0n || units + maxFee > held) throw new Stop("too-much");
+      this.#set({ offer: { deposit: hash, note, amount: arriving, units, recipient, maxFee, registers: false } });
     });
   }
 
@@ -227,10 +258,10 @@ export class Withdrawals {
 
   /** Sends what was offered, for no more than the fee that was shown. */
   async confirm(): Promise<void> {
-    const { offer } = this.#state;
+    const { offer, paying } = this.#state;
     if (!offer) return;
-    const { deposit, note, amount, recipient, maxFee } = offer;
-    await this.#run(deposit, isLink(recipient), async () => {
+    const { deposit, note, amount, units, recipient, maxFee, registers } = offer;
+    await this.#run(deposit, paying, async () => {
       // The other tab may have spent it since the offer was made.
       if (this.#state.withdrawals.some((one) => one.spends === note.commitment && (unsettled(one) || one.outcome === "succeeded"))) {
         throw new Stop("other-tab");
@@ -240,10 +271,10 @@ export class Withdrawals {
       if (!prepared || !(await before(prepared.current()))) prepared = await before(this.#prepare(note));
       this.#step("price");
       const { block, time } = await before(this.#chain.head());
-      const price = await before(prepared.price(amount, recipient));
+      const price = await before(prepared.price(units, recipient, amount));
       if (price.fee > maxFee) {
         const higher = withRoom(price.fee);
-        if (amount + higher > BigInt(note.value)) throw new Stop("too-much");
+        if (units + higher > BigInt(note.value)) throw new Stop("too-much");
         this.#set({ offer: { ...offer, maxFee: higher } });
         throw new Stop("fee-rose");
       }
@@ -255,6 +286,7 @@ export class Withdrawals {
         nullifier: proven.nullifier,
         recipient: isLink(recipient) ? recipient.noteAddressHash : recipient,
         ...(isLink(recipient) && proven.paid && { pays: { paymentId: recipient.paymentId, commitment: proven.paid } }),
+        ...(registers && { registers }),
         amount: hex(amount),
         fee: hex(price.fee),
         change: proven.change,

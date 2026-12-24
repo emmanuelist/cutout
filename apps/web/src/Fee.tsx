@@ -1,14 +1,20 @@
+import type { Hex } from "viem";
 import { count, roundWei } from "./format";
-import { useNetwork } from "./network";
+import { useMoney } from "./money";
+import { unitWhole } from "./Unit";
+import { NATIVE } from "./wallet/networks";
 
-/** A fee, rounded for reading, with the exact amount in wei beside it. */
-export function Fee({ wei }: { wei: bigint }) {
-  const { amount: eth } = useNetwork();
-  const shown = roundWei(wei);
-  if (shown === wei) return <>{eth(wei)}</>;
+/** A fee, rounded for reading, with the exact amount beside it. One taken from the pool may be in shares. */
+export function Fee({ wei, of = NATIVE }: { wei: bigint; of?: Hex }) {
+  const { coin, worth, amount, shares } = useMoney();
+  const inShares = coin(of)?.vault !== undefined;
+  const fee = worth(wei, of);
+  if (fee === undefined) return unitWhole(shares(wei, of));
+  const shown = roundWei(fee);
+  if (shown === wei) return unitWhole(amount(wei, of));
   return (
     <>
-      about {eth(shown)} <small className="exact">exactly {count(wei)}&nbsp;wei</small>
+      about {unitWhole(amount(shown, of))} <small className="exact">exactly {inShares ? unitWhole(shares(wei, of)) : <>{count(wei)}&nbsp;wei</>}</small>
     </>
   );
 }

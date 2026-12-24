@@ -10,8 +10,9 @@ import {
   type NoteEvent,
   type PendingNote,
 } from "../sdk";
+import { coinOf } from "./coins";
 import { openPayments, type LinkSecrets } from "./linkSecrets";
-import { NATIVE } from "./networks";
+import type { Network } from "./networks";
 
 type Address = `0x${string}`;
 const BATCH = 200;
@@ -31,14 +32,27 @@ export type Found = {
 };
 
 /** What a search found, and how far the pool's record went. Nothing in it was asked about. */
-export type Search = { found: Found[]; spent: number; upTo: Hex };
+export type Search = {
+  found: Found[];
+  spent: number;
+  upTo: Hex;
+  /** Tokens this phrase has money in that this app cannot handle. It is never shown as another coin. */
+  unknown?: Hex[];
+};
 
 /**
  * Tries the wallet's viewing key, and every link it can have made, on every note the pool has
  * published, and keeps those it opens that are still unspent. The whole list is the same for everyone, so getting it shows nothing.
  * A note counts only if the pool's history holds it; a spent or taken-back note is left out.
  */
-export async function search(events: NoteEvent[], history: History, keys: Keys, owner: Address, links?: LinkSecrets): Promise<Search> {
+export async function search(
+  events: NoteEvent[],
+  history: History,
+  keys: Keys,
+  owner: Address,
+  network: Pick<Network, "coins">,
+  links?: LinkSecrets,
+): Promise<Search> {
   const hashService = await PoseidonHashService.create();
   const cryptoService = new CryptoService();
   const notes = new NoteComputationService({ hashService, cryptoService });
@@ -61,6 +75,7 @@ export async function search(events: NoteEvent[], history: History, keys: Keys, 
   const owned = fields.toField(owner);
   const found: Found[] = [];
   const seen = new Set<bigint>();
+  const unknown = new Set<Hex>();
   let spent = 0;
   const isSpent = (commitment: Hex) =>
     takenBack.has(BigInt(commitment)) || spentNullifiers.has(BigInt(notes.computeNullifier(keys.privateNullifyingKey, commitment)));
@@ -79,15 +94,14 @@ export async function search(events: NoteEvent[], history: History, keys: Keys, 
       spent++;
       continue;
     }
-    const tokenId = BigInt(discovered.tokenId) === BigInt(NATIVE) ? NATIVE : discovered.tokenId;
     const noteAddressHash = notes.computeNoteAddressHash(owned, discovered.noteSecret);
-    const rebuilt = notes.computeFullCommitment({
-      noteAddressHash,
-      value: discovered.value,
-      tokenId: fields.toTokenIdField(tokenId),
-      label: discovered.label,
-    });
-    if (BigInt(rebuilt) !== commitment) continue;
+    const { value, tokenId: token, label } = discovered;
+    if (BigInt(notes.computeFullCommitment({ noteAddressHash, value, tokenId: token, label })) !== commitment) continue;
+    const coin = coinOf(network, token);
+    if (!coin) {
+      unknown.add(`0x${BigInt(token).toString(16).padStart(40, "0")}`);
+      continue;
+    }
     found.push({
       hash: where.hash,
       kind: where.kind,
@@ -97,9 +111,9 @@ export async function search(events: NoteEvent[], history: History, keys: Keys, 
         noteAddressHash,
         commitment: discovered.commitment,
         // Written as Cutout writes its own notes, without padding.
-        value: `0x${BigInt(discovered.value).toString(16)}`,
-        tokenId,
-        label: discovered.label,
+        value: `0x${BigInt(value).toString(16)}`,
+        tokenId: coin.tokenId,
+        label,
         status: NoteStatus.PENDING,
         ownerAddress: owner,
         noteSecret: discovered.noteSecret,
@@ -107,7 +121,7 @@ export async function search(events: NoteEvent[], history: History, keys: Keys, 
       },
     });
   }
-  for (const { note } of links ? openPayments(events, links, links.used(events)) : []) {
+  for (const { note } of links ? openPayments(events, links, links.used(events), network) : []) {
     const commitment = BigInt(note.commitment);
     const where = made.get(commitment);
     if (!where || seen.has(commitment)) continue;
@@ -115,7 +129,7 @@ export async function search(events: NoteEvent[], history: History, keys: Keys, 
     if (isSpent(note.commitment)) spent++;
     else found.push({ hash: where.hash, kind: "payment", block: where.block, at: Date.parse(where.at), note });
   }
-  return { found: found.sort((a, b) => a.at - b.at), spent, upTo: history.snapshotBlockNumber };
+  return { found: found.sort((a, b) => a.at - b.at), spent, upTo: history.snapshotBlockNumber, ...(unknown.size > 0 && { unknown: [...unknown] }) };
 }
 
 export type RecoverySources = {
@@ -127,6 +141,7 @@ export type RecoverySources = {
   keys(): Promise<Keys>;
   links(): Promise<LinkSecrets>;
   owner: Address;
+  network: Pick<Network, "coins">;
 };
 export type RecoveryJournal = { read(): Promise<Search | null>; write(search: Search): Promise<void> };
 
@@ -185,7 +200,8 @@ export class Recovery {
         this.#set({ working: { step: "notes", startedAt, parts: { done, of } } });
       });
       step("scanning");
-      const result = await search(events, history, await this.#sources.keys(), this.#sources.owner, await this.#sources.links());
+      const { owner, network } = this.#sources;
+      const result = await search(events, history, await this.#sources.keys(), owner, network, await this.#sources.links());
       this.#set({ last: result });
       try {
         await this.#journal.write(result);

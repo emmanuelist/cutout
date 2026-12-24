@@ -1,11 +1,19 @@
 import type { Hex } from "viem";
 import type { NoteEvent, PendingNote } from "../sdk";
 import { openPayments, unusedIndex, type LinkSecrets } from "./linkSecrets";
-import type { Network } from "./networks";
+import { NATIVE, NETWORKS, type Network } from "./networks";
 import type { PaymentLink } from "./paymentLink";
 
 /** One link this wallet made. Its secrets come from the phrase and its number, so they are not kept. */
-export type MadeLink = { index: number; amount: Hex; createdAt: number; /** In seconds. */ expiresAt: number };
+export type MadeLink = {
+  index: number;
+  /** The coin it asks for. Unset for the chain's own, as in every link made before there was a choice. */
+  tokenId?: Hex;
+  amount: Hex;
+  createdAt: number;
+  /** In seconds. */
+  expiresAt: number;
+};
 /** Money that arrived through a link, in a note only this wallet can spend. */
 export type Received = { index: number; hash: Hex; block: Hex; note: PendingNote };
 export type LinksSaved = {
@@ -112,7 +120,7 @@ export class Links {
   }
 
   /** Undefined when it could not be kept, because money paid to a forgotten link would be hard to find. */
-  async make(amount: bigint): Promise<PaymentLink | undefined> {
+  async make(amount: bigint, tokenId: Hex): Promise<PaymentLink | undefined> {
     this.#set({ problem: undefined });
     let before = this.#state.made;
     try {
@@ -125,7 +133,8 @@ export class Links {
         this.#set({ problem: "too-many" });
         return undefined;
       }
-      this.#set({ made: [...this.#state.made, { index, amount: hex(amount), createdAt: now, expiresAt: Math.floor(now / 1000) + LASTS_S }] });
+      const link: MadeLink = { index, ...(tokenId !== NATIVE && { tokenId }), amount: hex(amount), createdAt: now, expiresAt: Math.floor(now / 1000) + LASTS_S };
+      this.#set({ made: [...this.#state.made, link] });
       await this.#save();
       return await this.linkOf(index);
     } catch {
@@ -139,7 +148,8 @@ export class Links {
     const made = this.#state.made.find((one) => one.index === index);
     if (!made) return undefined;
     const { paymentId, noteAddressHash, paymentPubKey } = (await this.#sources.secrets()).at(index);
-    return { network: this.#network, amount: BigInt(made.amount), paymentId, noteAddressHash, paymentPubKey, expiresAt: made.expiresAt };
+    const { amount, tokenId = NATIVE, expiresAt } = made;
+    return { network: this.#network, tokenId, amount: BigInt(amount), paymentId, noteAddressHash, paymentPubKey, expiresAt };
   }
 
   /** Whether this phrase made the link, on this device or another. */
@@ -190,7 +200,7 @@ export class Links {
     const secrets = await this.#sources.secrets();
     const known = new Set(this.#state.received.map(({ note }) => BigInt(note.commitment)));
     const fresh: Received[] = [];
-    for (const { index, note, txHash } of openPayments(events, secrets, this.#state.made.map((one) => one.index))) {
+    for (const { index, note, txHash } of openPayments(events, secrets, this.#state.made.map((one) => one.index), NETWORKS[this.#network])) {
       const commitment = BigInt(note.commitment);
       const where = recorded.get(commitment);
       if (!where || where.hash.toLowerCase() !== txHash.toLowerCase() || known.has(commitment)) continue;

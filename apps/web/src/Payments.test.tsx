@@ -10,7 +10,11 @@ import { Approvals } from "./wallet/approvals";
 import type { Deposits, DepositsState } from "./wallet/deposits";
 import { Links, type LinksSaved, type LinkSources, type Published } from "./wallet/links";
 import { linkSecrets } from "./wallet/linkSecrets";
-import { SEPOLIA } from "./wallet/networks";
+import { RatesProvider } from "./money";
+import { worth } from "./wallet/coins";
+import { BSC, NATIVE, SEPOLIA, type Network } from "./wallet/networks";
+import { Rates } from "./wallet/rates";
+import { RATE, USDT } from "./wallet/usdt.fixture";
 import { payer } from "./wallet/paid.fixture";
 import { linkCode, linkFor, readLink, type PaymentLink } from "./wallet/paymentLink";
 import { Recovery } from "./wallet/recovery";
@@ -23,6 +27,7 @@ const ACCOUNT = mnemonicToAccount("test test test test test test test test test 
 const secrets = linkSecrets(ACCOUNT, SEPOLIA.id);
 const LINK: PaymentLink = {
   network: "sepolia",
+  tokenId: NATIVE,
   amount: 300_000_000_000_000n,
   paymentId: `0x${"0a".repeat(32)}`,
   noteAddressHash: `0x${"1b".repeat(32)}`,
@@ -43,13 +48,16 @@ const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("butto
 const type = (label: RegExp, value: string) => {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 };
+/** The step's buttons that look like the next thing to press. The ledger's never do (base.css). */
+const leads = () => [...document.querySelectorAll(".step button:not(.quiet)")].map((one) => one.textContent);
 
 afterEach(() => {
   cleanup();
   openedLink.clear();
 });
 
-const note = (commitment: string, value: bigint) => ({ commitment, value: `0x${value.toString(16)}` }) as unknown as PendingNote;
+const note = (commitment: string, value: bigint, tokenId: string = NATIVE) =>
+  ({ commitment, value: `0x${value.toString(16)}`, tokenId, ownerAddress: ACCOUNT.address }) as unknown as PendingNote;
 const deposited = { purpose: "deposit", raw: "0xaa", hash: "0xbb", nonce: 1, sentAt: 1, note: note("0x1", 1_000_000_000_000_000n), outcome: "succeeded" } as const;
 const HOLDS = {
   transactions: [deposited],
@@ -66,20 +74,23 @@ type Setup = {
   saved?: Withdrawal[];
   links?: LinksSaved;
   sources?: Partial<LinkSources>;
+  network?: Network;
 };
 
-/** An open wallet on Sepolia, with a relayer that charges 0.00001 and a pool that records at once. */
-function flow({ deposits = {}, phase = "open", approved = true, prepared = {}, price = {}, saved = [], links, sources = {} }: Setup = {}) {
+const same = (amount: bigint) => amount;
+
+/** An open wallet, on Sepolia unless told otherwise, with a relayer that charges 0.00001 and a pool that records at once. */
+function flow({ deposits = {}, phase = "open", approved = true, prepared = {}, price = {}, saved = [], links, sources = {}, network = SEPOLIA }: Setup = {}) {
   const register = vi.fn(() => Promise.resolve());
   const dismiss = vi.fn();
   const settle = vi.fn(() => Promise.resolve());
   const takeBack = vi.fn();
   const onNetwork = vi.fn();
   const spends: Spend[] = [];
-  const priced = vi.fn((amount: bigint): Promise<Price> =>
+  const priced = vi.fn<Prepared["price"]>((units): Promise<Price> =>
     Promise.resolve({
       fee: 10_000_000_000_000n,
-      total: amount,
+      total: units,
       prove: () => Promise.resolve({ nullifier: "0x77", change: note("0x2b", 690_000_000_000_000n), paid: "0x2c" } as unknown as Awaited<ReturnType<Price["prove"]>>),
       relay: () => {
         spends.push({ nullifier: 0x77n, outputs: [0x2bn, 0x2cn], withdrawn: WITHDRAWN });
@@ -92,7 +103,11 @@ function flow({ deposits = {}, phase = "open", approved = true, prepared = {}, p
     {
       reachable: () => true,
       prepare: () =>
-        Promise.resolve({ registers: false, estimate: () => Promise.resolve(10_000_000_000_000n), price: priced, current: () => Promise.resolve(true), ...prepared }),
+        Promise.resolve({
+          registers: false, unitsFor: same, arrives: same, estimate: () => Promise.resolve(10_000_000_000_000n), price: priced, current: () => Promise.resolve(true),
+          // Once the pool knows the wallet, it is known.
+          ...(spends.length > 0 ? { ...prepared, registers: false } : prepared),
+        }),
       head: () => Promise.resolve({ block: 1n, time: 1 }),
       madeLink: () => Promise.resolve(false),
       spendsSince: () => Promise.resolve({ spends, until: 1 }),
@@ -103,18 +118,21 @@ function flow({ deposits = {}, phase = "open", approved = true, prepared = {}, p
   const recent = vi.fn<LinkSources["recent"]>(() => Promise.resolve({ events: [], recorded: new Map(), from: 0n, upTo: 9n, since: 0 }));
   const state: DepositsState = {
     loaded: true,
-    account: { balance: 0n, minimum: 1n, maxFeePerGas: 1_000_000n, block: 9n, readAt: 0 },
+    account: { balance: 0n, minimum: 1n, tokens: [], maxFeePerGas: 1_000_000n, block: 9n, readAt: 0 },
     accountFailed: false, receiptsFailed: false, reading: false, working: undefined, problem: undefined, task: "deposit", offer: undefined, transactions: [], receipts: new Map(),
     ...deposits,
   };
   const nothing = () => Promise.resolve();
   const mine = new Links(
-    "sepolia",
+    network.key,
     { reachable: () => phase === "open", secrets: () => secrets, recent, all: () => Promise.reject(new Error("not asked")), ...sources },
     { read: () => Promise.resolve(links ?? null), write: nothing },
   );
+  const rates = new Rates({ read: () => Promise.resolve(null), write: nothing });
+  rates.learn(USDT.tokenId, RATE);
   render(
-    <NetworkProvider value={SEPOLIA}>
+    <NetworkProvider value={network}>
+      <RatesProvider value={rates}>
       <DepositFlow
         deposits={{ state, subscribe: () => () => undefined, refresh: nothing, load: nothing, settle, register, dismiss, takeBack } as unknown as Deposits}
         approvals={
@@ -123,7 +141,7 @@ function flow({ deposits = {}, phase = "open", approved = true, prepared = {}, p
         withdrawals={withdrawals}
         recovery={
           new Recovery(
-            { reachable: () => true, notes: () => Promise.resolve([]), history: () => Promise.reject(new Error("not asked")), keys: () => Promise.reject(new Error("not asked")), links: () => secrets, owner: ACCOUNT.address },
+            { reachable: () => true, notes: () => Promise.resolve([]), history: () => Promise.reject(new Error("not asked")), keys: () => Promise.reject(new Error("not asked")), links: () => secrets, owner: ACCOUNT.address, network },
             { read: () => Promise.resolve(null), write: nothing },
           )
         }
@@ -132,6 +150,7 @@ function flow({ deposits = {}, phase = "open", approved = true, prepared = {}, p
         via={{ state: { phase } as TunnelState, subscribe: () => () => undefined }}
         onNetwork={onNetwork}
       />
+      </RatesProvider>
     </NetworkProvider>,
   );
   return { register, dismiss, settle, takeBack, onNetwork, priced, recent, withdrawals, links: mine };
@@ -217,6 +236,20 @@ describe("paying a link", () => {
     expect(request().textContent).toMatch(/0\.0003\sBNB/);
     press("Switch to BNB Chain");
     expect(onNetwork).toHaveBeenCalledWith("bsc");
+    cleanup();
+    // With nothing in the pool either, switching still comes before funding this network.
+    flow();
+    expect(leads()).toEqual(["Switch to BNB Chain"]);
+  });
+
+  it("says how much test money is plenty for a bigger link", () => {
+    openWith(LINK);
+    flow();
+    expect(screen.getByText(/0\.002\stest ETH is plenty/)).toBeTruthy();
+    cleanup();
+    openWith({ ...LINK, amount: 10_000_000_000_000_000n });
+    flow();
+    expect(screen.getByText(/0\.011\stest ETH is plenty/)).toBeTruthy();
   });
 
   it("words a problem as a payment, at the request, and leaves the money where it is", async () => {
@@ -252,6 +285,133 @@ describe("paying a link", () => {
   });
 });
 
+describe("paying in USDT", () => {
+  const ASKED = 25n * 10n ** 18n;
+  const asks: PaymentLink = { ...LINK, network: "bsc", tokenId: USDT.tokenId, amount: ASKED };
+  /** Money in the pool on BNB Chain: `units` are shares for USDT, and wei for BNB. */
+  const holds = (units: bigint, tokenId: string) => ({
+    transactions: [{ ...deposited, note: note("0x1", units, tokenId) }],
+    receipts: new Map([["0xbb", { succeeded: true, block: 12n, fee: 1n, deposited: { value: units, commitment: 1n } }]] as const),
+  });
+  const inShares: Partial<Prepared> = {
+    unitsFor: (amount) => (amount * 10n ** 18n) / RATE + 1n,
+    arrives: (units) => worth(USDT, units, RATE),
+    estimate: () => Promise.resolve(22_842_000_000_000_000n),
+  };
+
+  it("pays from a USDT deposit, and says every amount in USDT", async () => {
+    openWith(asks);
+    const { priced } = flow({ network: BSC, deposits: holds(30n * 10n ** 18n, USDT.tokenId), prepared: inShares });
+    expect(request().textContent).toMatch(/You were asked for\s*25\sUSDT/);
+    fireEvent.click(await screen.findByRole("button", { name: /^Pay 25\sUSDT$/ }));
+    const review = await screen.findByRole("group", { name: "Check the payment" });
+    expect(review.textContent).toMatch(/They receive25\sUSDT/);
+    // 0.022842 shares and a quarter more, in USDT.
+    expect(review.textContent).toMatch(/at mostabout 0\.029\sUSDT exactly 0\.0285525\sppUSDT/);
+    expect(review.textContent).toMatch(/at least5\.1641\sUSDT/);
+    expect(review.textContent).not.toMatch(/BNB/);
+    fireEvent.click(within(review).getByRole("button", { name: /^Pay 25\sUSDT$/ }));
+    expect(await screen.findByText("You paid this link.")).toBeTruthy();
+    expect(priced).toHaveBeenCalledWith((ASKED * 10n ** 18n) / RATE + 1n, expect.objectContaining({ paymentId: asks.paymentId }), ASKED);
+  });
+
+  it("never offers to pay it out of BNB, however much there is", async () => {
+    openWith(asks);
+    flow({ network: BSC, deposits: holds(30n * 10n ** 18n, NATIVE) });
+    await screen.findByRole("heading", { name: "Approved by 0xbow." });
+    expect(request().textContent).toMatch(/first deposit more than 25\sUSDT/);
+    expect(screen.queryByRole("button", { name: /^Pay / })).toBeNull();
+  });
+
+  it("counts what the shares are worth, not how many there are", async () => {
+    openWith(asks);
+    // Fewer than 25 shares, and worth a little more than 25 USDT.
+    flow({ network: BSC, deposits: holds(24_900_000_000_000_000_000n, USDT.tokenId), prepared: inShares });
+    expect(await screen.findByRole("button", { name: /^Pay 25\sUSDT$/ })).toBeTruthy();
+    cleanup();
+    flow({ network: BSC, deposits: holds(24_800_000_000_000_000_000n, USDT.tokenId), prepared: inShares });
+    await screen.findByRole("heading", { name: "Approved by 0xbow." });
+    expect(request().textContent).toMatch(/the most you have in one is 24\.9594\sUSDT/);
+    expect(screen.queryByRole("button", { name: /^Pay / })).toBeNull();
+  });
+
+  it("offers the link's own coin to somebody with nothing yet, and enough of it", () => {
+    openWith(asks);
+    const usdt = { tokenId: USDT.tokenId, balance: 100n * 10n ** 18n, minimum: 10n ** 19n, loose: 0n };
+    flow({ network: BSC, deposits: { account: { balance: 10n ** 18n, minimum: 1n, tokens: [usdt], maxFeePerGas: 1_000_000n, block: 9n, readAt: 0 } } });
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "USDT" }).checked).toBe(true);
+    // The relayer's fee comes out of it too.
+    expect(screen.getByLabelText<HTMLInputElement>("Amount in USDT").value).toBe("25.5");
+  });
+
+  const here = (balance: bigint) => ({
+    account: { balance: 10n ** 18n, minimum: 1n, tokens: [{ tokenId: USDT.tokenId, balance, minimum: 10n ** 19n, loose: 0n }], maxFeePerGas: 1_000_000n, block: 9n, readAt: 0 },
+  });
+
+  it("turns to the coin of a link that is opened after another coin was picked, and lets that be changed", () => {
+    const chosen = () => screen.getByRole<HTMLInputElement>("radio", { name: "USDT" }).checked;
+    // Too little BNB for a deposit, so it starts with the USDT that is there.
+    flow({ network: BSC, deposits: { account: { ...here(100n * 10n ** 18n).account, minimum: 2n * 10n ** 18n } } });
+    expect(chosen()).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "BNB" }));
+    expect(chosen()).toBe(false);
+    openWith(asks);
+    expect(chosen()).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "BNB" }));
+    expect(chosen()).toBe(false);
+  });
+
+  it("asks for enough to pay the link, less what is there already", () => {
+    openWith(asks);
+    flow({ network: BSC, deposits: here(0n) });
+    expect(screen.getByText(/Send at least 25\.5\sUSDT to the address above/).textContent).toMatch(/that pays the link and the relayer’s fee/);
+    expect(screen.queryByText(/the pool takes/)).toBeNull();
+    cleanup();
+    flow({ network: BSC, deposits: here(12n * 10n ** 18n) });
+    expect(screen.getByText(/Send at least 13\.5\sUSDT more to the address above/)).toBeTruthy();
+    // Depositing what is there could not pay it.
+    expect(screen.queryByRole("button", { name: "Deposit" })).toBeNull();
+    press("Not now");
+    expect(screen.getByRole("button", { name: "Deposit" })).toBeTruthy();
+    cleanup();
+    openWith({ ...asks, amount: 5n * 10n ** 18n });
+    flow({ network: BSC, deposits: here(0n) });
+    expect(screen.getByText(/Send at least 10\sUSDT to the address above/).textContent).toMatch(/the pool takes 10\sUSDT or more/);
+  });
+
+  it("asks for nothing more once a deposit covers the link, or when this wallet made it", async () => {
+    openWith(asks);
+    flow({ network: BSC, approved: false, prepared: inShares, deposits: { ...holds(30n * 10n ** 18n, USDT.tokenId), ...here(0n) } });
+    await screen.findByRole("heading", { name: "Not approved yet." });
+    expect(screen.queryByText(/Send at least/)).toBeNull();
+    cleanup();
+    flow({ network: BSC, prepared: inShares, deposits: { ...holds(11n * 10n ** 18n, USDT.tokenId), ...here(0n) } });
+    await screen.findByRole("heading", { name: "Approved by 0xbow." });
+    expect(screen.getByText(/Send at least 25\.5\sUSDT to the address above/)).toBeTruthy();
+    expect(request().textContent).toMatch(/under “More with this wallet”/);
+    cleanup();
+    const { paymentId, noteAddressHash, paymentPubKey } = (await secrets).at(3);
+    openWith({ ...asks, paymentId, noteAddressHash, paymentPubKey });
+    flow({ network: BSC, deposits: here(0n) });
+    await within(request()).findByRole("heading", { name: "You made this link yourself." });
+    expect(screen.queryByText(/pays the link/)).toBeNull();
+  });
+
+  it("registers a wallet that only ever received before it pays, at the request", async () => {
+    openWith({ ...asks, tokenId: NATIVE, amount: 100_000_000_000_000n });
+    flow({ network: BSC, deposits: holds(300_000_000_000_000n, NATIVE), prepared: { registers: true } });
+    fireEvent.click(await screen.findByRole("button", { name: /^Pay 0\.0001\sBNB$/ }));
+    const review = await within(request()).findByRole("group", { name: "Register this wallet first" });
+    expect(review.textContent).toContain(ACCOUNT.address);
+    expect(review.textContent).not.toContain(linkCode(asks));
+    fireEvent.click(within(review).getByRole("button", { name: "Register this wallet" }));
+    expect(await screen.findByRole("heading", { name: "This wallet is registered." })).toBeTruthy();
+    expect(screen.queryByText("You paid this link.")).toBeNull();
+    // The payment itself comes next.
+    expect(within(request()).getByRole("button", { name: /^Pay 0\.0001\sBNB$/ })).toBeTruthy();
+  });
+});
+
 describe("getting paid", () => {
   const made = { index: 5, amount: "0x110d9316ec000", createdAt: Date.now(), expiresAt: Math.floor(Date.now() / 1000) + 600 } as const;
   const arrived = async (value = 300_000_000_000_000n): Promise<LinksSaved> => {
@@ -269,6 +429,8 @@ describe("getting paid", () => {
     press("Make the link");
     const link = await screen.findByLabelText<HTMLInputElement>("Your payment link");
     expect(readLink(new URL(link.value).hash)).toMatchObject({ ok: { amount: 300_000_000_000_000n, network: "sepolia" } });
+    // Sending it is next, not funding a wallet that needs no money.
+    expect(leads()).toEqual(["Copy the link"]);
     expect(screen.getByText(/Open the tunnel to see whether it was paid/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy the link" })).toBeTruthy();
     expect(recent).not.toHaveBeenCalled();
@@ -320,20 +482,86 @@ describe("getting paid", () => {
     expect(takeBack).toHaveBeenCalledWith("0xf5", undefined, expect.objectContaining({ commitment: "0x5c" }));
   });
 
+  it("asks for USDT on BNB Chain unless BNB is chosen, and the link says which", async () => {
+    flow({ network: BSC, phase: "closed" });
+    press("Make a payment link");
+    type(/Amount to ask for, in USDT/, "25");
+    press("Make the link");
+    const link = await screen.findByLabelText<HTMLInputElement>("Your payment link");
+    expect(readLink(new URL(link.value).hash)).toMatchObject({ ok: { amount: 25n * 10n ** 18n, network: "bsc", tokenId: USDT.tokenId } });
+    expect(screen.getByRole("region", { name: "Payment link" }).textContent).toMatch(/You asked for\s*25\sUSDT/);
+
+    press("Make another link");
+    fireEvent.click(within(screen.getByRole("form", { name: "Make a payment link" })).getByRole("radio", { name: "BNB" }));
+    type(/Amount to ask for, in BNB/, "0.02");
+    press("Make the link");
+    await waitFor(() => {
+      const newest = readLink(new URL(screen.getAllByLabelText<HTMLInputElement>("Your payment link")[0]?.value ?? "").hash);
+      expect(newest).toMatchObject({ ok: { amount: 20_000_000_000_000_000n, tokenId: NATIVE } });
+    });
+  });
+
+  // The payer sends shares worth what was asked at that moment, and this device may know a slightly older rate.
+  it("calls a USDT link paid when its shares are worth what was asked, give or take the interest", async () => {
+    const usdtLink = { ...made, tokenId: USDT.tokenId, amount: "0x15af1d78b58c40000" } as const; // 25 USDT
+    const paidWith = async (units: bigint): Promise<LinksSaved> => {
+      const { noteAddressHash, noteSecret } = (await secrets).at(5);
+      return { made: [usdtLink], received: [{ index: 5, hash: "0xf5", block: "0x15", note: { ...note("0x5c", units, USDT.tokenId), noteAddressHash, noteSecret } }] };
+    };
+    const exact = (25n * 10n ** 18n * 10n ** 18n) / RATE;
+    flow({ network: BSC, links: await paidWith((exact * 99_990n) / 100_000n) });
+    expect(await screen.findByRole("heading", { name: /^24\.9975\sUSDT was paid to you inside the pool\.$/ })).toBeTruthy();
+    expect(screen.queryByText(/asked for\./)).toBeNull();
+    expect(screen.getByText(/^25\sUSDT, paid$/)).toBeTruthy();
+    cleanup();
+    flow({ network: BSC, links: await paidWith(exact / 2n) });
+    expect(await screen.findByText(/paid 12\.5\sUSDT of the 25\sUSDT asked for/)).toBeTruthy();
+    expect(screen.getByText(/^25\sUSDT, but 12\.5\sUSDT was paid$/)).toBeTruthy();
+  });
+
   it("says so when less arrived than was asked for", async () => {
     flow({ links: await arrived(100_000_000_000_000n) });
     expect(await screen.findByText(/0\.0001\stest ETH of the 0\.0003\stest ETH asked for/)).toBeTruthy();
   });
 
-  it("says that a first withdrawal shows this wallet's address, because the relayer registers it", async () => {
-    flow({ links: await arrived(), prepared: { registers: true } });
+  it("registers a new wallet on its own first, without the address the money is meant for, and keeps what was typed", async () => {
+    const { priced } = flow({ links: await arrived(), prepared: { registers: true } });
+    const TO = "0x00000000000000000000000000000000000000cd";
     fireEvent.click(await screen.findByRole("button", { name: "Withdraw privately" }));
-    type(/Send it to/, "0x00000000000000000000000000000000000000cd");
+    type(/Send it to/, TO);
     type(/Amount to arrive/, "0.0001");
     press("See the fee");
-    const review = await screen.findByRole("group", { name: "Check the withdrawal" });
+    const review = await screen.findByRole("group", { name: "Register this wallet first" });
     expect(review.textContent).toContain(ACCOUNT.address);
-    expect(review.textContent).not.toMatch(/your own address never appears/);
+    expect(review.textContent).not.toContain(TO);
+    expect(review.textContent).toMatch(/at mostabout 0\.000013\stest ETH/);
+    expect(screen.queryByRole("button", { name: /^Withdraw 0/ })).toBeNull();
+
+    fireEvent.click(within(review).getByRole("button", { name: "Register this wallet" }));
+    expect(await screen.findByRole("heading", { name: "This wallet is registered." })).toBeTruthy();
+    expect(screen.getByText(/Then go on below\. Waiting longer also makes it harder to connect this step with the next one\.$/)).toBeTruthy();
+    // Nothing of what was typed was in it, and all of it is still there.
+    expect(priced).toHaveBeenLastCalledWith(0n, ACCOUNT.address, 0n);
+    expect(screen.getByLabelText<HTMLInputElement>(/Send it to/).value).toBe(TO);
+    expect(screen.getByLabelText<HTMLInputElement>(/Amount to arrive/).value).toBe("0.0001");
+    const receipt = screen.getByRole("heading", { name: "This wallet was registered." }).closest("section");
+    expect(receipt?.textContent).toContain(ACCOUNT.address);
+    expect(screen.queryByText(/withdrawn privately|left the pool/)).toBeNull();
+
+    press("See the fee");
+    const second = await screen.findByRole("group", { name: "Check the withdrawal" });
+    expect(second.textContent).toContain(TO);
+    expect(second.textContent).toMatch(/your own address never appears/);
+  });
+
+  it("does not warn that a take-back would undo a withdrawal when the wallet was only registered", async () => {
+    const registered = {
+      deposit: "0xf5", spends: "0x5c", nullifier: "0x3", recipient: ACCOUNT.address, registers: true, amount: "0x0", fee: "0x1", change: note("0x5d", 290_000_000_000_000n),
+      sentAt: 1, fromBlock: "0x1", fromTime: 1, outcome: "succeeded", withdrawn: WITHDRAWN,
+    } as const satisfies Withdrawal;
+    flow({ links: await arrived(), approved: false, saved: [registered] });
+    fireEvent.click(await screen.findByRole("button", { name: "Take it out in public" }));
+    expect(screen.queryByText(/undo your private/)).toBeNull();
   });
 
   it("offers to register a wallet that the relayer cannot register", async () => {

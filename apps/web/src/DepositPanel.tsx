@@ -1,15 +1,20 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import type { Hex } from "viem";
+import { formatEther, type Hex } from "viem";
 import { ApprovalStatus } from "./ApprovalStatus";
 import { readAmount } from "./amount";
+import { Choice, CoinChoice } from "./Choice";
+import { CHECKING, problemWords, STEPS, WAITING_FOR } from "./depositWords";
 import { Elapsed } from "./Elapsed";
-import { clock, count } from "./format";
+import { clock, count, roundUp } from "./format";
+import { RatesProvider, useMoney } from "./money";
 import { NetworkProvider, useNetwork } from "./network";
-import { BSC, NETWORKS, type Network } from "./wallet/networks";
+import { settles } from "./wallet/coins";
+import { BSC, NATIVE, NETWORKS, type Coin, type Network } from "./wallet/networks";
+import type { Rates } from "./wallet/rates";
 import { tunnel as appTunnel, type Tunnel } from "./net/tunnel";
 import { useApprovalChecks } from "./useApprovalChecks";
 import type { Approvals, Deposited } from "./wallet/approvals";
-import { feeReserve, type AccountFacts, type Deposits, type Problem, type Receipt, type SentTransaction, type Step, type Task } from "./wallet/deposits";
+import { roomFor, type AccountFacts, type Deposits, type Receipt, type Room } from "./wallet/deposits";
 import type { PendingNote } from "./sdk";
 import type { OpenWallet } from "./wallet/keys";
 import { remaining, type Withdrawals } from "./wallet/withdrawals";
@@ -18,17 +23,20 @@ import { GetPaid } from "./GetPaid";
 import { Journey, LedgerGroup, type Stop } from "./Journey";
 import { Fee } from "./Fee";
 import { openedLink, useOpenedLink } from "./openedLink";
-import { PasteLink, Pay, type Holding } from "./Pay";
+import { PasteLink, Pay } from "./Pay";
+import { covers, useOwnLink, type Holding } from "./paying";
 import { unitWhole } from "./Unit";
 import { Proof } from "./Proof";
 import { NoReceipt, ReceiptSource, type ReceiptRead } from "./NoReceipt";
 import { Send, SentReceipts } from "./Send";
 import { useLinkChecks } from "./useLinkChecks";
 import type { Links } from "./wallet/links";
+import type { PaymentLink } from "./wallet/paymentLink";
 import type { Found, Recovery } from "./wallet/recovery";
 import { Withdraw, WithdrawalReceipts } from "./Withdraw";
 
 type Parts = { deposits: Deposits; approvals: Approvals; withdrawals: Withdrawals; recovery: Recovery; links: Links };
+type Loaded = { parts: Parts; rates: Rates };
 type Props = { wallet: OpenWallet; onLock: () => void; via?: Pick<Tunnel, "state" | "subscribe">; ledger?: ReactNode };
 
 // The choice is kept sealed with the wallet, like everything else this device remembers about it.
@@ -44,7 +52,7 @@ export function DepositPanel({ wallet, onLock, via = appTunnel, ledger }: Props)
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   // One set per network for the life of the page, so switching back finds work where it was left.
-  const [made] = useState(() => new Map<Network["key"], Parts>());
+  const [made] = useState(() => new Map<Network["key"], Loaded>());
   const [, setLoads] = useState(0);
   const loaded = network && made.get(network.key);
   const parts = missing ? "missing" : loaded;
@@ -71,17 +79,20 @@ export function DepositPanel({ wallet, onLock, via = appTunnel, ledger }: Props)
       import("./wallet/networkWithdrawals"),
       import("./wallet/networkRecovery"),
       import("./wallet/networkLinks"),
+      import("./wallet/networkRates"),
     ]).then(
-      ([{ depositsOn }, { approvalsOn }, { withdrawalsOn }, { recoveryOn }, { linksOn }]) => {
+      ([{ depositsOn }, { approvalsOn }, { withdrawalsOn }, { recoveryOn }, { linksOn }, { ratesOf }]) => {
         const approvals = approvalsOn(network);
+        const rates = ratesOf(network, wallet);
+        void rates.load();
         const fresh = {
-          deposits: depositsOn(network, wallet),
+          deposits: depositsOn(network, wallet, rates),
           approvals,
-          withdrawals: withdrawalsOn(network, wallet, approvals),
+          withdrawals: withdrawalsOn(network, wallet, approvals, rates),
           recovery: recoveryOn(network, wallet),
           links: linksOn(network, wallet),
         };
-        made.set(network.key, fresh);
+        made.set(network.key, { parts: fresh, rates });
         if (!left) setLoads((n) => n + 1);
       },
       () => {
@@ -107,9 +118,11 @@ export function DepositPanel({ wallet, onLock, via = appTunnel, ledger }: Props)
   if (network && parts && parts !== "missing") {
     return (
       <NetworkProvider value={network}>
-        <DepositFlow key={network.key} {...parts} address={wallet.address} via={via} onNetwork={choose} onBusy={setBusy} choice={choice} shown={address} ledger={ledger}>
-          <KeepSafe phrase={wallet.phrase} onLock={onLock} />
-        </DepositFlow>
+        <RatesProvider value={parts.rates}>
+          <DepositFlow key={network.key} {...parts.parts} address={wallet.address} via={via} onNetwork={choose} onBusy={setBusy} choice={choice} shown={address} ledger={ledger}>
+            <KeepSafe phrase={wallet.phrase} onLock={onLock} />
+          </DepositFlow>
+        </RatesProvider>
       </NetworkProvider>
     );
   }
@@ -138,32 +151,22 @@ export function DepositPanel({ wallet, onLock, via = appTunnel, ledger }: Props)
 
 type ChoiceProps = { chosen: Network["key"]; disabled: boolean; onChoose: (key: Network["key"]) => void };
 
-/** Real BNB, or free test coins to try it first. Locked while the wallet is at work. */
+/** Real money, or free test coins to try it first. Locked while the wallet is at work. */
 function NetworkChoice({ chosen, disabled, onChoose }: ChoiceProps) {
   const { network } = useNetwork();
   return (
     <>
-      <fieldset className="networks" disabled={disabled}>
-        <legend>Network</legend>
-        {(["bsc", "sepolia"] as const).map((key) => (
-          <label key={key}>
-            <input
-              type="radio"
-              name="network"
-              value={key}
-              checked={chosen === key}
-              onChange={() => {
-                onChoose(key);
-              }}
-            />
-            {NETWORKS[key].testnet ? `${NETWORKS[key].name}, a test network` : NETWORKS[key].name}
-          </label>
-        ))}
-      </fieldset>
+      <Choice
+        legend="Network"
+        options={(["bsc", "sepolia"] as const).map((key) => [key, NETWORKS[key].testnet ? `${NETWORKS[key].name}, a test network` : NETWORKS[key].name])}
+        chosen={chosen}
+        disabled={disabled}
+        onChoose={onChoose}
+      />
       <p>
         {network.testnet
           ? "On Sepolia, a test network. Test ETH is free and worth nothing, so you can try a deposit and a private withdrawal without risking money."
-          : "On BNB Chain, with real BNB. A deposit is public; the private withdrawal is what Cutout hides. To try it for free first, choose Sepolia."}
+          : "On BNB Chain, with real money. A deposit is public; the private withdrawal is what Cutout hides. To try it for free first, choose Sepolia."}
         {disabled && " The network can be changed once nothing is being sent."}
       </p>
     </>
@@ -188,7 +191,8 @@ type FlowProps = Parts & {
 
 /** The deposit itself, for a wallet that is open. The children wait until nothing is being sent. */
 export function DepositFlow({ deposits, approvals, withdrawals, recovery, links, address, via, onNetwork, onBusy, choice, shown, ledger, children }: FlowProps) {
-  const { amount: eth, say } = useNetwork();
+  const { network, say } = useNetwork();
+  const money = useMoney();
   const state = useSyncExternalStore(deposits.subscribe, () => deposits.state);
   const phase = useSyncExternalStore(via.subscribe, () => via.state.phase);
   const open = phase === "open";
@@ -197,9 +201,14 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
   const search = useSyncExternalStore(recovery.subscribe, () => recovery.state);
   const paid = useSyncExternalStore(links.subscribe, () => links.state);
   const asked = useOpenedLink();
+  const opened = asked && "ok" in asked ? asked.ok : undefined;
+  const own = useOwnLink(links, opened);
   // How many withdrawals there were when this wallet was registered: the next one makes that old news.
   const [registeredAt, setRegisteredAt] = useState<number>();
   const [pasting, setPasting] = useState(false);
+  const [requesting, setRequesting] = useState(false);
+  // The coin that was picked, and the link that was open then: a link opened later starts with its own coin.
+  const [picked, setPicked] = useState<{ coin: Coin; link: PaymentLink | undefined }>();
   const { account, problem, transactions, receipts } = state;
   const working = state.working;
   const busy = working !== undefined || out.working !== undefined || search.working !== undefined || paid.working?.step === "all";
@@ -223,10 +232,11 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
   }, [open, withdrawals]);
 
   const unsettled = transactions.find((tx) => !tx.outcome);
-  const takenBack = (hash: Hex) => transactions.find((tx) => tx.takesBack === hash && tx.outcome === "succeeded")?.hash;
-  const made = transactions.flatMap(({ hash, note, outcome }): Made[] =>
-    note && outcome === "succeeded" ? [{ hash, note, takenBack: takenBack(hash) }] : [],
-  );
+  const wentOut = (hash: Hex) => ({
+    takenBack: transactions.find((tx) => tx.takesBack === hash && tx.outcome === "succeeded")?.hash,
+    unwrapped: transactions.find((tx) => tx.unwraps === hash && tx.outcome === "succeeded")?.hash,
+  });
+  const made = transactions.flatMap(({ hash, note, outcome }): Made[] => (note && outcome === "succeeded" ? [{ hash, note, ...wentOut(hash) }] : []));
   // Money that was paid to a link, or found with the phrase, unless this device's own records have it already.
   const known = new Set([
     ...made.map(({ note }) => BigInt(note.commitment)),
@@ -236,27 +246,49 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
     ...(search.last?.found ?? []),
     ...paid.received.map(({ index, hash, block, note }) => {
       const link = paid.made.find((one) => one.index === index);
-      return { kind: "payment" as const, hash, block, note, asked: link && BigInt(link.amount) };
+      return { kind: "payment" as const, hash, block, note, asked: link && { amount: BigInt(link.amount), tokenId: link.tokenId ?? NATIVE } };
     }),
   ];
   for (const found of elsewhere) {
     const commitment = BigInt(found.note.commitment);
     if (known.has(commitment)) continue;
     known.add(commitment);
-    made.push({ hash: found.hash, note: found.note, takenBack: takenBack(found.hash), found });
+    made.push({ hash: found.hash, note: found.note, ...wentOut(found.hash), found });
   }
   const inPool = made.filter(({ takenBack }) => !takenBack);
   useApprovalChecks(approvals, inPool, open && !busy);
   useLinkChecks(links, open && !busy);
-  const trouble = problem && { ...PROBLEMS[problem], ...TASK_PROBLEMS[state.task]?.[problem] };
+  const trouble = problem && problemWords(state.task, problem);
   const paidTo = transactions.flatMap(({ sends, outcome }) => (sends && (!outcome || outcome === "succeeded") ? [sends.to] : []));
-  const withdrewTo = out.withdrawals.flatMap(({ recipient, pays, outcome }) => (!pays && (!outcome || outcome === "succeeded") ? [recipient] : []));
+  const withdrewTo = out.withdrawals.flatMap(({ recipient, pays, registers, outcome }) => (!pays && !registers && (!outcome || outcome === "succeeded") ? [recipient] : []));
   const keysDone = transactions.some((tx) => tx.purpose === "viewing-key" && tx.outcome === "succeeded");
 
   // Where the money is decides the step: in the pool and approved, in the pool, out, or not in yet.
   const holding = inPool.filter(({ note }) => BigInt(remaining(note, out.withdrawals).note.value) > 0n);
   const finished = made.filter((one) => !holding.includes(one));
-  const funded = account !== undefined && account.balance > feeReserve(account, keysDone) + account.minimum;
+  const holdings = holding.map((one): Holding => ({
+    deposit: { hash: one.hash, note: one.note },
+    held: BigInt(remaining(one.note, out.withdrawals).note.value),
+    approved: answers.get(one.hash)?.approved === true,
+  }));
+  // The opened link, while there is still money to put in the pool for it.
+  const paidFor = ({ paymentId }: PaymentLink) => out.withdrawals.some(({ pays, outcome }) => pays?.paymentId === paymentId && (!outcome || outcome === "succeeded"));
+  const due = opened && opened.network === network.key && !own && !paidFor(opened) && !holdings.some((one) => covers(opened, one, money.worth)) ? opened : undefined;
+  const dueCoin = due && money.coin(due.tokenId);
+  const rooms = account
+    ? network.coins.map((coin) => ({ coin, room: roomFor(account, coin, keysDone, due && coin === dueCoin ? enoughFor(due.amount) : undefined) }))
+    : [];
+  // Unless one was picked: the coin that a link asks for, else the first that is here already.
+  const coin =
+    (picked?.link === due ? picked?.coin : dueCoin) ??
+    picked?.coin ??
+    (rooms.find(({ room }) => room.ready) ?? rooms.find(({ room: { least, most } }) => least !== undefined && most >= least))?.coin ??
+    network.coins[0];
+  const pick = (one: Coin) => {
+    setPicked({ coin: one, link: due });
+  };
+  const room = rooms.find((one) => one.coin === coin)?.room;
+  const funded = room?.ready === true;
   const now: Stop =
     holding.some(({ hash }) => answers.get(hash)?.approved === true)
       ? "withdraw"
@@ -271,22 +303,20 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
               : "fund";
   const early = now === "fund" || now === "deposit";
   // Only when nothing left privately: a take-back after a partial private withdrawal still had both.
-  const withdrewPrivately = (deposit: Hex) => out.withdrawals.some((one) => one.deposit === deposit && one.outcome === "succeeded");
+  const withdrewPrivately = (deposit: Hex) => out.withdrawals.some((one) => one.deposit === deposit && !one.registers && one.outcome === "succeeded");
   const tookBack = now === "received" && finished.every(({ hash, takenBack }) => takenBack !== undefined && !withdrewPrivately(hash));
   const paidIn = made.length > 0 && made.every(({ found }) => found?.kind === "payment");
 
   // A registration that stopped half-way comes first: the rest of the step waits until it is done or put away.
   const unregistered = state.task === "register" && problem !== undefined && !busy && !unsettled;
   const free = !busy && !unsettled && !state.offer && !unregistered;
-  const holdings = holding.map((one): Holding => ({
-    deposit: { hash: one.hash, note: one.note },
-    held: BigInt(remaining(one.note, out.withdrawals).note.value),
-    approved: answers.get(one.hash)?.approved === true,
-  }));
+  const nowRegistered = () => {
+    setRegisteredAt(withdrawals.state.withdrawals.length);
+  };
   const register = () => {
     withdrawals.cancel();
     void deposits.register().then(() => {
-      if (!deposits.state.problem) setRegisteredAt(withdrawals.state.withdrawals.length);
+      if (!deposits.state.problem) nowRegistered();
     });
   };
   const registered = registeredAt === out.withdrawals.length && !busy && !problem && !out.problem && !out.offer;
@@ -303,30 +333,82 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
       address={address}
       paidTo={paidTo}
       busy={!free}
-      second={pasting || (asked !== undefined && "ok" in asked)}
+      second={pasting || opened !== undefined}
+      pay={now === "withdraw" && !asked && open && free && !out.offer && <PasteLink asking={pasting} onAsk={setPasting} />}
       onRegister={register}
+      onRegistered={nowRegistered}
       onTakeBack={(hash, left, found) => void deposits.takeBack(hash, left, found)}
     />
   );
-  const balance = open && !busy && !unsettled && !out.offer && (
+  const coinChoice = (
     <>
-      <Balance account={account} reading={state.reading} failed={state.accountFailed} onRead={() => void deposits.refresh()} />
-      {account && !state.offer && <Amount account={account} keysDone={keysDone} onDeposit={(value) => void deposits.deposit(value)} />}
+      <CoinChoice chosen={coin} disabled={busy} onChoose={pick} />
+      {coin.vault && (
+        <p>
+          The pool does not keep {coin.name} idle: 0xbow’s contracts lend it on Aave, so it earns a little interest, and it is
+          only as safe as they are. Network fees are paid in {network.coin}.
+        </p>
+      )}
     </>
   );
-  const find = <FindNotes recovery={recovery} open={open} busy={busy || unsettled !== undefined} first={made.length === 0 && !funded && paid.made.length === 0} />;
-
-  const getPaid = <GetPaid links={links} open={open} lead={now === "fund"} />;
+  // Shares that a take-back left at this address. Less than a cent is not worth a network fee.
+  const loose = open && !busy && !unsettled ? account?.tokens.find(({ tokenId, loose }) => (money.worth(loose, tokenId) ?? 0n) >= CENT) : undefined;
+  const finishing = loose !== undefined && (now === "received" || state.task === "unwrap");
+  // One button at a time looks like the next one to press. These all come before the step's own.
+  const lead = !requesting && !finishing && !state.offer && (!opened || opened.network === network.key);
+  const balance = open && !busy && !unsettled && !out.offer && (
+    <>
+      {!state.offer && room && !room.ready && <Funding coin={coin} room={room} forLink={due !== undefined && coin === dueCoin} />}
+      <Balance
+        account={account}
+        reading={state.reading}
+        failed={state.accountFailed}
+        lead={lead && now === "fund" && links.waiting.length === 0}
+        onRead={() => void deposits.refresh()}
+      />
+      {!state.offer && room?.ready && (
+        <Amount
+          key={coin.tokenId}
+          coin={coin}
+          room={room}
+          asked={due && coin === dueCoin ? due.amount : undefined}
+          keysDone={keysDone}
+          lead={lead}
+          onDeposit={(value) => {
+            pick(coin);
+            void deposits.deposit(value, coin.tokenId);
+          }}
+        />
+      )}
+    </>
+  );
+  const last = finished.at(-1);
+  // The receipt above it, or what went wrong, has already said where the money is.
+  const told = (state.task === "unwrap" && problem) || (now === "received" && last?.takenBack && !last.unwrapped && BigInt(last.note.tokenId) === BigInt(loose?.tokenId ?? 0));
+  const finish = loose && (
+    <div className="closed">
+      <p>
+        {told ? "Up to" : `${money.held(loose.loose, loose.tokenId)} is out of the pool, at your address, but still in shares. Up to`} two more
+        transactions turn it into {money.coin(loose.tokenId)?.name}, for a network fee in {network.coin}.
+      </p>
+      <button type="button" className={finishing ? undefined : "quiet"} onClick={() => void deposits.unwrap(loose.tokenId)}>
+        Turn it into {money.coin(loose.tokenId)?.name}
+      </button>
+    </div>
+  );
+  const find = <FindNotes recovery={recovery} open={open} busy={busy || unsettled !== undefined} />;
+  const getPaid = <GetPaid links={links} open={open} lead={now === "fund"} asking={requesting} onAsk={setRequesting} />;
 
   const step = (
     <>
-      <Pay withdrawals={withdrawals} links={links} holdings={holdings} open={open} free={free} onNetwork={onNetwork} onRegister={register} />
+      <Pay withdrawals={withdrawals} own={own} holdings={holdings} open={open} free={free} onNetwork={onNetwork} onRegister={register} onRegistered={nowRegistered} />
       {early && choice}
+      {early && coinChoice}
       {early && shown}
       <div role="status" className="progress">
         {working && (
           <>
-            <h3>{working.step === "checking" && state.task === "send" ? "Getting ready…" : STEPS[working.step]}</h3>
+            <h3>{(working.step === "checking" && CHECKING[state.task]) || STEPS[working.step]}</h3>
             <p>
               {working.step === "key-list"
                 ? say("Keep this page open. The proof needs the pool’s public list of keys. It comes with the pool’s whole history, {history} on {chain}, so the first time can take minutes.")
@@ -346,12 +428,15 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
         {registered && (
           <>
             <h3>This wallet is registered.</h3>
-            <p>It can take a few minutes until 0xbow’s list of keys has it. Then go on from here.</p>
+            <p>
+              It can take a few minutes until 0xbow’s list of keys has it. Then go on below. Waiting longer also makes
+              it harder to connect this step with the next one.
+            </p>
           </>
         )}
       </div>
       <p role="status" className="hidden">
-        {paid.arrived && `${eth(BigInt(paid.arrived.note.value))} was paid to you inside the pool.`}
+        {paid.arrived && `${money.held(BigInt(paid.arrived.note.value), paid.arrived.note.tokenId)} was paid to you inside the pool.`}
       </p>
       {!open && !working && (
         <div className="closed">
@@ -392,8 +477,10 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
           </button>
         </div>
       )}
-      {now === "approval" || now === "withdraw" ? receiptsOf(holding) : now === "received" ? receiptsOf(finished.slice(-1)) : balance}
-      {now === "withdraw" && !asked && open && free && !out.offer && <PasteLink asking={pasting} onAsk={setPasting} />}
+      {now === "received" && receiptsOf(finished.slice(-1))}
+      {finish}
+      {(now === "approval" || now === "withdraw") && receiptsOf(holding)}
+      {early && balance}
       {early && made.length === 0 && find}
       {/* Whoever came to pay is not asked to make a link of their own. */}
       {early && (!asked || paid.made.length > 0) && (
@@ -441,12 +528,12 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
                 {made.length > 0 && find}
                 {tools}
               </>
-            )
-            : (
+            ) : (
               !busy && (
                 <details className="ledger-more">
                   <summary>More with this wallet</summary>
                   {choice}
+                  {coinChoice}
                   {balance}
                   {find}
                   {tools}
@@ -460,7 +547,6 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
   );
 }
 
-
 const TITLES: Record<Stop, string> = {
   wallet: "Your wallet",
   fund: "Fund your address",
@@ -470,186 +556,14 @@ const TITLES: Record<Stop, string> = {
   received: "Out of the pool",
 };
 
+const CENT = 10n ** 16n;
+
 /** Brings the tunnel's own control into view, where the cover traffic choice is offered too. */
 function goToTunnel() {
   const control = document.querySelector<HTMLButtonElement>(".control button");
   control?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
   control?.focus({ preventScroll: true });
 }
-
-const STEPS: Record<Step, string> = {
-  checking: "Checking your pool keys…",
-  pricing: "Working out the network fee…",
-  send: "Sending the payment…",
-  keys: "Registering your pool keys, 1 of 2…",
-  "viewing-key": "Registering your pool keys, 2 of 2…",
-  proving: "Making the proof on this device…",
-  deposit: "Sending the deposit…",
-  "key-list": "Getting the pool’s list of keys…",
-  "take-back": "Taking the deposit back…",
-  confirming: "Waiting for the receipt…",
-  "pool-record": "Looking in the pool’s public record…",
-};
-
-const WAITING_FOR = {
-  keys: "Your key registration",
-  "viewing-key": "Your key registration",
-  deposit: "Your deposit",
-  "take-back": "Your request to take the deposit back",
-  send: "Your payment",
-} satisfies Record<SentTransaction["purpose"], string>;
-
-const PROBLEMS: Record<Problem, { title: string; help: string }> = {
-  unreachable: {
-    title: "Nothing was deposited.",
-    help: "{chain} did not answer through the tunnel, so Cutout stopped before sending the deposit. Try again; steps already done are not repeated.",
-  },
-  proof: {
-    title: "The proof was not finished.",
-    help: "Your device could not make the proof in time, so nothing was deposited. Close other tabs and try again.",
-  },
-  "list-unconfirmed": {
-    title: "The list of keys was not confirmed.",
-    help: "The list 0xbow sent does not match the one {chain} knows, or your key is not on it yet, so Cutout did not use it. Try again in a few minutes.",
-  },
-  "lacks-funds": {
-    title: "Not enough {coin}.",
-    help: "The balance does not cover the amount and the network fee. Deposit less, or add more {coin}.",
-  },
-  refused: {
-    title: "{chain} refused it.",
-    help: "The network would not take the transaction, so nothing was deposited. Try again in a minute.",
-  },
-  "fee-rose": {
-    title: "The network fee went up.",
-    help: "It is now well above the one you agreed to, so nothing was sent. Ask for the fee again.",
-  },
-  reverted: {
-    title: "The transaction failed.",
-    help: "{chain} reverted it, so nothing was deposited. Only the network fee was spent.",
-  },
-  replaced: {
-    title: "The transaction was replaced.",
-    help: "Another transaction from this wallet took its place, so this one can no longer happen. You can deposit again.",
-  },
-  unconfirmed: {
-    title: "No receipt yet.",
-    help: "The transaction is signed and saved, and may already be on its way. Check again: Cutout sends the same signed transaction, and the network accepts it only once.",
-  },
-  mismatch: {
-    title: "The receipt does not match.",
-    help: "The transaction succeeded, but the pool did not record this deposit in it. Do not deposit again until you know why.",
-  },
-  "other-tab": {
-    title: "Another tab is depositing.",
-    help: "Wait for it to finish, or close it, then try again here.",
-  },
-  unread: {
-    title: "Cutout cannot tell whether it was accepted.",
-    help: "It is in a block, but {chain}’s free server no longer keeps its receipt, and the address it went to runs code, which can turn a payment down. Check the balance there before you send again.",
-  },
-  unsaved: {
-    title: "Nothing was sent.",
-    help: "This browser would not save a record of the transaction, and Cutout does not send one it could lose. Free some storage and try again.",
-  },
-};
-
-// What differs when the money was on its way out. It stays in the pool unless the chain says otherwise.
-const TAKE_BACK_PROBLEMS: Partial<typeof PROBLEMS> = {
-  unreachable: {
-    title: "Your money is still in the pool.",
-    help: "0xbow or {chain} did not answer through the tunnel, so nothing was sent. Try again.",
-  },
-  proof: {
-    title: "The proof was not finished.",
-    help: "Your device could not make the proof in time. Your money is still in the pool. Close other tabs and try again.",
-  },
-  "lacks-funds": {
-    title: "Not enough {coin} for the network fee.",
-    help: "Your money is still in the pool. Send a little {coin} to the address under “Your wallet”, then try again.",
-  },
-  refused: {
-    title: "{chain} refused it.",
-    help: "The network would not take the transaction, so your money is still in the pool. Try again in a minute.",
-  },
-  reverted: {
-    title: "The transaction failed.",
-    help: "{chain} reverted it, so your money is still in the pool. Only the network fee was spent. Try again.",
-  },
-  replaced: {
-    title: "The transaction was replaced.",
-    help: "Another transaction from this wallet took its place, so this one can no longer happen. Your money is still in the pool unless that one took it out.",
-  },
-  mismatch: {
-    title: "The receipt does not match.",
-    help: "The transaction succeeded, but the pool did not record this money as paid out. Compare your balance before trying again.",
-  },
-};
-
-const SEND_PROBLEMS: Partial<typeof PROBLEMS> = {
-  unreachable: {
-    title: "Nothing was sent.",
-    help: "{chain} did not answer through the tunnel, so your money is still at your address. Try again.",
-  },
-  "lacks-funds": {
-    title: "Not enough {coin}.",
-    help: "The balance does not cover the amount and the network fee, so nothing was sent. Enter less, or send everything.",
-  },
-  refused: {
-    title: "{chain} refused it.",
-    help: "Nothing was sent. If the address is a contract, it may not accept {coin}. Check the address, then try again.",
-  },
-  reverted: {
-    title: "The payment failed.",
-    help: "{chain} reverted it, so your money is still at your address. Only the network fee was spent.",
-  },
-  replaced: {
-    title: "The payment was replaced.",
-    help: "Another transaction from this wallet took its place, so this one can no longer happen. Read the balance before you send again.",
-  },
-  mismatch: {
-    title: "The payment does not match.",
-    help: "{chain} recorded a different amount or address from the one you confirmed. Do not send again until you know why.",
-  },
-  "other-tab": {
-    title: "Another tab is sending.",
-    help: "Wait for it to finish, or close it, then try again here.",
-  },
-};
-
-// Registering moves no money: it only lets the pool pay out to this wallet's key.
-const REGISTER_PROBLEMS: Partial<typeof PROBLEMS> = {
-  unreachable: {
-    title: "The wallet was not registered.",
-    help: "{chain} did not answer through the tunnel. Your money is still in the pool. Try again; steps already done are not repeated.",
-  },
-  "lacks-funds": {
-    title: "Not enough {coin} for the network fee.",
-    help: "Your money is still in the pool. Send a little {coin} to the address under “Your wallet”, then register again.",
-  },
-  refused: {
-    title: "{chain} refused it.",
-    help: "The network would not take the transaction, so the wallet is not registered. Try again in a minute.",
-  },
-  reverted: {
-    title: "The transaction failed.",
-    help: "{chain} reverted it, so the wallet is not registered. Only the network fee was spent.",
-  },
-  replaced: {
-    title: "The transaction was replaced.",
-    help: "Another transaction from this wallet took its place, so this one can no longer happen. Register again.",
-  },
-  "other-tab": {
-    title: "Another tab is using this wallet.",
-    help: "Wait for it to finish, or close it, then try again here.",
-  },
-};
-
-const TASK_PROBLEMS: Partial<Record<Task, Partial<typeof PROBLEMS>>> = {
-  "take-back": TAKE_BACK_PROBLEMS,
-  send: SEND_PROBLEMS,
-  register: REGISTER_PROBLEMS,
-};
 
 function Address({ address, network }: { address: string; network: Network | undefined }) {
   const [copied, setCopied] = useState<"yes" | "no">();
@@ -682,22 +596,31 @@ function Address({ address, network }: { address: string; network: Network | und
   );
 }
 
-type BalanceProps = { account: AccountFacts | undefined; reading: boolean; failed: boolean; onRead: () => void };
+type BalanceProps = {
+  account: AccountFacts | undefined;
+  reading: boolean;
+  failed: boolean;
+  /** Reading it again is what to do next. */
+  lead: boolean;
+  onRead: () => void;
+};
 
-function Balance({ account, reading, failed, onRead }: BalanceProps) {
-  const { network, amount: eth } = useNetwork();
+function Balance({ account, reading, failed, lead, onRead }: BalanceProps) {
+  const { network, amount: own } = useNetwork();
+  const { amount } = useMoney();
+  const here = account && [own(account.balance), ...account.tokens.map(({ balance, tokenId }) => amount(balance, tokenId))];
   return (
     <div className="address">
       <dl className="facts">
         <div>
           <dt>Balance, ready to deposit</dt>
           <dd aria-live="polite">
-            {account && `${eth(account.balance)} at block ${count(account.block)}, ${clock(account.readAt)}`}
+            {account && here && `${here.join(" and ")} at block ${count(account.block)}, ${clock(account.readAt)}`}
             {!account && (reading ? "Reading…" : "Not read yet.")}
           </dd>
         </div>
       </dl>
-      <button type="button" className="quiet" disabled={reading} onClick={onRead}>
+      <button type="button" className={lead ? undefined : "quiet"} disabled={reading} onClick={onRead}>
         {reading ? "Reading…" : "Read again"}
       </button>
       {failed && !reading && (
@@ -709,41 +632,94 @@ function Balance({ account, reading, failed, onRead }: BalanceProps) {
   );
 }
 
-type AmountProps = { account: AccountFacts; keysDone: boolean; onDeposit: (value: bigint) => void };
+type FundingProps = {
+  coin: Coin;
+  room: Room;
+  /** It is to pay the opened link, which may need more than the pool's least. */
+  forLink: boolean;
+};
 
-function Amount({ account, keysDone, onDeposit }: AmountProps) {
-  const { network, amount: eth } = useNetwork();
-  const [text, setText] = useState(network.firstAmount);
-  const [problem, setProblem] = useState<string>();
-  const fee = feeReserve(account, keysDone);
-
-  if (account.balance <= fee + account.minimum) {
-    return network.testnet ? (
+/** What has to arrive at the address before this coin can be deposited. */
+function Funding({ coin, room, forLink }: FundingProps) {
+  const { network, amount: own } = useNetwork();
+  const { amount } = useMoney();
+  const { least, most, fees, missing, missingFees } = room;
+  const more = roundUp(missing, 4);
+  if (network.testnet) {
+    return (
       <p>
-        Send some test ETH to the address above, then read the balance again; 0.002 is plenty. Free
-        faucets are listed on{" "}
+        Send some test ETH to the address above, then read the balance again; {own(roundUp(missing > PLENTY ? missing : PLENTY))} is
+        plenty. Free faucets are listed on{" "}
         <a href="https://ethereum.org/developers/docs/networks/#sepolia" target="_blank" rel="noreferrer">
           ethereum.org
         </a>
         . That page and the faucet open outside the tunnel, so they can see your IP.
       </p>
-    ) : (
+    );
+  }
+  if (least === undefined) {
+    return <p>The pool takes no new {coin.name} now. Choose another coin, or come back later.</p>;
+  }
+  const extra = own(roundUp(missingFees));
+  if (missing === 0n) {
+    return (
       <p>
-        Send at least {eth(account.minimum + fee)} to the address above, then read the balance again: the
-        pool takes {eth(account.minimum)} or more, and the rest pays the network fees. Whoever sends it is
-        linked to this address in public. Only the private withdrawal is hidden.
+        Your {coin.name} is here. The network fees are paid in {network.coin}, so also send at least {extra} to the address
+        above, then read the balance again.
       </p>
     );
   }
+  const some = most > 0n || (!coin.vault && missing < least + fees);
+  const needed = `${amount(more, coin.tokenId)}${some ? " more" : ""}${missingFees > 0n ? ` and ${extra}` : ""}`;
+  const linkNeeds = forLink && missing + most > least;
+  return (
+    <p>
+      Send at least {needed} to the address above, on {network.name}, then read the balance again:{" "}
+      {linkNeeds ? "that pays the link and the relayer’s fee" : `the pool takes ${amount(least, coin.tokenId)} or more`}
+      {coin.vault ? (missingFees > 0n ? `, and the ${network.coin} pays the network fees` : "") : ", and the rest pays the network fees"}.
+      Whoever sends it is linked to this address in public. Only the private withdrawal is hidden.
+    </p>
+  );
+}
+
+/** Enough to pay a link and the relayer, whose fee was 0.4% of the money it sent on BNB Chain (E-024). */
+const enoughFor = (asked: bigint): bigint => roundUp((asked * 102n) / 100n, 3);
+const PLENTY = 2n * 10n ** 15n;
+
+type AmountProps = {
+  coin: Coin;
+  room: Room;
+  /** What an opened link asks for in this coin. */
+  asked: bigint | undefined;
+  keysDone: boolean;
+  /** Depositing is what to do next. */
+  lead: boolean;
+  onDeposit: (value: bigint) => void;
+};
+
+/** The usual first amount, or enough to pay the link and the relayer, but no more than is there. */
+function suggested(coin: Coin, most: bigint, asked = 0n): string {
+  const usual = readAmount(coin.firstAmount) ?? 0n;
+  const enough = enoughFor(asked);
+  const wanted = enough > usual ? enough : usual;
+  return formatEther(wanted > most ? most : wanted);
+}
+
+function Amount({ coin, room, asked, keysDone, lead, onDeposit }: AmountProps) {
+  const { network, amount: own } = useNetwork();
+  const { amount } = useMoney();
+  const { least = 0n, most, fees } = room;
+  const [text, setText] = useState(() => suggested(coin, most, asked));
+  const [problem, setProblem] = useState<string>();
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
         const value = readAmount(text);
-        if (value === undefined) setProblem(`Enter an amount like ${network.firstAmount}.`);
-        else if (value < account.minimum) setProblem(`The pool takes ${eth(account.minimum)} or more.`);
-        else if (value + fee > account.balance) {
-          setProblem(`Keep ${eth(fee)} for network fees. The most you can deposit is ${eth(account.balance - fee)}.`);
+        if (value === undefined) setProblem(`Enter an amount like ${coin.firstAmount}.`);
+        else if (value < least) setProblem(`The pool takes ${amount(least, coin.tokenId)} or more.`);
+        else if (value > most) {
+          setProblem(`${coin.vault ? "" : `Keep ${own(fees)} for network fees. `}The most you can deposit is ${amount(most, coin.tokenId)}.`);
         } else {
           setProblem(undefined);
           onDeposit(value);
@@ -751,7 +727,7 @@ function Amount({ account, keysDone, onDeposit }: AmountProps) {
       }}
     >
       <label>
-        Amount in {network.coin}
+        Amount in {coin.name}
         <input
           type="text"
           inputMode="decimal"
@@ -769,16 +745,23 @@ function Amount({ account, keysDone, onDeposit }: AmountProps) {
       )}
       <p>
         The deposit is public: anyone can see this address and the amount on {network.name}.
-        {!keysDone && " The first deposit also registers your pool keys, so it sends three transactions."}
+        {coin.vault
+          ? keysDone
+            ? " It takes two transactions: the first lets the pool’s router take exactly this amount."
+            : " The first one takes four transactions: two register your pool keys, one lets the pool’s router take exactly this amount, and the last deposits it."
+          : !keysDone && " The first deposit also registers your pool keys, so it sends three transactions."}
       </p>
-      <button type="submit">Deposit</button>
+      <button type="submit" className={lead ? undefined : "quiet"}>
+        Deposit
+      </button>
     </form>
   );
 }
 
 /** Money this device did not deposit itself. `asked` is what the link it was paid to asked for. */
-type Elsewhere = Pick<Found, "kind" | "block" | "note"> & { asked?: bigint | undefined };
-type Made = Deposited & { takenBack: Hex | undefined; found?: Elsewhere };
+type Elsewhere = Pick<Found, "kind" | "block" | "note"> & { asked?: { amount: bigint; tokenId: Hex } | undefined };
+/** The transactions that took it back, and that turned the shares it came in back into the coin. */
+type Made = Deposited & { takenBack: Hex | undefined; unwrapped: Hex | undefined; found?: Elsewhere };
 type ReceiptsProps = {
   made: readonly Made[];
   receipts: ReadonlyMap<Hex, Receipt>;
@@ -795,17 +778,25 @@ type ReceiptsProps = {
   busy: boolean;
   /** A payment link is open above, and paying it is what to do next. */
   second: boolean;
+  /** The other private way out: paying somebody from inside the pool. */
+  pay: ReactNode;
   onRegister: () => void;
+  onRegistered: () => void;
   onTakeBack: (deposit: Hex, left: PendingNote | undefined, found: PendingNote | undefined) => void;
 };
 
-function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals, address, paidTo, busy, second, onRegister, onTakeBack }: ReceiptsProps) {
-  const { amount: eth } = useNetwork();
+function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals, address, paidTo, busy, second, pay, onRegister, onRegistered, onTakeBack }: ReceiptsProps) {
+  const money = useMoney();
   const out = useSyncExternalStore(withdrawals.subscribe, () => withdrawals.state);
   const { answers } = useSyncExternalStore(approvals.subscribe, () => approvals.state);
   // While a take-back is being confirmed, it is the receipt's only action.
   const [asking, setAsking] = useState<Hex>();
-  return [...made].reverse().map(({ hash, note, takenBack, found }) => {
+  const newestFirst = [...made].reverse();
+  // Once, and never after a way out that everybody can see.
+  const paysFrom = newestFirst.find(({ hash }) => answers.get(hash)?.approved)?.hash;
+  return newestFirst.map(({ hash, note, takenBack, unwrapped, found }) => {
+    const { tokenId } = note;
+    const coin = money.coin(tokenId);
     const receipt = receipts.get(takenBack ?? hash);
     const { note: left, path } = remaining(note, out.withdrawals);
     const held = BigInt(left.value);
@@ -816,22 +807,31 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
     // A found note's figures come from the pool's history: asking for its receipt would name it.
     const amount = takenBack ? receipt?.returned : found ? { value: BigInt(note.value) } : receipt?.deposited;
     // The amount is the line's figure, raised on its own; the rest of the sentence follows it.
+    const written = (units: bigint) => money.held(units, tokenId);
+    const cashed = unwrapped && receipts.get(unwrapped)?.paid?.value;
+    const back = coin?.vault && !unwrapped ? " left the pool, but is still in shares." : wasPaid ? " is at your address." : " is back at your address.";
     const [sum, rest] = takenBack
-      ? [amount ? eth(amount.value) : wasPaid ? "A payment" : "A deposit", wasPaid ? " is at your address." : " is back at your address."]
+      ? [cashed ? money.about(cashed, tokenId) : amount ? written(amount.value) : wasPaid ? "A payment" : "A deposit", back]
       : held === 0n
         ? [undefined, `This ${wasPaid ? "payment" : "deposit"} is ${path.some(({ pays }) => pays) ? "spent" : "withdrawn"}.`]
         : amount
-          ? [eth(path.length > 0 ? held : amount.value), wasPaid && path.length === 0 ? " was paid to you inside the pool." : " is in the pool."]
+          ? [written(path.length > 0 ? held : amount.value), wasPaid && path.length === 0 ? " was paid to you inside the pool." : " is in the pool."]
           : [undefined, "A deposit from this wallet"];
+    // The coin itself, as the chain recorded it, beside what its shares are worth now.
+    const wentIn = receipt?.deposited?.paid ?? (coin?.vault ? undefined : receipt?.deposited?.value);
+    // Registering this wallet spent some of it too, and gave nothing away.
+    const spent = path.filter(({ registers }) => !registers);
+    const asked = found?.asked;
+    const inFull = coin && asked && BigInt(asked.tokenId) === BigInt(tokenId) && settles(coin, money.worth(BigInt(note.value), tokenId) ?? asked.amount, asked.amount);
     return (
       <article key={hash} className="receipt">
         <h3>
           {sum && <span className="sum">{unitWhole(sum)}</span>}
           {rest}
         </h3>
-        {found?.asked !== undefined && found.asked !== BigInt(note.value) && (
+        {asked && !inFull && (
           <p>
-            This link was paid {eth(BigInt(note.value))} of the {eth(found.asked)} asked for.
+            This link was paid {written(BigInt(note.value))} of the {money.amount(asked.amount, asked.tokenId)} asked for.
           </p>
         )}
         {found && !takenBack ? (
@@ -843,6 +843,7 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
             }
           >
             <dl className="facts">
+              <InShares units={held} tokenId={tokenId} />
               <div>
                 <dt>{FOUND_IN[found.kind]}</dt>
                 <dd>{count(BigInt(found.block))}</dd>
@@ -856,10 +857,17 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
         ) : receipt ? (
           <Proof says={<ReceiptSource receipt={receipt} />}>
             <dl className="facts">
-              {path.length > 0 && amount && !takenBack && (
+              {(path.length > 0 || coin?.vault) && wentIn !== undefined && !takenBack && (
                 <div>
                   <dt>Deposited</dt>
-                  <dd className="amount">{unitWhole(eth(amount.value))}</dd>
+                  <dd className="amount">{unitWhole(money.amount(wentIn, tokenId))}</dd>
+                </div>
+              )}
+              {inPool && <InShares units={held} tokenId={tokenId} />}
+              {cashed && (
+                <div>
+                  <dt>Arrived</dt>
+                  <dd className="amount">{unitWhole(money.amount(cashed, tokenId))}</dd>
                 </div>
               )}
               <div>
@@ -878,6 +886,12 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
                 <dt>Transaction</dt>
                 <dd>{takenBack ?? hash}</dd>
               </div>
+              {unwrapped && (
+                <div>
+                  <dt>Turned into {coin?.name} by</dt>
+                  <dd>{unwrapped}</dd>
+                </div>
+              )}
             </dl>
           </Proof>
         ) : (
@@ -897,8 +911,10 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
             allowed={approved === true && !busy}
             second={second}
             onRegister={onRegister}
+            onRegistered={onRegistered}
           />
         )}
+        {hash === paysFrom && asking !== hash && pay}
         {/* For a payment this shows who paid, so it is only the way out when there is no private one. */}
         {inPool && open && !busy && !waiting && out.offer?.deposit !== hash && (!wasPaid || approved === false) && (
           <TakeBack
@@ -907,8 +923,9 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
             onAsk={(yes) => {
               setAsking(yes ? hash : undefined);
             }}
-            amount={eth(held)}
-            exposes={path.some(({ pays }) => !pays) || found?.kind === "change" ? "withdrawal" : path.length > 0 ? "payment" : undefined}
+            coin={coin}
+            amount={written(held)}
+            exposes={spent.some(({ pays }) => !pays) || found?.kind === "change" ? "withdrawal" : spent.length > 0 ? "payment" : undefined}
             onConfirm={() => {
               onTakeBack(hash, path.length > 0 ? left : undefined, found?.note);
             }}
@@ -917,6 +934,26 @@ function Receipts({ made, receipts, read, approvals, open, onCheck, withdrawals,
       </article>
     );
   });
+}
+
+/** How the pool counts it, and what the chain said one of them is worth. Only for a coin it holds in shares. */
+function InShares({ units, tokenId }: { units: bigint; tokenId: Hex }) {
+  const { coin, rate, shares, amount } = useMoney();
+  const known = rate(tokenId);
+  if (!coin(tokenId)?.vault) return null;
+  return (
+    <div>
+      <dt>Held in the pool as</dt>
+      <dd>
+        {unitWhole(shares(units, tokenId))}
+        {known && (
+          <>
+            , each worth {unitWhole(amount(known.rate, tokenId))} at {clock(known.readAt)}
+          </>
+        )}
+      </dd>
+    </div>
+  );
 }
 
 const FOUND_IN: Record<Found["kind"], string> = {
@@ -930,13 +967,15 @@ type TakeBackProps = {
   wasPaid: boolean;
   asking: boolean;
   onAsk: (asking: boolean) => void;
+  coin: Coin | undefined;
   amount: string;
   /** What was done privately with part of it. The pool would publish the note that links the two. */
   exposes: "withdrawal" | "payment" | undefined;
   onConfirm: () => void;
 };
 
-function TakeBack({ wasPaid, asking, onAsk: setAsking, amount, exposes, onConfirm }: TakeBackProps) {
+function TakeBack({ wasPaid, asking, onAsk: setAsking, coin, amount, exposes, onConfirm }: TakeBackProps) {
+  const { network } = useNetwork();
   if (!asking) {
     return (
       <div className="actions">
@@ -979,6 +1018,12 @@ function TakeBack({ wasPaid, asking, onAsk: setAsking, amount, exposes, onConfir
           The pool pays all {amount} back to your deposit address, whether or not 0xbow has approved it.
           You pay the network fee. It is public: anyone can see that this deposit went back to the address
           it came from.
+        </p>
+      )}
+      {coin?.vault && (
+        <p>
+          It takes up to three transactions: the pool returns its shares, and the next two turn them into {coin.name}. All
+          of them are paid for in {network.coin}.
         </p>
       )}
       <div className="actions">

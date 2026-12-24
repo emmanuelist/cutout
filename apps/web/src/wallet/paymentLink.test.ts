@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { BSC, NATIVE } from "./networks";
 import { linkCode, linkFor, readLink, type PaymentLink } from "./paymentLink";
 
 const hex = (byte: string) => `0x${byte.repeat(32)}` as const;
 const link: PaymentLink = {
   network: "sepolia",
+  tokenId: NATIVE,
   amount: 1_234_500_000_000_000n,
   paymentId: hex("0a"),
   noteAddressHash: hex("1b"),
@@ -12,6 +14,7 @@ const link: PaymentLink = {
 };
 const ORIGIN = "https://cutout.example";
 const now = 1_799_000_000_000;
+const USDT = BSC.coins[1]?.tokenId ?? NATIVE;
 
 describe("a payment link", () => {
   it("comes back exactly as it was written, on both networks", () => {
@@ -20,11 +23,28 @@ describe("a payment link", () => {
     expect(readLink(new URL(linkFor(bnb, ORIGIN)).hash, now)).toEqual({ ok: bnb });
   });
 
+  it("says which coin it asks for, and an earlier link still asks for the chain's own", () => {
+    const usdt: PaymentLink = { ...link, network: "bsc", tokenId: USDT, amount: 5n * 10n ** 18n };
+    expect(readLink(new URL(linkFor(usdt, ORIGIN)).hash, now)).toEqual({ ok: usdt });
+    // Written by the version of Cutout that was live on 2026-12-24.
+    const earlier = "#pay=AQCqNqcAAAAAAARixW35qAAKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKChsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsb_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v4Aa0nSAKoupRg";
+    expect(readLink(earlier, now)).toEqual({ ok: link });
+    // And that version can still read what this one writes for the same coin.
+    expect(new URL(linkFor(link, ORIGIN)).hash).toBe(earlier);
+  });
+
+  it("is refused when it asks for a coin the network's pool does not take", () => {
+    const unknown: PaymentLink = { ...link, network: "bsc", tokenId: BSC.deployment.poolAddress };
+    expect(readLink(new URL(linkFor(unknown, ORIGIN)).hash, now)).toEqual({ problem: "damaged" });
+    expect(readLink(new URL(linkFor({ ...link, tokenId: USDT }, ORIGIN)).hash, now)).toEqual({ problem: "damaged" });
+  });
+
   it("carries everything after the #, which a browser never sends to a server", () => {
     const { origin, pathname, search, hash } = new URL(linkFor(link, ORIGIN));
     expect({ origin, pathname, search }).toEqual({ origin: ORIGIN, pathname: "/", search: "" });
     expect(hash).toMatch(/^#pay=[A-Za-z0-9_-]+$/);
     expect(linkFor(link, ORIGIN).length).toBeLessThan(220);
+    expect(linkFor({ ...link, network: "bsc", tokenId: USDT }, ORIGIN).length).toBeLessThan(250);
   });
 
   it("has a short name that both people can read out, and that another link does not share", () => {

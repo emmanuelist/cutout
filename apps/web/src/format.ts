@@ -31,6 +31,16 @@ export const millis = (ms: number) =>
 export function roundWei(wei: bigint, digits = 2): bigint {
   const length = wei.toString().length;
   if (wei <= 0n || length <= digits) return wei;
-  const step = 10n ** BigInt(length - digits);
-  return ((wei + step / 2n) / step) * step;
+  return nearest(wei, 10n ** BigInt(length - digits));
 }
+
+const nearest = (wei: bigint, step: bigint) => ((wei + step / 2n) / step) * step;
+
+/** Wei rounded up to a few significant digits, for an amount that has to be enough. */
+export function roundUp(wei: bigint, digits = 2): bigint {
+  const step = 10n ** BigInt(Math.max(wei.toString().length - digits, 0));
+  return ((wei + step - 1n) / step) * step;
+}
+
+/** An amount worked out from a price, for reading: four decimals, or two digits when it is under a thousandth. */
+export const readable = (wei: bigint): bigint => (wei < 10n ** 15n ? roundWei(wei) : nearest(wei, 10n ** 14n));

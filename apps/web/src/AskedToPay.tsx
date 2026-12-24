@@ -3,6 +3,7 @@ import { dateTime } from "./format";
 import { inCoins } from "./network";
 import { openedLink } from "./openedLink";
 import { unitWhole } from "./Unit";
+import { coinOf } from "./wallet/coins";
 import { NETWORKS } from "./wallet/networks";
 import { linkCode, type LinkRead } from "./wallet/paymentLink";
 import { LINK_PROBLEMS } from "./withdrawWords";
@@ -37,7 +38,8 @@ export function AskedToPay({ read, children, leave, onLeave }: Props) {
       {link && (
         <div>
           <h3 id="asked-title" tabIndex={-1}>
-            You were asked for <span className="sum">{unitWhole(inCoins(link.amount, NETWORKS[link.network]))}</span>
+            {/* The link names its own network and coin, whatever this wallet is set to. */}
+            You were asked for <span className="sum">{unitWhole(inCoins(link.amount, coinOf(NETWORKS[link.network], link.tokenId)?.name ?? link.tokenId))}</span>
           </h3>
           <p className="slip-code">
             Link <span className="code">{linkCode(link)}</span>, good until {dateTime(link.expiresAt * 1000)}

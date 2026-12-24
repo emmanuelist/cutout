@@ -1,12 +1,15 @@
 import { useState, useSyncExternalStore } from "react";
 import { isAddress, isAddressEqual, type Hex } from "viem";
 import { readAmount } from "./amount";
+import { CoinChoice } from "./Choice";
 import { count } from "./format";
 import { Fee } from "./Fee";
+import { useMoney } from "./money";
 import { useNetwork } from "./network";
+import { unitWhole } from "./Unit";
 import { NoReceipt, ReceiptSource, type ReceiptRead } from "./NoReceipt";
 import type { Deposits, Receipt, SendOffer, SentTransaction } from "./wallet/deposits";
-import { isPoolAddress } from "./wallet/networks";
+import { isPoolAddress, NATIVE } from "./wallet/networks";
 
 type Props = {
   deposits: Deposits;
@@ -24,6 +27,7 @@ export function Send({ deposits, from, withdrewTo, inPool, busy }: Props) {
   const { network } = useNetwork();
   const { offer } = useSyncExternalStore(deposits.subscribe, () => deposits.state);
   const [asking, setAsking] = useState(false);
+  const [coin, setCoin] = useState(network.coins[0]);
   const [to, setTo] = useState("");
   const [text, setText] = useState("");
   const [all, setAll] = useState(false);
@@ -35,7 +39,7 @@ export function Send({ deposits, from, withdrewTo, inPool, busy }: Props) {
     return (
       <Review
         offer={offer}
-        exposes={withdrewTo.some((one) => one.toLowerCase() === offer.call.to.toLowerCase())}
+        exposes={withdrewTo.some((one) => one.toLowerCase() === offer.to.toLowerCase())}
         inPool={inPool}
         onConfirm={() => {
           void deposits.send().then(() => {
@@ -77,13 +81,14 @@ export function Send({ deposits, from, withdrewTo, inPool, busy }: Props) {
         if (!isAddress(recipient)) setProblem("That is not a valid address. Copy it again: it starts with 0x and has 42 characters.");
         else if (isPoolAddress(network, recipient)) setProblem("That address belongs to the pool or to nobody, so the money would be lost.");
         else if (isAddress(from) && isAddressEqual(recipient, from)) setProblem("That is this wallet’s own address.");
-        else if (!amount) setProblem("Enter an amount like 0.0005.");
+        else if (!amount) setProblem(`Enter an amount like ${coin.example}.`);
         else {
           setProblem(undefined);
-          void deposits.priceSend(recipient, amount);
+          void deposits.priceSend(recipient, amount, coin.tokenId);
         }
       }}
     >
+      <CoinChoice chosen={coin} onChoose={setCoin} />
       <label>
         Send from your deposit address to, on {network.name}
         <input
@@ -99,14 +104,14 @@ export function Send({ deposits, from, withdrewTo, inPool, busy }: Props) {
         />
       </label>
       <label>
-        Amount to send, in {network.coin}
+        Amount to send, in {coin.name}
         <input
           type="text"
           inputMode="decimal"
           autoComplete="off"
           disabled={all}
           value={all ? "" : text}
-          placeholder={all ? "Everything, less the network fee" : "0.0005"}
+          placeholder={!all ? coin.example : coin.vault ? "Everything" : "Everything, less the network fee"}
           onChange={(event) => {
             setText(event.target.value);
           }}
@@ -128,7 +133,10 @@ export function Send({ deposits, from, withdrewTo, inPool, busy }: Props) {
           {problem}
         </p>
       )}
-      <p>This is an ordinary payment, not a private one: anyone can see both addresses and the amount.</p>
+      <p>
+        This is an ordinary payment, not a private one: anyone can see both addresses and the amount.
+        {coin.vault && ` Its network fee is paid in ${network.coin}.`}
+      </p>
       <div className="actions">
         <button type="submit">See the network fee</button>
         <button
@@ -150,19 +158,19 @@ export function Send({ deposits, from, withdrewTo, inPool, busy }: Props) {
 type ReviewProps = { offer: SendOffer; exposes: boolean; inPool: boolean; onConfirm: () => void; onChange: () => void };
 
 function Review({ offer, exposes, inPool, onConfirm, onChange }: ReviewProps) {
-  const { network, amount: eth } = useNetwork();
-  const { call, maxFee, leaves, runsCode } = offer;
+  const { amount: written, coin } = useMoney();
+  const { to, amount, tokenId, maxFee, leaves, runsCode } = offer;
   return (
     <div className="take-back review" role="group" aria-label="Check the payment">
       <h4>Check it before it is sent.</h4>
       <dl className="facts">
         <div>
           <dt>Arrives</dt>
-          <dd>{eth(call.value)}</dd>
+          <dd>{unitWhole(written(amount, tokenId))}</dd>
         </div>
         <div>
           <dt>At</dt>
-          <dd>{call.to}</dd>
+          <dd>{to}</dd>
         </div>
         <div>
           <dt>Network fee, at most</dt>
@@ -172,7 +180,7 @@ function Review({ offer, exposes, inPool, onConfirm, onChange }: ReviewProps) {
         </div>
         <div>
           <dt>Stays at your address, at least</dt>
-          <dd>{eth(leaves)}</dd>
+          <dd>{unitWhole(written(leaves, tokenId))}</dd>
         </div>
       </dl>
       {exposes && (
@@ -185,7 +193,7 @@ function Review({ offer, exposes, inPool, onConfirm, onChange }: ReviewProps) {
       {runsCode && (
         <p>
           <strong>This address runs code.</strong> It is a contract or a smart account. Continue only if
-          you know it accepts {network.coin} sent this way.
+          you know it accepts {coin(tokenId)?.name} sent this way.
         </p>
       )}
       {inPool && (
@@ -197,7 +205,7 @@ function Review({ offer, exposes, inPool, onConfirm, onChange }: ReviewProps) {
       <p>Once sent, it cannot be undone.</p>
       <div className="actions">
         <button type="button" onClick={onConfirm}>
-          {exposes ? "Send anyway" : `Send ${eth(call.value)}`}
+          {exposes ? "Send anyway" : `Send ${written(amount, tokenId)}`}
         </button>
         <button type="button" className="quiet" onClick={onChange}>
           Change it
@@ -211,14 +219,14 @@ type SentProps = { transactions: readonly SentTransaction[]; receipts: ReadonlyM
 
 /** Payments the chain has settled. The amount and the address are the chain's, not what we asked for. */
 export function SentReceipts({ transactions, receipts, open, read }: SentProps) {
-  const { amount: eth } = useNetwork();
+  const { amount: written } = useMoney();
   const sent = transactions.filter(({ sends, outcome }) => sends && outcome === "succeeded");
   return [...sent].reverse().map(({ hash }) => {
     const receipt = receipts.get(hash);
     const paid = receipt?.paid;
     return (
       <article key={hash} className="receipt">
-        <h3>{paid ? `${eth(paid.value)} was sent.` : "A payment from this wallet"}</h3>
+        <h3>{paid ? `${written(paid.value, paid.tokenId ?? NATIVE)} was sent.` : "A payment from this wallet"}</h3>
         {receipt && paid ? (
           <>
             <dl className="facts">

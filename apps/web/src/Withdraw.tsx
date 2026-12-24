@@ -4,6 +4,7 @@ import { readAmount } from "./amount";
 import { Elapsed } from "./Elapsed";
 import { Fee } from "./Fee";
 import { count } from "./format";
+import { useMoney } from "./money";
 import { Proof } from "./Proof";
 import { unitWhole } from "./Unit";
 import { useNetwork } from "./network";
@@ -33,10 +34,12 @@ type Props = {
   /** Something above it is what to do next, such as paying a link. */
   second: boolean;
   onRegister: () => void;
+  /** The relayer has registered it, so the withdrawal itself can come next. */
+  onRegistered: () => void;
 };
 
 /** Sends money from the pool to any address, with nothing onchain that points back to the deposit. */
-export function Withdraw({ deposit, held, withdrawals, from, wasPaid, paidTo, open, allowed, second, onRegister }: Props) {
+export function Withdraw({ deposit, held, withdrawals, from, wasPaid, paidTo, open, allowed, second, onRegister, onRegistered }: Props) {
   const { say } = useNetwork();
   const state = useSyncExternalStore(withdrawals.subscribe, () => withdrawals.state);
   const [asking, setAsking] = useState(false);
@@ -92,10 +95,10 @@ export function Withdraw({ deposit, held, withdrawals, from, wasPaid, paidTo, op
           </button>
         </div>
       )}
-      {allowed && open && !waiting && offer && (
+      {allowed && open && !waiting && offer?.registers && <Registration offer={offer} withdrawals={withdrawals} next="withdraw" onRegistered={onRegistered} />}
+      {allowed && open && !waiting && offer && !offer.registers && (
         <Review
           offer={offer}
-          from={from}
           withdrawals={withdrawals}
           onConfirm={() => {
             void withdrawals.confirm().then(() => {
@@ -124,6 +127,7 @@ export function Withdraw({ deposit, held, withdrawals, from, wasPaid, paidTo, op
         <Ask
           second={second}
           held={held}
+          tokenId={deposit.note.tokenId}
           from={from}
           wasPaid={wasPaid}
           paidTo={paidTo}
@@ -141,14 +145,18 @@ export function Withdraw({ deposit, held, withdrawals, from, wasPaid, paidTo, op
 }
 
 type AskProps = Pick<Props, "held" | "from" | "wasPaid" | "paidTo" | "second"> & {
+  tokenId: Hex;
   draft: Draft;
   onDraft: (draft: Draft) => void;
   onAsk: (amount: bigint | "all", recipient: Hex) => void;
   onCancel: () => void;
 };
 
-function Ask({ held, from, wasPaid, paidTo, second, draft, onDraft, onAsk, onCancel }: AskProps) {
-  const { network, amount: eth } = useNetwork();
+function Ask({ held, tokenId, from, wasPaid, paidTo, second, draft, onDraft, onAsk, onCancel }: AskProps) {
+  const { network } = useNetwork();
+  const money = useMoney();
+  const { name, example } = money.coin(tokenId) ?? network.coins[0];
+  const most = money.worth(held, tokenId);
   const { to, text, all } = draft;
   const [problem, setProblem] = useState<string>();
 
@@ -165,9 +173,10 @@ function Ask({ held, from, wasPaid, paidTo, second, draft, onDraft, onAsk, onCan
           setProblem("You deposited from that address, so this would show that the two are linked. To get the money back there, take the deposit back instead.");
         } else if (paidTo.some((one) => one.toLowerCase() === recipient.toLowerCase())) {
           setProblem("Your deposit address has already sent money there in public, so anyone could connect the two. Use another address.");
-        } else if (!amount) setProblem("Enter an amount like 0.0005.");
-        else if (amount !== "all" && amount >= held) setProblem(`The pool holds ${eth(held)} for you, and the relayer’s fee comes out of it too. Enter less, or choose all of it.`);
-        else {
+        } else if (!amount) setProblem(`Enter an amount like ${example}.`);
+        else if (amount !== "all" && most !== undefined && amount >= most) {
+          setProblem(`The pool holds ${money.held(held, tokenId)} for you, and the relayer’s fee comes out of it too. Enter less, or choose all of it.`);
+        } else {
           setProblem(undefined);
           onAsk(amount, recipient);
         }
@@ -188,14 +197,14 @@ function Ask({ held, from, wasPaid, paidTo, second, draft, onDraft, onAsk, onCan
         />
       </label>
       <label>
-        Amount to arrive, in {network.coin}
+        Amount to arrive, in {name}
         <input
           type="text"
           inputMode="decimal"
           autoComplete="off"
           disabled={all}
           value={all ? "" : text}
-          placeholder={all ? "Everything, less the fee" : "0.0005"}
+          placeholder={all ? "Everything, less the fee" : example}
           onChange={(event) => {
             onDraft({ ...draft, text: event.target.value });
           }}
@@ -242,11 +251,72 @@ function Ask({ held, from, wasPaid, paidTo, second, draft, onDraft, onAsk, onCan
   );
 }
 
-type ReviewProps = { offer: Offer; from: string; withdrawals: Withdrawals; onConfirm: () => void };
+type RegistrationProps = { offer: Offer; withdrawals: Withdrawals; next: "withdraw" | "pay"; onRegistered: () => void };
 
-function Review({ offer, from, withdrawals, onConfirm }: ReviewProps) {
-  const { amount: eth } = useNetwork();
-  const { note, amount, recipient, maxFee, registers } = offer;
+/**
+ * A wallet that was only ever paid is not known to the pool yet. The relayer can make it known, in a
+ * transaction that shows this wallet's own address, so nothing else belongs in it.
+ */
+export function Registration({ offer: { note, maxFee, recipient }, withdrawals, next, onRegistered }: RegistrationProps) {
+  const { network } = useNetwork();
+  const { held } = useMoney();
+  // It names this wallet itself, never a link.
+  if (typeof recipient !== "string") return null;
+  return (
+    <div className="take-back review" role="group" aria-label="Register this wallet first">
+      <h4>Register this wallet first.</h4>
+      <p>
+        The pool does not know this wallet yet. 0xbow’s relayer can register it for a fee from your money in the pool,
+        so you need no {network.coin}. It is a transaction of its own, because <strong>anyone can see this wallet’s
+        address in it</strong>. {next === "pay" ? "Whom you pay, and how much, is not in it." : "The address and the amount you entered are not in it."}
+      </p>
+      <dl className="facts">
+        <div className="arrives">
+          <dt>Address that is shown</dt>
+          <dd>{recipient}</dd>
+        </div>
+        <div>
+          <dt>Relayer’s fee, at most</dt>
+          <dd>
+            <Fee wei={maxFee} of={note.tokenId} />
+          </dd>
+        </div>
+        <div>
+          <dt>Stays in the pool, at least</dt>
+          <dd>{unitWhole(held(BigInt(note.value) - maxFee, note.tokenId))}</dd>
+        </div>
+      </dl>
+      <div className="actions">
+        <button
+          type="button"
+          onClick={() => {
+            void withdrawals.confirm().then(() => {
+              if (!withdrawals.state.problem) onRegistered();
+            });
+          }}
+        >
+          Register this wallet
+        </button>
+        <button
+          type="button"
+          className="quiet"
+          onClick={() => {
+            withdrawals.cancel();
+          }}
+        >
+          Not now
+        </button>
+      </div>
+    </div>
+  );
+}
+
+type ReviewProps = { offer: Offer; withdrawals: Withdrawals; onConfirm: () => void };
+
+function Review({ offer, withdrawals, onConfirm }: ReviewProps) {
+  const { amount: exact, held } = useMoney();
+  const { note, amount, units, recipient, maxFee } = offer;
+  const { tokenId } = note;
   // A payment to a link has its own review (Pay.tsx).
   if (typeof recipient !== "string") return null;
   return (
@@ -255,45 +325,30 @@ function Review({ offer, from, withdrawals, onConfirm }: ReviewProps) {
       <dl className="facts">
         <div className="arrives">
           <dt>Arrives</dt>
-          <dd className="sum">{unitWhole(eth(amount))}</dd>
+          <dd className="sum">{unitWhole(exact(amount, tokenId))}</dd>
         </div>
         <div className="arrives">
           <dt>At</dt>
           <dd>{recipient}</dd>
         </div>
-        {registers && (
-          <div className="arrives">
-            <dt>This wallet’s own address, shown beside it</dt>
-            <dd>{from}</dd>
-          </div>
-        )}
         <div>
           <dt>Relayer’s fee, at most</dt>
           <dd>
-            <Fee wei={maxFee} />
+            <Fee wei={maxFee} of={tokenId} />
           </dd>
         </div>
         <div>
           <dt>Stays in the pool, at least</dt>
-          <dd>{eth(BigInt(note.value) - amount - maxFee)}</dd>
+          <dd>{unitWhole(held(BigInt(note.value) - units - maxFee, tokenId))}</dd>
         </div>
       </dl>
-      {registers ? (
-        <p>
-          0xbow’s relayer sends it and pays the network fee. The pool has not seen this wallet before, so the
-          same transaction registers it, and <strong>anyone can see its own address beside the address you
-          withdraw to</strong>. If the two must stay apart, never use this wallet’s own address in public.
-          Once sent, it cannot be undone.
-        </p>
-      ) : (
-        <p>
-          0xbow’s relayer sends it and pays the network fee, so your own address never appears. Once sent,
-          it cannot be undone.
-        </p>
-      )}
+      <p>
+        0xbow’s relayer sends it and pays the network fee, so your own address never appears. Once sent,
+        it cannot be undone.
+      </p>
       <div className="actions">
         <button type="button" onClick={onConfirm}>
-          Withdraw {eth(amount)}
+          Withdraw {exact(amount, tokenId)}
         </button>
         <button
           type="button"
@@ -311,16 +366,24 @@ function Review({ offer, from, withdrawals, onConfirm }: ReviewProps) {
 
 /** Withdrawals and payments the pool has recorded, found in its public log. */
 export function WithdrawalReceipts({ path }: { path: readonly Withdrawal[] }) {
-  const { network, amount: eth } = useNetwork();
-  return path.map(({ change, withdrawn, pays, recipient, amount }) => {
+  const { network } = useNetwork();
+  const money = useMoney();
+  return path.map(({ change, withdrawn, pays, registers, recipient, amount }) => {
     if (!withdrawn) return null;
+    const { tokenId } = change;
     const { paid, total, block, hash } = withdrawn;
+    const fee = pays || registers ? total : paid?.fee;
+    const sum = pays ? money.amount(BigInt(amount), tokenId) : paid ? money.about(BigInt(paid.received), tokenId) : money.held(BigInt(total), tokenId);
     return (
       <section key={change.commitment} className="withdrawn">
-        <h4 className="approved">
-          <span className="sum">{unitWhole(eth(BigInt(pays ? amount : paid ? paid.received : total)))}</span>
-          {pays ? " was paid privately." : paid ? " was withdrawn privately." : " left the pool privately."}
-        </h4>
+        {registers ? (
+          <h4 className="approved">This wallet was registered.</h4>
+        ) : (
+          <h4 className="approved">
+            <span className="sum">{unitWhole(sum)}</span>
+            {pays ? " was paid privately." : paid ? " was withdrawn privately." : " left the pool privately."}
+          </h4>
+        )}
         <Proof
           says={
             pays
@@ -335,17 +398,29 @@ export function WithdrawalReceipts({ path }: { path: readonly Withdrawal[] }) {
                 <dd>Whoever made link {linkCode({ paymentId: pays.paymentId, noteAddressHash: recipient })}</dd>
               </div>
             )}
-            {paid && !pays && (
+            {registers && (
+              <div>
+                <dt>Address that is shown</dt>
+                <dd>{recipient}</dd>
+              </div>
+            )}
+            {paid && !pays && !registers && (
               <div>
                 <dt>Sent to</dt>
                 <dd>{paid.to}</dd>
               </div>
             )}
-            {(pays ?? paid) && (
+            {paid && !pays && !registers && money.coin(tokenId)?.vault && (
+              <div>
+                <dt>Arrived</dt>
+                <dd className="amount">{unitWhole(money.amount(BigInt(paid.received), tokenId))}</dd>
+              </div>
+            )}
+            {fee && (
               <div>
                 <dt>Relayer’s fee</dt>
                 <dd>
-                  <Fee wei={BigInt(pays ? total : (paid?.fee ?? 0))} />
+                  <Fee wei={BigInt(fee)} of={tokenId} />
                 </dd>
               </div>
             )}

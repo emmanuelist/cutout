@@ -54,6 +54,7 @@ export const recoveryOn = (network: Network, { account, address, storage }: Open
       keys: () => protocolKeysOf(account),
       links: () => linkSecrets(account, network.id),
       owner: address,
+      network,
     },
     { read: () => storage.get<Search>(`${network.key}-recovery`), write: (search) => storage.set(`${network.key}-recovery`, search) },
   );

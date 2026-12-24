@@ -23,6 +23,7 @@ import {
   type WithdrawalRelayerQuote,
 } from "../sdk";
 import { NotConfirmed, type Approvals } from "./approvals";
+import { arrives, coinOf, unitsFor } from "./coins";
 import { ListUnconfirmed } from "./deposits";
 import { protocolKeysOf, type OpenWallet } from "./keys";
 import { linkSecrets } from "./linkSecrets";
@@ -30,8 +31,10 @@ import { latestApprovedRoot } from "./networkApprovals";
 import { asProblem, PROOF_TIMEOUT_MS, withTimeout } from "./networkDeposits";
 import { historyOf } from "./networkHistory";
 import { clientOf } from "./networkClients";
-import { NATIVE, type Network } from "./networks";
+import { readRates } from "./networkRates";
+import type { Coin, Network } from "./networks";
 import type { PaymentLink } from "./paymentLink";
+import type { Rates } from "./rates";
 import { NoteMissing, readyWithdrawal, type Ready } from "./withdraw";
 import {
   NotApproved,
@@ -53,14 +56,15 @@ const reads = parseAbi([
   "function roots(uint256 index) view returns (uint256)",
   "function currentRoot() view returns (uint256)",
 ]);
-// As in IPoolVault.sol and IPrivacyPoolRelay.sol.
+// As in IPoolVault.sol, IPrivacyPoolRelay.sol and IPPRouter.sol.
 export const withdrawalEvents = parseAbi([
   "event Transacted(uint256[] outputCommitments, uint256[] nullifierHashes, address indexed asset, uint256 withdrawnValue, address indexed caller)",
   "event Relayed(address indexed _asset, address indexed _recipient, uint256 _recipientAmount, address indexed _feeRecipient, uint256 _fee, uint256 _gasFunding)",
+  "event WithdrawnToUnderlying(address indexed _asset, address indexed _underlying, address indexed _recipient, uint256 _sharesOut, uint256 _underlyingToRecipient, address _feeRecipient, uint256 _feeShares, uint256 _underlyingFee, uint256 _gasFunding)",
 ]);
 
-export const withdrawalsOn = (network: Network, wallet: OpenWallet, approvals: Approvals) =>
-  new Withdrawals(withdrawalChain(network, wallet, approvals), journalOf(network, wallet));
+export const withdrawalsOn = (network: Network, wallet: OpenWallet, approvals: Approvals, rates: Rates) =>
+  new Withdrawals(withdrawalChain(network, wallet, approvals, rates), journalOf(network, wallet));
 
 const journalOf = (network: Network, { storage }: OpenWallet): WithdrawalJournal => ({
   read: async () => (await storage.get<Withdrawal[]>(`${network.key}-withdrawals`)) ?? [],
@@ -69,16 +73,18 @@ const journalOf = (network: Network, { storage }: OpenWallet): WithdrawalJournal
 
 /**
  * The RPC already knows this wallet's address from reading its balance. So no question here holds
- * our note, our root, our nullifier or the withdrawal's hash: each one is the same for everybody,
- * and the answers are searched on this device.
+ * our note, its coin, our root, our nullifier or the withdrawal's hash: each one is the same for
+ * everybody, and the answers are searched on this device.
  */
-function withdrawalChain(network: Network, { account }: OpenWallet, approvals: Approvals): WithdrawalChain {
+function withdrawalChain(network: Network, { account }: OpenWallet, approvals: Approvals, rates: Rates): WithdrawalChain {
   const { deployment, relayer } = network;
   const rpc = clientOf(network);
   const history = historyOf(network);
   return {
     reachable: () => tunnel.state.phase === "open",
     async prepare(note, onStep) {
+      const coin = coinOf(network, note.tokenId);
+      if (!coin) throw new Error("This app does not know the note's coin");
       onStep("approval");
       const list = await approvals.confirmedList().catch((error: unknown) => {
         throw error instanceof NotConfirmed ? new ListUnconfirmed() : error;
@@ -93,7 +99,11 @@ function withdrawalChain(network: Network, { account }: OpenWallet, approvals: A
           if (error instanceof NoteMissing || error instanceof SnapshotUnreadable) return undefined;
           throw error;
         });
-        if (ready && (await knownToPool(network, ready))) return prepared(network, account, note, ready);
+        if (!ready) continue;
+        const [known] = await Promise.all([knownToPool(network, ready), readRates(network, rates)]);
+        if (!known) continue;
+        if (mustRegisterItself(network, ready.registers)) throw new Unregistered();
+        return prepared(network, account, note, ready, coin, rates.of(coin));
       }
       throw new ListUnconfirmed();
     },
@@ -110,7 +120,7 @@ function withdrawalChain(network: Network, { account }: OpenWallet, approvals: A
         return { spends: spendsInHistory(snapshot), until: Date.parse(snapshot.generatedAt) / 1000 };
       }
       const logs = await rpc.getLogs({
-        address: [deployment.poolAddress, relayer.processorAddress],
+        address: [deployment.poolAddress, relayer.processorAddress, ...network.coins.flatMap(({ vault }) => (vault ? [vault.router] : []))],
         events: withdrawalEvents,
         strict: true,
         fromBlock: from,
@@ -136,26 +146,29 @@ async function knownToPool(network: Network, { roots }: Ready): Promise<boolean>
   return roots.state !== 0n && known.includes(roots.state) && keystore === roots.keystore;
 }
 
-function prepared(network: Network, account: HDAccount, note: PendingNote, ready: Ready): Prepared {
+function prepared(network: Network, account: HDAccount, note: PendingNote, ready: Ready, coin: Coin, rate: bigint | undefined): Prepared {
   const { relayer } = network;
   return {
     registers: ready.registers,
-    async estimate(amount, target) {
-      if (mustRegisterFirst(network, ready.registers, target)) throw new Unregistered();
-      return typeof target === "string" ? BigInt((await quoteFor(amount, target)).feeAmount) : checkTransferQuote(await transferQuote());
-    },
-    async price(amount, target: Target): Promise<Price> {
-      if (mustRegisterFirst(network, ready.registers, target)) throw new Unregistered();
-      if (typeof target !== "string") return paymentPrice(amount, target);
-      const quote = await quoteFor(amount, target);
-      const params = { processor: relayer.processorAddress, data: quote.feeCommitment.data };
+    unitsFor: (amount) => unitsFor(coin, amount, rate),
+    arrives: (units) => arrives(coin, units, rate),
+    estimate: async (units, target) =>
+      typeof target === "string" ? BigInt((await quoteFor(units, target)).feeAmount) : checkTransferQuote(await transferQuote(), note.tokenId),
+    async price(units, target: Target, amount): Promise<Price> {
+      if (typeof target !== "string") return paymentPrice(units, target);
+      const quote = await quoteFor(units, target);
+      const params = { processor: paidOutBy(network, coin, ready.registers), data: quote.feeCommitment.data };
       return {
         fee: BigInt(quote.feeAmount),
         total: BigInt(quote.amountSent),
         prove: () => withTimeout(ready.prove({ total: BigInt(quote.amountSent), params }), PROOF_TIMEOUT_MS).catch(asProblem),
         relay: async (proven) => {
           const handed = { signedFeeCommitment: quote.feeCommitment, proof: proven.proof, noteData: proven.noteData, inputNullifierNumber: 1, outputCommitmentNumber: 1 };
-          if (!ready.registers) return handOver(network, (through) => through.relayWithdrawal(relayer, handed));
+          if (!ready.registers) {
+            // The router turns the shares into the coin on the way, and undoes it all if less than this would arrive.
+            const router = coin.vault && { processorAddress: coin.vault.router, minUnderlyingOut: toHex(amount) };
+            return handOver(network, (through) => through.relayWithdrawal(relayer, { ...handed, ...router }));
+          }
           // The chain's clock, not this device's, decides when the signature runs out.
           const { timestamp } = await clientOf(network).getBlock().catch((error: unknown) => {
             throw new NotSent("The chain did not answer", { cause: error });
@@ -169,14 +182,14 @@ function prepared(network: Network, account: HDAccount, note: PendingNote, ready
   };
 
   // A payment calls the pool itself, so the relayer's own address is the one the proof must name (PoolSessionTransfer.ts).
-  async function paymentPrice(amount: bigint, link: PaymentLink): Promise<Price> {
+  async function paymentPrice(units: bigint, link: PaymentLink): Promise<Price> {
     const quote = await transferQuote();
-    const fee = checkTransferQuote(quote);
+    const fee = checkTransferQuote(quote, note.tokenId);
     const params = { processor: relayer.address, data: quote.feeCommitment.data };
     return {
       fee,
       total: fee,
-      prove: () => withTimeout(ready.prove({ total: fee, params, pays: { ...link, amount } }), PROOF_TIMEOUT_MS).catch(asProblem),
+      prove: () => withTimeout(ready.prove({ total: fee, params, pays: { ...link, amount: units } }), PROOF_TIMEOUT_MS).catch(asProblem),
       relay: ({ proof, noteData }) =>
         handOver(network, (through) =>
           through.relayTransfer(relayer, { signedFeeCommitment: quote.feeCommitment, proof, noteData, inputNullifierNumber: 1, outputCommitmentNumber: 2 }),
@@ -193,7 +206,7 @@ function prepared(network: Network, account: HDAccount, note: PendingNote, ready
       });
   }
 
-  async function quoteFor(amount: bigint, recipient: Address): Promise<WithdrawalRelayerQuote> {
+  async function quoteFor(units: bigint, recipient: Address): Promise<WithdrawalRelayerQuote> {
     const { client, refusal } = watched();
     const quote = await relayerThrough(relayer, client)
       .getWithdrawalQuote(relayer, {
@@ -201,40 +214,43 @@ function prepared(network: Network, account: HDAccount, note: PendingNote, ready
         commit: true,
         recipient,
         extraGas: false,
-        amount: amount.toString(),
+        amount: units.toString(),
         inputs: 1,
         outputs: 1,
       })
       .catch((error: unknown) => {
         throw refusal() ?? error;
       });
-    checkQuote(quote, amount, recipient);
+    checkQuote(quote, units, recipient, note.tokenId);
     return quote;
   }
 }
 
-/** A wallet the pool has never seen can still withdraw where the relayer registers it on the way, but cannot pay a link. */
-export const mustRegisterFirst = ({ relayer }: Network, isNew: boolean, target: Target): boolean =>
-  isNew && (typeof target !== "string" || !relayer.registers);
+/** Where the relayer cannot make a new wallet known to the pool, only the wallet's own address can. */
+export const mustRegisterItself = ({ relayer }: Network, isNew: boolean): boolean => isNew && !relayer.registers;
+
+/** The contract that takes the money out of the pool. The proof names it, so that no other can. */
+export const paidOutBy = ({ relayer }: Network, { vault }: Coin, registers: boolean): Address =>
+  vault && !registers ? vault.router : relayer.processorAddress;
 
 /** The proof signs whatever the relayer wrote into its price, so every part of it is checked first. */
-export function checkQuote(quote: WithdrawalRelayerQuote, amount: bigint, recipient: Address) {
+export function checkQuote(quote: WithdrawalRelayerQuote, units: bigint, recipient: Address, tokenId: Address) {
   const { feeCommitment } = quote;
   const fee = BigInt(quote.feeAmount);
   assertFeeCommitmentLive(feeCommitment.expiration);
   assertDecodedPayoutRoutingMatchesQuote(new EvmPayoutRoutingCodec().decode(feeCommitment.data), recipient, fee, {
     requested: false,
   });
-  if (fee < 0n || BigInt(quote.amountSent) !== amount + fee || !isAddressEqual(feeCommitment.asset, NATIVE)) {
+  if (fee < 0n || BigInt(quote.amountSent) !== units + fee || !isAddressEqual(feeCommitment.asset, tokenId)) {
     throw new Error("The relayer's price is not for this withdrawal");
   }
 }
 
 /** What the relayer may take for a payment. It is all that leaves the pool. */
-export function checkTransferQuote({ feeAmount, feeCommitment }: TransferRelayerQuote): bigint {
+export function checkTransferQuote({ feeAmount, feeCommitment }: TransferRelayerQuote, tokenId: Address): bigint {
   const fee = BigInt(feeAmount);
   assertFeeCommitmentLive(feeCommitment.expiration);
-  if (fee <= 0n || BigInt(feeCommitment.feeAmount) !== fee || !isAddressEqual(feeCommitment.asset, NATIVE)) {
+  if (fee <= 0n || BigInt(feeCommitment.feeAmount) !== fee || !isAddressEqual(feeCommitment.asset, tokenId)) {
     throw new Error("The relayer's price is not for this payment");
   }
   return fee;
@@ -297,26 +313,33 @@ export function watched(inner: IHTTPClient = new RoutedHttpClient()) {
 type Log = { transactionHash: Hex; blockNumber: bigint } & (
   | { eventName: "Transacted"; args: { outputCommitments: readonly bigint[]; nullifierHashes: readonly bigint[]; withdrawnValue: bigint } }
   | { eventName: "Relayed"; args: { _recipient: Address; _recipientAmount: bigint; _fee: bigint } }
+  | { eventName: "WithdrawnToUnderlying"; args: { _recipient: Address; _sharesOut: bigint; _underlyingToRecipient: bigint; _feeShares: bigint } }
 );
+
+/** What a relay contract or the router says it paid, and how much it took out of the pool for that. */
+function payoutIn(log: Log): { taken: bigint; paid: { to: Hex; received: Hex; fee: Hex } } | undefined {
+  if (log.eventName === "Transacted") return undefined;
+  const { _recipient: to } = log.args;
+  if (log.eventName === "Relayed") {
+    const { _recipientAmount: received, _fee: fee } = log.args;
+    return { taken: received + fee, paid: { to, received: toHex(received), fee: toHex(fee) } };
+  }
+  const { _sharesOut: taken, _underlyingToRecipient: received, _feeShares: fee } = log.args;
+  return { taken, paid: { to, received: toHex(received), fee: toHex(fee) } };
+}
 
 export function spendsInLogs(logs: readonly Log[]): Spend[] {
   return logs.flatMap((log) => {
     if (log.eventName !== "Transacted") return [];
     const { outputCommitments, nullifierHashes, withdrawnValue } = log.args;
     // One transaction can carry several withdrawals; only a lone payment is surely this one's.
-    const payments = logs.flatMap((other) =>
-      other.eventName === "Relayed" && other.transactionHash === log.transactionHash ? [other.args] : [],
-    );
-    const [payment] = payments;
-    const paid =
-      payments.length === 1 && payment && payment._recipientAmount + payment._fee === withdrawnValue
-        ? { to: payment._recipient, received: toHex(payment._recipientAmount), fee: toHex(payment._fee) }
-        : undefined;
+    const payouts = logs.flatMap((other) => (other.transactionHash === log.transactionHash ? (payoutIn(other) ?? []) : []));
+    const [payout] = payouts;
     const withdrawn = {
       hash: log.transactionHash,
       block: toHex(log.blockNumber),
       total: toHex(withdrawnValue),
-      ...(paid && { paid }),
+      ...(payouts.length === 1 && payout?.taken === withdrawnValue && { paid: payout.paid }),
     };
     return nullifierHashes.map((nullifier) => ({ nullifier, outputs: outputCommitments, withdrawn }));
   });

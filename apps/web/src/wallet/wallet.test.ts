@@ -68,7 +68,7 @@ describe("what the chain says", () => {
     ({ status: "success", blockNumber: 7n, gasUsed: 10n, effectiveGasPrice: 3n, logs }) as unknown as TransactionReceipt;
 
   it("reads the amount, fee and commitment from the receipt, and only from the pool's own event", () => {
-    expect(readReceipt(receipt(log(SEPOLIA_DEPLOYMENT.poolAddress)), SEPOLIA_DEPLOYMENT.poolAddress)).toEqual({
+    expect(readReceipt(receipt(log(SEPOLIA_DEPLOYMENT.poolAddress)), SEPOLIA, ADDRESS)).toEqual({
       succeeded: true,
       block: 7n,
       fee: 30n,
@@ -79,8 +79,8 @@ describe("what the chain says", () => {
       topics: encodeEventTopics({ abi, eventName: "Ragequit", args: { ragequitter: ADDRESS, asset: NATIVE } }),
       data: encodeAbiParameters(Array.from({ length: 4 }, () => ({ type: "uint256" })), [5n, 42n, 1n, 2n]),
     };
-    expect(readReceipt(receipt(back), SEPOLIA_DEPLOYMENT.poolAddress).returned).toEqual({ value: 5n, commitment: 42n, to: ADDRESS });
-    expect(readReceipt(receipt(log(pad("0x1", { size: 20 }))), SEPOLIA_DEPLOYMENT.poolAddress).deposited).toBeUndefined();
+    expect(readReceipt(receipt(back), SEPOLIA, ADDRESS).returned).toEqual({ value: 5n, commitment: 42n, to: ADDRESS });
+    expect(readReceipt(receipt(log(pad("0x1", { size: 20 }))), SEPOLIA, ADDRESS).deposited).toBeUndefined();
   });
 
   it("tells a node's refusal from a lost or busy connection", () => {

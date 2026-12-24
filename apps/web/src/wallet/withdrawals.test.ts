@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { PendingNote } from "../sdk";
 import { NotDownloaded } from "../net/sameOrigin";
 import { ListUnconfirmed, ProofFailed } from "./deposits";
+import { NATIVE } from "./networks";
 import type { PaymentLink } from "./paymentLink";
 import {
   AlreadyPaid,
@@ -11,6 +12,7 @@ import {
   remaining,
   Unregistered,
   Withdrawals,
+  type Prepared,
   type Price,
   type Spend,
   type Withdrawal,
@@ -18,7 +20,8 @@ import {
   type WithdrawalJournal,
 } from "./withdrawals";
 
-const noteOf = (commitment: string, value: bigint) => ({ commitment, value: `0x${value.toString(16)}` }) as unknown as PendingNote;
+const OWN = "0x00000000000000000000000000000000000000ee";
+const noteOf = (commitment: string, value: bigint) => ({ commitment, value: `0x${value.toString(16)}`, ownerAddress: OWN }) as unknown as PendingNote;
 const DEPOSIT = { hash: "0xde", note: noteOf("0x2a", 1000n) } as const;
 const TO = "0x00000000000000000000000000000000000000aa";
 const WITHDRAWN = { hash: "0xff", block: "0x9", total: "0x1f8" } as const;
@@ -26,19 +29,31 @@ const CHANGE = noteOf("0x2b", 496n);
 const PROVEN = { nullifier: "0x77", change: CHANGE } as unknown as Awaited<ReturnType<Price["prove"]>>;
 const OURS: Spend = { nullifier: 0x77n, outputs: [0x2bn], withdrawn: WITHDRAWN };
 
+// Shares worth two of their coin each.
+const SHARES = { unitsFor: (amount: bigint) => amount / 2n, arrives: (units: bigint) => units * 2n };
+
 /** A relayer that charges 4, and a pool that records at once what it is handed. */
-function setup(change: { chain?: Partial<WithdrawalChain>; price?: Partial<Price>; current?: () => Promise<boolean>; registers?: boolean; saved?: Withdrawal[] } = {}) {
+function setup(change: { chain?: Partial<WithdrawalChain>; price?: Partial<Price>; prepared?: Partial<Prepared>; saved?: Withdrawal[] } = {}) {
   const disk = { saved: change.saved ?? [] };
   const pool = { spends: [] as Spend[], until: 100 };
   const relay = vi.fn<Price["relay"]>(() => {
     pool.spends.push(OURS);
     return Promise.resolve();
   });
-  const price = vi.fn((amount: bigint): Promise<Price> =>
-    Promise.resolve({ fee: 4n, total: amount + 4n, prove: () => Promise.resolve(PROVEN), relay, ...change.price }),
+  const price = vi.fn<Prepared["price"]>((units) =>
+    Promise.resolve({ fee: 4n, total: units + 4n, prove: () => Promise.resolve(PROVEN), relay, ...change.price }),
   );
+  const estimate = vi.fn<Prepared["estimate"]>(() => Promise.resolve(4n));
   const prepare = vi.fn<WithdrawalChain["prepare"]>(() =>
-    Promise.resolve({ registers: change.registers ?? false, estimate: () => Promise.resolve(4n), price, current: change.current ?? (() => Promise.resolve(true)) }),
+    Promise.resolve({
+      registers: false,
+      unitsFor: (amount) => amount,
+      arrives: (units) => units,
+      estimate,
+      price,
+      current: () => Promise.resolve(true),
+      ...change.prepared,
+    }),
   );
   const chain: WithdrawalChain = {
     reachable: () => true,
@@ -57,7 +72,7 @@ function setup(change: { chain?: Partial<WithdrawalChain>; price?: Partial<Price
   };
   const exclusive = <T>(work: () => Promise<T>) => work();
   const withdrawals = new Withdrawals(chain, journal, { pollMs: 1, waitMs: 10, exclusive });
-  return { withdrawals, disk, pool, relay, price, prepare, journal };
+  return { withdrawals, disk, pool, relay, estimate, price, prepare, journal };
 }
 
 async function offered(change: Parameters<typeof setup>[0] = {}, amount: bigint | "all" = 500n) {
@@ -123,7 +138,7 @@ describe("Withdrawals", () => {
   });
 
   it("gets ready again when the pool has moved on since the offer", async () => {
-    const { withdrawals, prepare } = await offered({ current: () => Promise.resolve(false) });
+    const { withdrawals, prepare } = await offered({ prepared: { current: () => Promise.resolve(false) } });
     await withdrawals.confirm();
     expect(prepare).toHaveBeenCalledTimes(2);
     expect(withdrawals.state.problem).toBeUndefined();
@@ -231,13 +246,67 @@ describe("Withdrawals", () => {
   });
 });
 
-it("says in the offer when the relayer would also register this wallet, because its address then shows", async () => {
-  expect((await offered()).withdrawals.state.offer?.registers).toBe(false);
-  expect((await offered({ registers: true })).withdrawals.state.offer?.registers).toBe(true);
+describe("a coin the pool holds as shares", () => {
+  it("is asked for as it arrives, and leaves the pool in shares", async () => {
+    const { withdrawals, estimate, price, disk } = await offered({ prepared: SHARES });
+    expect(estimate.mock.calls).toEqual([[250n, TO]]);
+    expect(withdrawals.state.offer).toMatchObject({ amount: 500n, units: 250n, maxFee: 5n });
+    await withdrawals.confirm();
+    // The amount goes along, because it is the least that must arrive.
+    expect(price.mock.calls).toEqual([[250n, TO, 500n]]);
+    expect(disk.saved).toMatchObject([{ amount: "0x1f4", fee: "0x4" }]);
+  });
+
+  it("offers everything for what is sure to arrive, and refuses more shares than there are", async () => {
+    const { withdrawals } = await offered({ prepared: SHARES }, "all");
+    expect(withdrawals.state.offer).toMatchObject({ amount: 1990n, units: 995n });
+    await withdrawals.begin(DEPOSIT, 1992n, TO);
+    expect(withdrawals.state.problem).toBe("too-much");
+    // Less than anybody can be sent is not an offer.
+    const dust = setup({ prepared: { ...SHARES, arrives: () => 0n } });
+    await dust.withdrawals.begin(DEPOSIT, "all", TO);
+    expect(dust.withdrawals.state).toMatchObject({ problem: "too-much", offer: undefined });
+  });
+
+  it("sends the shares that were offered, even when the pool has moved on since", async () => {
+    let rate = 2n;
+    const { withdrawals, price } = await offered({ prepared: { unitsFor: (amount) => amount / rate, arrives: (units) => units * rate, current: () => Promise.resolve(false) } });
+    rate = 4n;
+    await withdrawals.confirm();
+    expect(price.mock.lastCall).toEqual([250n, TO, 500n]);
+  });
+});
+
+// The pool pays out only for a key it knows. Registering names this wallet's own address, so it is done
+// apart, and never in the transaction that pays the address the user typed.
+describe("a wallet the pool has never seen", () => {
+  it("is offered its registration first: nothing is paid out, and the typed address is not in it", async () => {
+    const { withdrawals, estimate, price, disk } = await offered({ prepared: { registers: true } });
+    expect(estimate.mock.calls).toEqual([[0n, OWN]]);
+    expect(withdrawals.state.offer).toMatchObject({ amount: 0n, units: 0n, recipient: OWN, maxFee: 5n, registers: true });
+    await withdrawals.confirm();
+    expect(price.mock.calls).toEqual([[0n, OWN, 0n]]);
+    expect(disk.saved).toMatchObject([{ registers: true, recipient: OWN, amount: "0x0", outcome: "succeeded" }]);
+    // The fee came out of the note, so the next step spends what is left.
+    expect(remaining(DEPOSIT.note, disk.saved).note).toBe(CHANGE);
+  });
+
+  it("is told apart from a wallet it knows, in the offer and in the record", async () => {
+    const { withdrawals, disk } = await offered();
+    expect(withdrawals.state.offer?.registers).toBe(false);
+    await withdrawals.confirm();
+    expect(disk.saved[0]).not.toHaveProperty("registers");
+  });
+
+  it("cannot be registered with less than the fee", async () => {
+    const { withdrawals } = setup({ prepared: { registers: true, estimate: () => Promise.resolve(900n) } });
+    await withdrawals.begin(DEPOSIT, 1n, TO);
+    expect(withdrawals.state).toMatchObject({ problem: "too-much", offer: undefined });
+  });
 });
 
 describe("paying a link", () => {
-  const LINK: PaymentLink = { network: "sepolia", amount: 500n, paymentId: "0x0a", noteAddressHash: "0x0b", paymentPubKey: "0x0c", expiresAt: Date.now() / 1000 + 600 };
+  const LINK: PaymentLink = { network: "sepolia", tokenId: NATIVE, amount: 500n, paymentId: "0x0a", noteAddressHash: "0x0b", paymentPubKey: "0x0c", expiresAt: Date.now() / 1000 + 600 };
   const paid = { ...PROVEN, paid: "0x2c" } as typeof PROVEN;
   const settled: Spend = { ...OURS, outputs: [0x2bn, 0x2cn] };
 
@@ -255,7 +324,7 @@ describe("paying a link", () => {
     const { withdrawals, disk, price } = await asked();
     expect(withdrawals.state.offer).toMatchObject({ amount: 500n, maxFee: 5n, recipient: LINK });
     await withdrawals.confirm();
-    expect(price).toHaveBeenLastCalledWith(500n, LINK);
+    expect(price).toHaveBeenLastCalledWith(500n, LINK, 500n);
     expect(disk.saved).toMatchObject([{ outcome: "succeeded", recipient: "0x0b", pays: { paymentId: "0x0a", commitment: "0x2c" } }]);
     expect(remaining(DEPOSIT.note, disk.saved).note).toBe(CHANGE);
   });
@@ -310,6 +379,28 @@ describe("paying a link", () => {
     await soon.withdrawals.confirm();
     expect(soon.relay).not.toHaveBeenCalled();
     expect(soon.withdrawals.state.problem).toBe("link-expired");
+  });
+
+  it("registers a new wallet first, and can pay the same link after that", async () => {
+    let known = false;
+    const { withdrawals, disk, prepare, relay, pool, price } = await asked({ prepared: { ...SHARES, registers: true } });
+    expect(withdrawals.state).toMatchObject({ paying: true, offer: { registers: true, recipient: OWN } });
+    relay.mockImplementation(() => {
+      pool.spends.push(known ? settled : OURS);
+      return Promise.resolve();
+    });
+    await withdrawals.confirm();
+    expect(withdrawals.state).toMatchObject({ paying: true, problem: undefined });
+    expect(disk.saved[0]).not.toHaveProperty("pays");
+
+    known = true;
+    pool.spends.length = 0;
+    prepare.mockResolvedValue({ ...(await prepare(CHANGE, () => undefined)), registers: false });
+    await withdrawals.begin(DEPOSIT, LINK.amount, LINK);
+    expect(withdrawals.state).toMatchObject({ problem: undefined, offer: { registers: false, amount: 500n, units: 250n, recipient: LINK } });
+    await withdrawals.confirm();
+    // What the link asked for is what arrives; the note is made of shares.
+    expect(price).toHaveBeenLastCalledWith(250n, LINK, 500n);
   });
 
   it("says so when the pool already holds this payment, or does not know this wallet yet", async () => {

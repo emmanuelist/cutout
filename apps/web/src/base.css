@@ -266,8 +266,8 @@ button:active:not(:disabled) {
   display: none;
 }
 
-/* Which network the wallet works on: two choices, one chosen, as plain as the facts beside it. */
-.networks {
+/* A network or a coin: a few choices, one chosen, as plain as the facts beside it. */
+.choice {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -276,14 +276,14 @@ button:active:not(:disabled) {
   border: 0;
 }
 
-.networks legend {
+.choice legend {
   margin-block-end: 0.375rem;
   padding: 0;
   color: var(--dusk);
   font-size: 0.9375rem;
 }
 
-.wallet .networks label {
+.wallet .choice label {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -297,7 +297,7 @@ button:active:not(:disabled) {
 }
 
 /* The real radio lies over its whole label, unseen, so a click anywhere on the choice is a click on it. */
-.wallet .networks input {
+.wallet .choice input {
   position: absolute;
   inset: 0;
   inline-size: 100%;
@@ -309,18 +309,18 @@ button:active:not(:disabled) {
   cursor: inherit;
 }
 
-.wallet .networks label:has(:checked) {
+.wallet .choice label:has(:checked) {
   border-color: var(--text);
   background: var(--glass);
   color: var(--text);
 }
 
-.networks label:has(:focus-visible) {
+.choice label:has(:focus-visible) {
   outline: 3px solid var(--amber);
   outline-offset: 3px;
 }
 
-.networks:disabled label {
+.choice:disabled label {
   opacity: 0.6;
   cursor: default;
 }
@@ -911,11 +911,13 @@ button:active:not(:disabled) {
 
 .links {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
   margin: 0;
   padding: 0;
   color: var(--dusk);
   list-style: none;
+  overflow-wrap: anywhere;
 }
 
 /* The review: what arrives, large, and where, on its own line; the fee and the rest beside each other. */
@@ -1144,6 +1146,16 @@ a {
     grid-template-columns: repeat(auto-fit, minmax(0, max-content));
     justify-content: start;
     gap: 0.75rem 3rem;
+  }
+
+  /* A receipt has too many for one line. Each is as wide as it needs, so a hash gets a line of its own. */
+  .step .proof .facts {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .step .proof .facts > div {
+    min-inline-size: 0;
   }
 }
 

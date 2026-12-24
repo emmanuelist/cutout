@@ -1,6 +1,5 @@
 import { CryptoService, EvmAddressFieldConverter, NoteComputationService, PoseidonHashService, type Hex, type NoteEvent } from "../sdk";
 import type { Published } from "./links";
-import { NATIVE } from "./networks";
 import type { PaymentLink } from "./paymentLink";
 
 /** The label of the deposit that the payer paid from. */
@@ -11,13 +10,14 @@ export const TX: Hex = `0x${"ab".repeat(32)}`;
 export async function payer() {
   const hashService = await PoseidonHashService.create();
   const notes = new NoteComputationService({ hashService, cryptoService: new CryptoService() });
-  const tokenId = new EvmAddressFieldConverter().toTokenIdField(NATIVE);
+  const fields = new EvmAddressFieldConverter();
   const hex = (n: bigint): Hex => `0x${n.toString(16)}`;
   /** `claims` lets what was written differ from what was recorded, as a cheat's would. */
   return (link: PaymentLink, change: { value?: bigint; claims?: bigint } = {}): Published => {
     const { value = link.amount } = change;
     const { claims = value } = change;
     const { noteAddressHash } = link;
+    const tokenId = fields.toTokenIdField(link.tokenId);
     const tag = hashService.hash([link.paymentId]);
     const { hint, data } = notes.generatePaymentRequestNoteData({ noteAddressHash, value: hex(claims), tokenId, label: LABEL }, link.paymentPubKey, tag);
     const event: NoteEvent = { blockNumber: "0x64", txHash: TX, hint, ephemeralPubKey: `0x${data.slice(2, 66)}`, encryptedPayload: `0x${data.slice(66)}` };

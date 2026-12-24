@@ -11,8 +11,9 @@ import {
   type PaymentRequestRecord,
   type PendingNote,
 } from "../sdk";
+import { coinOf } from "./coins";
 import { InvalidPhrase, protocolKeysOf } from "./keys";
-import { NATIVE } from "./networks";
+import { NATIVE, type Network } from "./networks";
 import { FIELD, type PaymentLink } from "./paymentLink";
 
 const DAY_MS = 86_400_000;
@@ -92,8 +93,11 @@ export async function linkSecrets(account: HDAccount, chainId: number): Promise<
 
 export type Payment = { index: number; note: PendingNote; txHash: Hex; blockNumber: Hex };
 
-/** Opens what was paid to these links of ours. Whether the pool really holds it is for the caller to check. */
-export function openPayments(events: readonly NoteEvent[], secrets: LinkSecrets, indexes: readonly number[]): Payment[] {
+/**
+ * Opens what was paid to these links of ours, in any coin this app knows. Whether the pool really holds it
+ * is for the caller to check.
+ */
+export function openPayments(events: readonly NoteEvent[], secrets: LinkSecrets, indexes: readonly number[], network: Pick<Network, "coins">): Payment[] {
   const byTag = new Map(indexes.map((index) => [BigInt(secrets.tagOf(index)), index]));
   return events.flatMap((event): Payment[] => {
     const index = byTag.get(BigInt(event.hint));
@@ -104,6 +108,7 @@ export function openPayments(events: readonly NoteEvent[], secrets: LinkSecrets,
       paymentId,
       noteAddressHashes: [noteAddressHash],
       noteSecretsMap: new Map([[noteAddressHash, noteSecret]]),
+      // The SDK opens a payment without looking at these two.
       amount: "0x0",
       tokenId: NATIVE,
       tag,
@@ -115,27 +120,27 @@ export function openPayments(events: readonly NoteEvent[], secrets: LinkSecrets,
       fulfilledByCommitments: [],
       consumedSlots: [],
     };
-    return secrets.scan([event], [record]).flatMap((one): Payment[] =>
-      BigInt(one.tokenId) === BigInt(NATIVE) && BigInt(one.value) > 0n
-        ? [
-            {
-              index,
-              txHash: one.txHash,
-              blockNumber: one.blockNumber,
-              note: {
-                noteAddressHash,
-                commitment: one.commitment,
-                value: numberToHex(BigInt(one.value)),
-                tokenId: NATIVE,
-                label: one.label,
-                status: NoteStatus.PENDING,
-                ownerAddress: secrets.owner,
-                noteSecret,
-                isOwned: true,
-              },
-            },
-          ]
-        : [],
-    );
+    return secrets.scan([event], [record]).flatMap((one): Payment[] => {
+      const coin = coinOf(network, one.tokenId);
+      if (!coin || BigInt(one.value) === 0n) return [];
+      return [
+        {
+          index,
+          txHash: one.txHash,
+          blockNumber: one.blockNumber,
+          note: {
+            noteAddressHash,
+            commitment: one.commitment,
+            value: numberToHex(BigInt(one.value)),
+            tokenId: coin.tokenId,
+            label: one.label,
+            status: NoteStatus.PENDING,
+            ownerAddress: secrets.owner,
+            noteSecret,
+            isOwned: true,
+          },
+        },
+      ];
+    });
   });
 }

@@ -2,7 +2,8 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readAmount } from "./amount";
 import { DepositFlow } from "./DepositPanel";
-import type { Deposits, DepositsState } from "./wallet/deposits";
+import type { Hex } from "viem";
+import { feeReserve, type Deposits, type DepositsState, type Receipt, type TokenFacts } from "./wallet/deposits";
 import { Approvals, type ApprovalSources } from "./wallet/approvals";
 import type { TunnelState } from "./net/tunnel";
 import type { PendingNote } from "./sdk";
@@ -12,7 +13,11 @@ import { Links } from "./wallet/links";
 import { Recovery, type Search } from "./wallet/recovery";
 import { WalletPanel } from "./WalletPanel";
 import { NetworkProvider } from "./network";
-import { BSC, SEPOLIA, type Network } from "./wallet/networks";
+import { RatesProvider } from "./money";
+import { readReceipt } from "./wallet/networkDeposits";
+import { BSC, NATIVE, SEPOLIA, type Network } from "./wallet/networks";
+import { Rates } from "./wallet/rates";
+import { RATE, receiptOf, USDT } from "./wallet/usdt.fixture";
 
 beforeEach(() => {
   localStorage.clear();
@@ -80,7 +85,7 @@ describe("WalletPanel", () => {
 describe("the deposit", () => {
   const base: DepositsState = {
     loaded: true,
-    account: { balance: 2_000_000_000_000_000n, minimum: 1n, maxFeePerGas: 1_000_000n, block: 9n, readAt: 0 },
+    account: { balance: 2_000_000_000_000_000n, minimum: 1n, tokens: [], maxFeePerGas: 1_000_000n, block: 9n, readAt: 0 },
     accountFailed: false,
     receiptsFailed: false,
     reading: false,
@@ -122,6 +127,7 @@ describe("the deposit", () => {
         keys: () => Promise.reject(new Error("not asked")),
         links: () => Promise.reject(new Error("not asked")),
         owner: OWN,
+        network: BSC,
       },
       { read: () => Promise.resolve(last), write: () => Promise.resolve() },
     );
@@ -135,25 +141,32 @@ describe("the deposit", () => {
     const takeBack = vi.fn();
     const priceSend = vi.fn();
     const send = vi.fn(() => Promise.resolve());
+    const unwrap = vi.fn();
     const fixed = { ...base, ...state };
-    const deposits = { state: fixed, subscribe: () => () => undefined, refresh: () => Promise.resolve(), load: () => Promise.resolve(), deposit, settle, takeBack, priceSend, send, dismiss: vi.fn() };
+    const deposits = { state: fixed, subscribe: () => () => undefined, refresh: () => Promise.resolve(), load: () => Promise.resolve(), deposit, settle, takeBack, unwrap, priceSend, send, dismiss: vi.fn() };
+    const rates = new Rates({ read: () => Promise.resolve(null), write: () => Promise.resolve() });
+    rates.learn(USDT.tokenId, RATE);
     render(
       <NetworkProvider value={network}>
-        <DepositFlow
-          deposits={deposits as unknown as Deposits}
-          approvals={approvals}
-          withdrawals={withdrawals}
-          recovery={recovery}
-          links={noLinks()}
-          address={OWN}
-          via={{ state: { phase } as TunnelState, subscribe: () => () => undefined }}
-          onNetwork={vi.fn()}
-        />
+        <RatesProvider value={rates}>
+          <DepositFlow
+            deposits={deposits as unknown as Deposits}
+            approvals={approvals}
+            withdrawals={withdrawals}
+            recovery={recovery}
+            links={noLinks()}
+            address={OWN}
+            via={{ state: { phase } as TunnelState, subscribe: () => () => undefined }}
+            onNetwork={vi.fn()}
+          />
+        </RatesProvider>
       </NetworkProvider>,
     );
-    return { deposit, settle, takeBack, priceSend, send };
+    return { deposit, settle, takeBack, unwrap, priceSend, send };
   };
-  const sent = { purpose: "deposit", raw: "0xaa", hash: "0xbb", nonce: 1, sentAt: 1, note: { commitment: "0x1", value: "0x38d7ea4c68000" } as unknown as PendingNote } as const;
+  const sent = { purpose: "deposit", raw: "0xaa", hash: "0xbb", nonce: 1, sentAt: 1, note: { commitment: "0x1", value: "0x38d7ea4c68000", tokenId: NATIVE } as unknown as PendingNote } as const;
+  /** The step's buttons that look like the next thing to press. The ledger's never do (base.css). */
+  const leads = () => [...document.querySelectorAll(".step button:not(.quiet)")].map((one) => one.textContent);
 
   it("turns the typed amount into exact wei, or asks again", () => {
     expect(readAmount("0.001")).toBe(1_000_000_000_000_000n);
@@ -169,7 +182,7 @@ describe("the deposit", () => {
     expect(screen.getByRole("alert").textContent).toMatch(/for network fees/);
     fireEvent.change(screen.getByLabelText("Amount in test ETH"), { target: { value: "0.001" } });
     fireEvent.click(screen.getByRole("button", { name: "Deposit" }));
-    expect(deposit).toHaveBeenCalledWith(1_000_000_000_000_000n);
+    expect(deposit).toHaveBeenCalledWith(1_000_000_000_000_000n, NATIVE);
   });
 
   it("offers no new deposit while one has no receipt", () => {
@@ -271,7 +284,7 @@ describe("the deposit", () => {
 
   const approvedList = () => asp({ download: () => Promise.resolve([7n]) });
   const inPool = {
-    transactions: [{ ...sent, note: { commitment: "0x1", value: "0x38d7ea4c68000" } as unknown as PendingNote, outcome: "succeeded" as const }],
+    transactions: [{ ...sent, outcome: "succeeded" as const }],
     receipts: new Map([["0xbb", { succeeded: true, block: 12n, fee: 1n, deposited: { value: 1_000_000_000_000_000n, commitment: 1n } }]] as const),
   };
   const type = (label: RegExp, value: string) => {
@@ -286,9 +299,17 @@ describe("the deposit", () => {
     expect(await screen.findByRole("button", { name: "Withdraw privately" })).toBeTruthy();
   });
 
+  it("offers both private ways out before the public one", async () => {
+    show(inPool, "open", approvedList());
+    await screen.findByRole("button", { name: "Withdraw privately" });
+    const names = [...document.querySelectorAll(".step button")].map((one) => one.textContent);
+    expect(names).toEqual(["Withdraw privately", "Pay someone privately", "Take this deposit back"]);
+  });
+
   it("checks the address and the amount, then shows the fee before anything is sent", async () => {
     const price = vi.fn(() => Promise.reject(new Error("not asked")));
-    const prepare = () => Promise.resolve({ registers: false, estimate: () => Promise.resolve(4_000_000_000_000n), price, current: () => Promise.resolve(true) });
+    const same = (amount: bigint) => amount;
+    const prepare = () => Promise.resolve({ registers: false, unitsFor: same, arrives: same, estimate: () => Promise.resolve(4_000_000_000_000n), price, current: () => Promise.resolve(true) });
     show(inPool, "open", approvedList(), relayer([], { prepare }));
     fireEvent.click(await screen.findByRole("button", { name: "Withdraw privately" }));
     const ask = () => fireEvent.click(screen.getByRole("button", { name: "See the fee" }));
@@ -317,7 +338,7 @@ describe("the deposit", () => {
   });
 
   it("shows a withdrawal as the pool recorded it, and what is left", async () => {
-    const change = { commitment: "0x2", value: "0x1c6bf52634000" } as unknown as PendingNote;
+    const change = { commitment: "0x2", value: "0x1c6bf52634000", tokenId: NATIVE } as unknown as PendingNote;
     const done = {
       deposit: "0xbb", spends: "0x1", nullifier: "0x3", recipient: "0x0a", amount: "0x1", fee: "0x1", change, sentAt: 1, fromBlock: "0x1", fromTime: 1,
       outcome: "succeeded",
@@ -335,7 +356,7 @@ describe("the deposit", () => {
   });
 
   it("while a take-back is being confirmed, hides the withdrawal; after the rest comes back, the route keeps the private withdrawal", async () => {
-    const change = { commitment: "0x2", value: "0x1c6bf52634000" } as unknown as PendingNote;
+    const change = { commitment: "0x2", value: "0x1c6bf52634000", tokenId: NATIVE } as unknown as PendingNote;
     const done = {
       deposit: "0xbb", spends: "0x1", nullifier: "0x3", recipient: "0x0a", amount: "0x1", fee: "0x1", change, sentAt: 1, fromBlock: "0x1", fromTime: 1,
       outcome: "succeeded",
@@ -364,6 +385,9 @@ describe("the deposit", () => {
   const FRIEND = "0x00000000000000000000000000000000000000cd";
   const toFriend = {
     call: { to: FRIEND, data: "0x", value: 500_000_000_000_000n },
+    to: FRIEND,
+    amount: 500_000_000_000_000n,
+    tokenId: NATIVE,
     maxFee: 21_000n,
     leaves: 7n,
     runsCode: false,
@@ -372,7 +396,7 @@ describe("the deposit", () => {
   describe("on BNB Chain", () => {
     const onBsc = (state: Partial<DepositsState>) => show(state, "open", asp(), relayer(), searched(), BSC);
     const MIN = 20_000_000_000_000_000n;
-    const facts = { balance: 0n, minimum: 1n, maxFeePerGas: 1_000_000n, block: 9n, readAt: 0 };
+    const facts = { balance: 0n, minimum: 1n, tokens: [], maxFeePerGas: 1_000_000n, block: 9n, readAt: 0 };
 
     it("asks for real BNB, says what funding it shows, and starts at the pool's minimum", () => {
       onBsc({ account: { ...facts, balance: 0n, minimum: MIN } });
@@ -389,13 +413,202 @@ describe("the deposit", () => {
       expect(screen.getByRole("alert").textContent).toMatch(/The pool takes 0\.02\sBNB or more/);
       fireEvent.change(amount, { target: { value: "0.02" } });
       fireEvent.click(screen.getByRole("button", { name: "Deposit" }));
-      expect(deposit).toHaveBeenCalledWith(MIN);
+      expect(deposit).toHaveBeenCalledWith(MIN, NATIVE);
     });
 
     it("names BNB Chain when it does not answer", () => {
       onBsc({ problem: "unreachable" });
       expect(screen.getByText(/^BNB Chain did not answer through the tunnel/)).toBeTruthy();
       expect(screen.queryByText(/Sepolia/)).toBeNull();
+    });
+
+    const usdt = (whole: string) => readAmount(whole) ?? 0n;
+    const token = (change: Partial<TokenFacts> = {}): TokenFacts => ({ tokenId: USDT.tokenId, balance: 0n, minimum: usdt("10.07"), loose: 0n, ...change });
+    const withUsdt = (change: Partial<TokenFacts> = {}, balance = usdt("0.001")) => ({ account: { ...facts, balance, minimum: MIN, tokens: [token(change)] } });
+    const coin = (name: string) => within(screen.getByRole("group", { name: "Coin" })).getByRole<HTMLInputElement>("radio", { name });
+    const FEES = feeReserve(facts, false, USDT.tokenId);
+
+    it("asks for USDT and a little BNB once USDT is chosen, and says what the pool does with it", () => {
+      onBsc(withUsdt({}, 0n));
+      expect(coin("BNB").checked).toBe(true);
+      expect(screen.queryByText(/Aave/)).toBeNull();
+      fireEvent.click(coin("USDT"));
+      expect(screen.getByText(/Send at least 10\.07\sUSDT and 0\.000003\d+\sBNB to the address above/)).toBeTruthy();
+      expect(screen.getByText(/lend it on Aave/)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Deposit" })).toBeNull();
+    });
+
+    it("starts with the coin that is there, and says how many transactions a deposit of it takes", () => {
+      const { deposit } = onBsc(withUsdt({ balance: usdt("25") }));
+      expect(coin("USDT").checked).toBe(true);
+      expect(screen.getByText(/^0\.001\sBNB and 25\sUSDT at block 9/)).toBeTruthy();
+      const amount = screen.getByLabelText<HTMLInputElement>("Amount in USDT");
+      expect(amount.value).toBe("20");
+      expect(screen.getByText(/four transactions/)).toBeTruthy();
+      const press = (value: string) => {
+        fireEvent.change(amount, { target: { value } });
+        fireEvent.click(screen.getByRole("button", { name: "Deposit" }));
+      };
+      press("5");
+      expect(screen.getByRole("alert").textContent).toMatch(/The pool takes 10\.07\sUSDT or more/);
+      press("25.01");
+      expect(screen.getByRole("alert").textContent).toMatch(/The most you can deposit is 25\sUSDT/);
+      expect(deposit).not.toHaveBeenCalled();
+      press("25");
+      expect(deposit).toHaveBeenCalledWith(usdt("25"), USDT.tokenId);
+    });
+
+    it("says how much more is needed when some of it is there", () => {
+      onBsc(withUsdt({ balance: usdt("10") }));
+      fireEvent.click(coin("USDT"));
+      expect(screen.getByText(/Send at least 0\.07\sUSDT more to the address above/)).toBeTruthy();
+      expect(screen.getByText(/the pool takes 10\.07\sUSDT or more\./)).toBeTruthy();
+      cleanup();
+      onBsc({ account: { ...facts, balance: usdt("0.019"), minimum: MIN } });
+      expect(screen.getByText(/Send at least 0\.00100\d\sBNB more to the address above/)).toBeTruthy();
+    });
+
+    it("has one button to press next, and hands that to the form that is open", () => {
+      for (const [state, next] of [
+        [withUsdt({}, 0n), "Read again"],
+        [withUsdt({ balance: usdt("25") }), "Deposit"],
+        // Not read yet, so there is nothing to deposit from.
+        [{ account: undefined, accountFailed: true }, "Read again"],
+      ] as const) {
+        onBsc(state);
+        expect(leads()).toEqual([next]);
+        fireEvent.click(screen.getByRole("button", { name: "Make a payment link" }));
+        expect(leads()).toEqual(["Make the link"]);
+        fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+        expect(leads()).toEqual([next]);
+        cleanup();
+      }
+      onBsc({ ...withUsdt({ balance: usdt("25"), loose: usdt("7") }), task: "unwrap", problem: "unreachable" });
+      expect(leads()).toEqual(["Turn it into USDT"]);
+      cleanup();
+      // A payment is waiting to be confirmed in the ledger.
+      onBsc({ ...withUsdt({}, 0n), offer: toFriend });
+      expect(leads()).toEqual([]);
+    });
+
+    it("suggests no more than is there", () => {
+      onBsc(withUsdt({ balance: usdt("12.5") }));
+      expect(screen.getByLabelText<HTMLInputElement>("Amount in USDT").value).toBe("12.5");
+    });
+
+    it("asks only for the fee when that is all that is missing, and for nothing the pool would not take", () => {
+      onBsc(withUsdt({ balance: usdt("25") }, FEES - 1n));
+      expect(coin("USDT").checked).toBe(true);
+      expect(screen.getByText(/Your USDT is here\. The network fees are paid in BNB, so also send at least 0\.0{17}1\sBNB/)).toBeTruthy();
+      expect(screen.queryByText(/Send at least 10/)).toBeNull();
+      cleanup();
+      const paused: TokenFacts = { tokenId: USDT.tokenId, balance: usdt("25"), loose: 0n };
+      onBsc({ account: { ...facts, balance: usdt("0.001"), minimum: MIN, tokens: [paused] } });
+      fireEvent.click(coin("USDT"));
+      expect(screen.getByText(/takes no new USDT now/)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Deposit" })).toBeNull();
+    });
+
+    // From the real contracts, on a copy of BNB Chain (E-031).
+    const recorded = (name: "deposit" | "takeBack" | "unwrap") => readReceipt(receiptOf(name), BSC, receiptOf(name).from);
+    const inShares = recorded("deposit").deposited;
+    if (!inShares) throw new Error("no deposit in the fixture");
+    const shares = {
+      ...sent,
+      note: { commitment: `0x${inShares.commitment.toString(16)}`, value: `0x${inShares.value.toString(16)}`, tokenId: USDT.tokenId } as unknown as PendingNote,
+      outcome: "succeeded" as const,
+    };
+
+    it("shows a USDT deposit as what it is worth now, with what went in and how the pool holds it", () => {
+      onBsc({ transactions: [shares], receipts: new Map<Hex, Receipt>([["0xbb", recorded("deposit")]]) });
+      const receipt = screen.getByRole("heading", { name: /^20\sUSDT is in the pool\.$/ }).closest("article");
+      expect(receipt?.textContent).toMatch(/Deposited19\.999980056735280248\sUSDT/);
+      expect(receipt?.textContent).toMatch(/19\.872252095766040679\sppUSDT, each worth 1\.00642772119387328\sUSDT at \d\d:\d\d:\d\d\sUTC/);
+    });
+
+    it("says that taking USDT back needs more than one step, and calls it back only after the last one", () => {
+      const pool = { transactions: [shares], receipts: new Map<Hex, Receipt>([["0xbb", recorded("deposit")]]) } as const;
+      const { takeBack } = onBsc(pool);
+      fireEvent.click(screen.getByRole("button", { name: "Take this deposit back" }));
+      expect(screen.getByRole("group", { name: "Take this deposit back" }).textContent).toMatch(/three transactions/);
+      fireEvent.click(screen.getByRole("button", { name: /^Take back 20\sUSDT$/ }));
+      expect(takeBack).toHaveBeenCalledWith("0xbb", undefined, undefined);
+      cleanup();
+
+      const back = { purpose: "take-back", raw: "0xcc", hash: "0xdd", nonce: 2, sentAt: 2, takesBack: "0xbb", tokenId: USDT.tokenId, outcome: "succeeded" } as const;
+      const receipts = new Map<Hex, Receipt>([["0xdd", recorded("takeBack")], ["0xef", recorded("unwrap")]]);
+      onBsc({ transactions: [shares, back], receipts });
+      expect(screen.getByRole("heading", { name: /^12\.932\sUSDT left the pool, but is still in shares\.$/ })).toBeTruthy();
+      expect(screen.queryByText(/is back at your address/)).toBeNull();
+      cleanup();
+      onBsc({ transactions: [shares, back, { purpose: "unwrap", raw: "0xce", hash: "0xef", nonce: 3, sentAt: 3, unwraps: "0xbb", tokenId: USDT.tokenId, outcome: "succeeded" }], receipts });
+      const receipt = screen.getByRole("heading", { name: /^12\.932\sUSDT is back at your address\.$/ }).closest("article");
+      expect(receipt?.textContent).toMatch(/Arrived12\.931999307316501473\sUSDT/);
+    });
+
+    it("puts the last step of a take-back after its receipt, and does not say everything twice", () => {
+      const back = { purpose: "take-back", raw: "0xcc", hash: "0xdd", nonce: 2, sentAt: 2, takesBack: "0xbb", tokenId: USDT.tokenId, outcome: "succeeded" } as const;
+      const unfinished = { ...withUsdt({ loose: usdt("12.85") }), transactions: [shares, back], receipts: new Map<Hex, Receipt>([["0xdd", recorded("takeBack")]]) };
+      onBsc(unfinished);
+      const receipt = screen.getByRole("heading", { name: /^12\.932\sUSDT left the pool, but is still in shares\.$/ });
+      const button = screen.getByRole("button", { name: "Turn it into USDT" });
+      expect(receipt.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByText("Up to two more transactions turn it into USDT, for a network fee in BNB.")).toBeTruthy();
+      expect(leads()).toEqual(["Turn it into USDT"]);
+      cleanup();
+      onBsc({ ...unfinished, task: "unwrap", problem: "lacks-funds" });
+      // Once in the receipt, and once in what went wrong.
+      expect(screen.getAllByText(/still in shares/)).toHaveLength(2);
+      expect(screen.getByText(/Send a little BNB to the address under “Your wallet”, then finish\.$/)).toBeTruthy();
+    });
+
+    it("offers to finish when shares are left at the address, but not for dust", () => {
+      const { unwrap } = onBsc(withUsdt({ loose: usdt("7") }));
+      expect(screen.getByText(/7\.045\sUSDT/)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Turn it into USDT" }));
+      expect(unwrap).toHaveBeenCalledWith(USDT.tokenId);
+      cleanup();
+      onBsc(withUsdt({ loose: 9n }));
+      expect(screen.queryByRole("button", { name: "Turn it into USDT" })).toBeNull();
+    });
+
+    it("says where the money is when turning the shares back stops", () => {
+      onBsc({ ...withUsdt({ loose: usdt("7") }), task: "unwrap", problem: "lacks-funds" });
+      expect(screen.getByRole("heading", { name: /Not enough BNB for the network fee/ })).toBeTruthy();
+      expect(screen.getByText(/^The money is out of the pool, at your address, but still in shares\./)).toBeTruthy();
+      expect(screen.queryByText(/still in the pool/)).toBeNull();
+    });
+
+    it("sends USDT from the address too, and keeps the fee in BNB apart", () => {
+      const { priceSend } = onBsc(withUsdt({ balance: usdt("25") }));
+      fireEvent.click(screen.getByRole("button", { name: "Send to another address" }));
+      const form = within(screen.getByRole("form", { name: "Send to another address" }));
+      fireEvent.click(form.getByRole("radio", { name: "USDT" }));
+      type(/Send from your deposit address/, FRIEND);
+      type(/Amount to send, in USDT/, "5");
+      fireEvent.click(screen.getByRole("button", { name: "See the network fee" }));
+      expect(priceSend).toHaveBeenCalledWith(FRIEND, usdt("5"), USDT.tokenId);
+      cleanup();
+      const call = { to: USDT.vault.token, data: "0xa9059cbb", value: 0n } as const;
+      onBsc({ offer: { call, to: FRIEND, amount: usdt("5"), tokenId: USDT.tokenId, maxFee: 21_000n, leaves: usdt("20"), runsCode: true } });
+      const review = screen.getByRole("group", { name: "Check the payment" });
+      expect(review.textContent).toMatch(/Arrives5\sUSDTAt0x0{38}cd/);
+      expect(review.textContent).toMatch(/at most0\.000000000000021\sBNB/);
+      expect(review.textContent).toMatch(/at least20\sUSDT/);
+      expect(review.textContent).toMatch(/accepts USDT/);
+      expect(screen.getByRole("button", { name: /^Send 5\sUSDT$/ })).toBeTruthy();
+      cleanup();
+      const paid = { purpose: "send", raw: "0x1", hash: "0x5e", nonce: 2, sentAt: 2, sends: { to: FRIEND, value: "0x1", tokenId: USDT.tokenId }, outcome: "succeeded" } as const;
+      onBsc({ transactions: [paid], receipts: new Map([["0x5e", { succeeded: true, block: 9n, fee: 1n, paid: { to: FRIEND, value: usdt("5"), tokenId: USDT.tokenId } }]]) });
+      expect(screen.getByRole("heading", { name: /^5\sUSDT was sent\.$/ })).toBeTruthy();
+    });
+
+    it("names a token it cannot show, found with the phrase, and says that it stays where it is", async () => {
+      const last: Search = { found: [], spent: 0, upTo: "0x20", unknown: ["0x55d398326f99059ff775485246999027b3197955"] };
+      show({}, "open", asp(), relayer(), searched(last), BSC);
+      expect(await screen.findByText(/a token that Cutout cannot show or move/)).toBeTruthy();
+      expect(screen.getByText(/0x55d398326f99059ff775485246999027b3197955/)).toBeTruthy();
+      expect(screen.queryByText(/Nothing in the pool/)).toBeNull();
     });
 
     it("refuses to pay BNB Chain's pool or relay contract", () => {
@@ -427,10 +640,10 @@ describe("the deposit", () => {
     expect(priceSend).not.toHaveBeenCalled();
     type(/Amount to send/, "0.0005");
     ask();
-    expect(priceSend).toHaveBeenLastCalledWith(FRIEND, 500_000_000_000_000n);
+    expect(priceSend).toHaveBeenLastCalledWith(FRIEND, 500_000_000_000_000n, NATIVE);
     fireEvent.click(screen.getByRole("checkbox", { name: /Send everything/ }));
     ask();
-    expect(priceSend).toHaveBeenLastCalledWith(FRIEND, "all");
+    expect(priceSend).toHaveBeenLastCalledWith(FRIEND, "all", NATIVE);
   });
 
   it("shows the payment and its highest fee, and sends only when confirmed", () => {
@@ -446,7 +659,7 @@ describe("the deposit", () => {
   });
 
   it("warns before a payment that would give a private withdrawal away, and the other way round", async () => {
-    const change = { commitment: "0x2", value: "0x1c6bf52634000" } as unknown as PendingNote;
+    const change = { commitment: "0x2", value: "0x1c6bf52634000", tokenId: NATIVE } as unknown as PendingNote;
     const out = {
       deposit: "0xbb", spends: "0x1", nullifier: "0x3", recipient: "0x00000000000000000000000000000000000000CD", amount: "0x1", fee: "0x1",
       change, sentAt: 1, fromBlock: "0x1", fromTime: 1, outcome: "succeeded",
@@ -475,7 +688,7 @@ describe("the deposit", () => {
     expect(screen.getByText("0x0c")).toBeTruthy();
   });
 
-  const foundNote = { commitment: "0x9", value: "0x1c6bf52634000", label: "0x7" } as unknown as PendingNote;
+  const foundNote = { commitment: "0x9", value: "0x1c6bf52634000", tokenId: NATIVE, label: "0x7" } as unknown as PendingNote;
   const foundOne = (kind: "deposit" | "change"): Search => ({
     found: [{ hash: "0xf0", kind, note: foundNote, block: "0x14", at: 1 }],
     spent: 0,
@@ -511,14 +724,14 @@ describe("the deposit", () => {
   });
 
   it("does not show twice what this device already knows", async () => {
-    const same: Search = { found: [{ hash: "0xbb", kind: "deposit", note: { commitment: "0x1", value: "0x38d7ea4c68000" } as unknown as PendingNote, block: "0x14", at: 1 }], spent: 0, upTo: "0x20" };
+    const same: Search = { found: [{ hash: "0xbb", kind: "deposit", note: { commitment: "0x1", value: "0x38d7ea4c68000", tokenId: NATIVE } as unknown as PendingNote, block: "0x14", at: 1 }], spent: 0, upTo: "0x20" };
     show(inPool, "open", asp(), relayer(), searched(same));
     expect(await screen.findByText(/1 note in the pool/)).toBeTruthy();
     expect(screen.getAllByRole("heading", { name: /is in the pool\.$/ })).toHaveLength(1);
   });
 
   it("looks for an unanswered withdrawal, and offers nothing else for that deposit meanwhile", async () => {
-    const change = { commitment: "0x2", value: "0x1" } as unknown as PendingNote;
+    const change = { commitment: "0x2", value: "0x1", tokenId: NATIVE } as unknown as PendingNote;
     const lost = { deposit: "0xbb", spends: "0x1", nullifier: "0x3", recipient: "0x0a", amount: "0x1", fee: "0x1", change, sentAt: 1, fromBlock: "0x1", fromTime: 1 } as const;
     show(inPool, "open", approvedList(), relayer([lost]));
     expect(await screen.findByRole("heading", { name: "Not in the pool’s log yet." })).toBeTruthy();

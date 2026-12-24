@@ -24,13 +24,34 @@ type Relayer = {
   registers: boolean;
 };
 
+/** One kind of money the pool takes. */
+export type Coin = {
+  /** As the UI writes it. */
+  name: string;
+  /** How a note in the pool names it. */
+  tokenId: Address;
+  /** What the first deposit form suggests. */
+  firstAmount: string;
+  /** What a smaller amount looks like, for the fields that ask for one. */
+  example: string;
+  /**
+   * Set when the pool holds shares in a lending vault, not the coin itself. The router turns one into the
+   * other on the way in and out of the pool, and the zap does it for shares that are already out.
+   */
+  vault?: Vault;
+};
+/** `shares` is what the shares are called. */
+export type Vault = { shares: string; token: Address; router: Address; zap: Address };
+
 /** Where the wallet works: one chain, its Privacy Pools deployment, and the services that serve it. */
 export type Network = {
   key: "bsc" | "sepolia";
   id: number;
   name: string;
-  /** The coin, as the UI writes it. */
+  /** The chain's own coin, as the UI writes it. It pays the network fees. */
   coin: string;
+  /** What the pool takes, the chain's own coin first. */
+  coins: readonly [Coin, ...Coin[]];
   /** Free coins, worth nothing. */
   testnet: boolean;
   rpc: string;
@@ -39,8 +60,6 @@ export type Network = {
   relayer: Relayer;
   /** The free RPC answers for at most 10,000 blocks of logs. */
   logRange: bigint;
-  /** What the first deposit form suggests. */
-  firstAmount: string;
   /** Download sizes, as the UI writes them (docs/CONTEXT.md, measured 2026-12-20). */
   sizes: { history: string; notes: string; approvals: string };
 };
@@ -52,6 +71,7 @@ export const SEPOLIA: Network = {
   id: 11_155_111,
   name: "Sepolia",
   coin: "test ETH",
+  coins: [{ name: "test ETH", tokenId: NATIVE, firstAmount: "0.001", example: "0.0005" }],
   testnet: true,
   rpc: "https://ethereum-sepolia-rpc.publicnode.com",
   aspUrl: "https://api-dev.0xbow.io",
@@ -74,9 +94,13 @@ export const SEPOLIA: Network = {
     registers: false,
   },
   logRange: 9_000n,
-  firstAmount: "0.001",
   sizes: { history: "about 5 MB", notes: "about 2 MB", approvals: "about 0.7 MB" },
 };
+
+// The pool takes no USDT itself: it holds ppUSDT, 0xbow's shares in USDT lent on Aave. The router
+// names this pool, both contracts and this zap, and all four addresses have code (read onchain 2026-12-24).
+const USDT = "0x55d398326f99059fF775485246999027B3197955";
+const PPUSDT = "0x6C17bE9c864254CA4b2d36223f31AdE94B4d64c2";
 
 // The production deployment and the 0xbow relayer that serves it, read from its `/v1/details` and
 // checked onchain 2026-12-21: the relay contract has code and names this entrypoint (docs/CONTEXT.md).
@@ -85,6 +109,21 @@ export const BSC: Network = {
   id: 56,
   name: "BNB Chain",
   coin: "BNB",
+  coins: [
+    { name: "BNB", tokenId: NATIVE, firstAmount: "0.02", example: "0.0005" },
+    {
+      name: "USDT",
+      tokenId: PPUSDT,
+      firstAmount: "20",
+      example: "5",
+      vault: {
+        shares: "ppUSDT",
+        token: USDT,
+        router: "0x9929Ad2Edc2E0B5D59C3f5b2910812D0c8b84E16",
+        zap: "0xc0FBB5D5936a6f089C1B30Ff0Fd0BEAd27b9F766",
+      },
+    },
+  ],
   testnet: false,
   rpc: "https://bsc-rpc.publicnode.com",
   aspUrl: ASP_URL,
@@ -102,12 +141,15 @@ export const BSC: Network = {
   },
   // About 0.45 s a block: 9,000 blocks is about an hour.
   logRange: 9_000n,
-  firstAmount: "0.02",
   sizes: { history: "about 1 MB", notes: "about 0.4 MB", approvals: "about 130 KB" },
 };
 
 export const NETWORKS = { bsc: BSC, sepolia: SEPOLIA } as const;
 
-/** The pool's own addresses, and the empty one: money sent there would be lost or refused. */
-export const isPoolAddress = (network: Pick<Network, "deployment" | "relayer">, address: Address): boolean =>
-  [...Object.values(network.deployment), network.relayer.processorAddress, NATIVE].some((one) => isAddressEqual(one, address));
+/** The pool's own addresses, its coins' contracts, and the empty one: money sent there would be lost or refused. */
+export const isPoolAddress = ({ deployment, relayer, coins }: Pick<Network, "deployment" | "relayer" | "coins">, address: Address): boolean =>
+  [
+    ...Object.values(deployment),
+    relayer.processorAddress,
+    ...coins.flatMap(({ tokenId, vault }) => (vault ? [tokenId, vault.token, vault.router, vault.zap] : [tokenId])),
+  ].some((one) => isAddressEqual(one, address));

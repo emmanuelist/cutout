@@ -1,46 +1,48 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import type { Hex } from "viem";
 import { AskedToPay } from "./AskedToPay";
 import { Elapsed } from "./Elapsed";
 import { Fee } from "./Fee";
+import { useMoney } from "./money";
 import { useNetwork } from "./network";
 import { openedLink, useOpenedLink } from "./openedLink";
+import { covers, type Holding } from "./paying";
 import { unitWhole } from "./Unit";
-import type { Deposited } from "./wallet/approvals";
-import type { Links } from "./wallet/links";
 import { NETWORKS, type Network } from "./wallet/networks";
 import { linkCode, type PaymentLink } from "./wallet/paymentLink";
 import type { Offer, Withdrawals } from "./wallet/withdrawals";
+import { Registration } from "./Withdraw";
 import { HELP, LINK_PROBLEMS, PAY_PROBLEMS, PROBLEMS, STEPS } from "./withdrawWords";
-
-/** Money this wallet has in the pool, from one deposit or one payment. */
-export type Holding = { deposit: Deposited; held: bigint; approved: boolean };
 
 type Props = {
   withdrawals: Withdrawals;
-  links: Links;
+  /** This wallet made the opened link itself. */
+  own: boolean;
   holdings: readonly Holding[];
   open: boolean;
   /** Nothing else is being sent. */
   free: boolean;
   onNetwork: (key: Network["key"]) => void;
   onRegister: () => void;
+  onRegistered: () => void;
 };
 
 /** Pays the link this page was opened with, from inside the pool, and says what is missing until it can. */
-export function Pay({ withdrawals, links, holdings, open, free, onNetwork, onRegister }: Props) {
-  const { network, amount: eth, say } = useNetwork();
+export function Pay({ withdrawals, own, holdings, open, free, onNetwork, onRegister, onRegistered }: Props) {
+  const { network, say } = useNetwork();
+  const money = useMoney();
   const read = useOpenedLink();
   const state = useSyncExternalStore(withdrawals.subscribe, () => withdrawals.state);
   const link = read && "ok" in read ? read.ok : undefined;
   const working = state.paying ? state.working : undefined;
   const problem = state.paying && !state.working ? state.problem : undefined;
   const offered = state.paying && !state.working ? state.offer : undefined;
-  // Another link may have been opened since the offer was made.
-  const offer = link && offered && typeof offered.recipient !== "string" && offered.recipient.paymentId === link.paymentId ? offered : undefined;
+  // Another link may have been opened since the offer was made. Registering comes first for any of them.
+  const same = link && offered && (offered.registers || (typeof offered.recipient !== "string" && offered.recipient.paymentId === link.paymentId));
+  const offer = same ? offered : undefined;
   useEffect(() => {
     if (offered && !offer) withdrawals.cancel();
   }, [offered, offer, withdrawals]);
-  const own = useOwnLink(links, link);
 
   const unsettled = state.withdrawals.filter(({ outcome }) => !outcome);
   const waiting = unsettled.some(({ pays }) => pays);
@@ -48,7 +50,10 @@ export function Pay({ withdrawals, links, holdings, open, free, onNetwork, onReg
   if (!read && !working && !problem && !waiting) return null;
 
   const here = link?.network === network.key ? link : undefined;
-  const from = here && holdings.filter(({ held, approved }) => approved && held > here.amount).sort((a, b) => (a.held < b.held ? 1 : -1))[0];
+  // Only money in the coin it asks for can pay it, whatever else there is.
+  const purse = here ? holdings.filter(({ deposit }) => BigInt(deposit.note.tokenId) === BigInt(here.tokenId)).sort((a, b) => (a.held < b.held ? 1 : -1)) : [];
+  const enough = (one: Holding) => here !== undefined && covers(here, one, money.worth);
+  const from = purse.find((one) => one.approved && enough(one));
   const words = problem && { ...PROBLEMS[problem], ...PAY_PROBLEMS[problem] };
   return (
     <AskedToPay
@@ -78,12 +83,7 @@ export function Pay({ withdrawals, links, holdings, open, free, onNetwork, onReg
         {words && (
           <>
             <h4 className="bad">{say(words.title)}</h4>
-            <p>
-              {say(words.help)}
-              {problem === "unregistered" &&
-                network.relayer.registers &&
-                " Or withdraw some of it first: the relayer then registers this wallet on the way, and it needs no coins."}
-            </p>
+            <p>{say(words.help)}</p>
           </>
         )}
         {paid && !working && !problem && (
@@ -108,7 +108,8 @@ export function Pay({ withdrawals, links, holdings, open, free, onNetwork, onReg
           </button>
         </div>
       )}
-      {offer && open && free && <Review offer={offer} link={link} withdrawals={withdrawals} />}
+      {offer?.registers && open && free && <Registration offer={offer} withdrawals={withdrawals} next="pay" onRegistered={onRegistered} />}
+      {offer && !offer.registers && open && free && <Review offer={offer} link={link} withdrawals={withdrawals} />}
       {link && !here && (
         <>
           <p>
@@ -132,60 +133,41 @@ export function Pay({ withdrawals, links, holdings, open, free, onNetwork, onReg
           open && free ? (
             <div className="actions">
               <button type="button" onClick={() => void withdrawals.begin(from.deposit, here.amount, here)}>
-                Pay {eth(here.amount)}
+                Pay {money.amount(here.amount, here.tokenId)}
               </button>
             </div>
           ) : (
             !open && <p>Open the tunnel to pay it.</p>
           )
         ) : (
-          <p>{missing(here, holdings, eth)}</p>
+          <p>{missing(money.amount(here.amount, here.tokenId), purse, enough, money.held)}</p>
         )
       )}
     </AskedToPay>
   );
 }
 
-/** Whether this wallet made the link itself. Worked out on this device, before anything is asked of anybody. */
-function useOwnLink(links: Links, link: PaymentLink | undefined): boolean {
-  const [ours, setOurs] = useState<PaymentLink>();
-  useEffect(() => {
-    if (!link) return;
-    let left = false;
-    links.isOurs(link).then(
-      (yes) => {
-        if (yes && !left) setOurs(link);
-      },
-      // Then the same check stops the payment before anything is sent.
-      () => undefined,
-    );
-    return () => {
-      left = true;
-    };
-  }, [links, link]);
-  return link !== undefined && ours === link;
-}
-
-/** What has to happen before the link can be paid. */
-function missing({ amount }: PaymentLink, holdings: readonly Holding[], eth: (wei: bigint) => string): string {
-  const most = holdings.reduce((a, { held }) => (held > a ? held : a), 0n);
-  if (most > amount) return "You can pay it here once your deposit is approved.";
-  if (most > 0n) {
-    return `A payment comes out of one deposit, and the most you have in one is ${eth(most)}. To pay this, make a deposit of more than ${eth(amount)}: the relayer’s fee comes out of it too.`;
+/** What has to happen before the link can be paid. `purse` is the money in the coin it asks for, the most first. */
+function missing(asked: string, purse: readonly Holding[], enough: (one: Holding) => boolean, written: (units: bigint, tokenId: Hex) => string): string {
+  const [most] = purse;
+  if (!most) {
+    return `You pay it from inside the pool, so first deposit more than ${asked}: the relayer’s fee comes out of it too. 0xbow then reviews the deposit, which can take an hour or more.`;
   }
-  return `You pay it from inside the pool, so first deposit more than ${eth(amount)}: the relayer’s fee comes out of it too. 0xbow then reviews the deposit, which can take an hour or more.`;
+  if (enough(most)) return "You can pay it here once your deposit is approved.";
+  return `A payment comes out of one deposit, and the most you have in one is ${written(most.held, most.deposit.note.tokenId)}. To pay this, make a deposit of more than ${asked}, under “More with this wallet”: the relayer’s fee comes out of it too.`;
 }
 
 function Review({ offer, link, withdrawals }: { offer: Offer; link: PaymentLink | undefined; withdrawals: Withdrawals }) {
-  const { amount: eth } = useNetwork();
-  const { note, amount, maxFee } = offer;
+  const { amount: exact, held } = useMoney();
+  const { note, amount, units, maxFee } = offer;
+  const { tokenId } = note;
   return (
     <div className="take-back review" role="group" aria-label="Check the payment">
       <h4>Check it before it is sent.</h4>
       <dl className="facts">
         <div>
           <dt>They receive</dt>
-          <dd>{unitWhole(eth(amount))}</dd>
+          <dd>{unitWhole(exact(amount, tokenId))}</dd>
         </div>
         <div>
           <dt>Paid to</dt>
@@ -194,12 +176,12 @@ function Review({ offer, link, withdrawals }: { offer: Offer; link: PaymentLink 
         <div>
           <dt>Relayer’s fee, at most</dt>
           <dd>
-            <Fee wei={maxFee} />
+            <Fee wei={maxFee} of={tokenId} />
           </dd>
         </div>
         <div>
           <dt>Stays in the pool for you, at least</dt>
-          <dd>{eth(BigInt(note.value) - amount - maxFee)}</dd>
+          <dd>{unitWhole(held(BigInt(note.value) - units - maxFee, tokenId))}</dd>
         </div>
       </dl>
       <p>
@@ -209,7 +191,7 @@ function Review({ offer, link, withdrawals }: { offer: Offer; link: PaymentLink 
       </p>
       <div className="actions">
         <button type="button" onClick={() => void withdrawals.confirm()}>
-          Pay {eth(amount)}
+          Pay {exact(amount, tokenId)}
         </button>
         <button
           type="button"

@@ -413,7 +413,7 @@ test("live: on BNB Chain an empty wallet reads the chain, searches the pool and 
   await page.getByLabel(/Send from your deposit address/).fill("0x000000000000000000000000000000000000dEaD");
   await page.getByRole("checkbox", { name: /Send everything/ }).check();
   await page.getByRole("button", { name: "See the network fee" }).click();
-  await waitFor(page.getByRole("heading", { name: "Not enough BNB." }), 5);
+  await waitFor(page.getByRole("heading", { name: "Not enough at your address." }), 5);
   await shot("bsc-refused");
 
   console.log("hosts contacted directly:", [...hosts].join(", "));
