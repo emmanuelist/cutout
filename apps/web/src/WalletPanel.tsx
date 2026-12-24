@@ -3,7 +3,7 @@ import { AskedToPay } from "./AskedToPay";
 import { DepositPanel } from "./DepositPanel";
 import { Journey } from "./Journey";
 import { tunnel } from "./net/tunnel";
-import { useOpenedLink } from "./openedLink";
+import { openedLink, useOpenedLink } from "./openedLink";
 import { StillWaiting } from "./StillWaiting";
 import { wallet as appWallet, type Wallet } from "./wallet/wallet";
 
@@ -174,7 +174,7 @@ function Asked({ then }: { then: string }) {
   const read = useOpenedLink();
   if (!read) return null;
   return (
-    <AskedToPay read={read} leave="Not now">
+    <AskedToPay read={read} leave="Not now" onLeave={openedLink.clear}>
       {"ok" in read && <p>{then}</p>}
     </AskedToPay>
   );

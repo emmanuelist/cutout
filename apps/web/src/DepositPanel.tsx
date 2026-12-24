@@ -138,7 +138,7 @@ export function DepositPanel({ wallet, onLock, via = appTunnel, ledger }: Props)
 
 type ChoiceProps = { chosen: Network["key"]; disabled: boolean; onChoose: (key: Network["key"]) => void };
 
-/** Real BNB, or free test coins to try it first. Locked while something is being sent. */
+/** Real BNB, or free test coins to try it first. Locked while the wallet is at work. */
 function NetworkChoice({ chosen, disabled, onChoose }: ChoiceProps) {
   const { network } = useNetwork();
   return (
@@ -199,6 +199,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
   const asked = useOpenedLink();
   // How many withdrawals there were when this wallet was registered: the next one makes that old news.
   const [registeredAt, setRegisteredAt] = useState<number>();
+  const [pasting, setPasting] = useState(false);
   const { account, problem, transactions, receipts } = state;
   const working = state.working;
   const busy = working !== undefined || out.working !== undefined || search.working !== undefined || paid.working?.step === "all";
@@ -300,7 +301,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
       address={address}
       paidTo={paidTo}
       busy={!free}
-      second={asked !== undefined && "ok" in asked}
+      second={pasting || (asked !== undefined && "ok" in asked)}
       onRegister={register}
       onTakeBack={(hash, left, found) => void deposits.takeBack(hash, left, found)}
     />
@@ -311,9 +312,9 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
       {account && !state.offer && <Amount account={account} keysDone={keysDone} onDeposit={(value) => void deposits.deposit(value)} />}
     </>
   );
-  const find = <FindNotes recovery={recovery} open={open} busy={busy || unsettled !== undefined} first={made.length === 0 && !funded} />;
+  const find = <FindNotes recovery={recovery} open={open} busy={busy || unsettled !== undefined} first={made.length === 0 && !funded && paid.made.length === 0} />;
 
-  const getPaid = <GetPaid links={links} open={open} />;
+  const getPaid = <GetPaid links={links} open={open} lead={now === "fund"} />;
 
   const step = (
     <>
@@ -365,9 +366,15 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
         </div>
       )}
       {now === "approval" || now === "withdraw" ? receiptsOf(holding) : now === "received" ? receiptsOf(finished.slice(-1)) : balance}
-      {now === "withdraw" && !asked && open && free && !out.offer && <PasteLink />}
+      {now === "withdraw" && !asked && open && free && !out.offer && <PasteLink asking={pasting} onAsk={setPasting} />}
       {early && made.length === 0 && find}
-      {early && getPaid}
+      {/* Whoever came to pay is not asked to make a link of their own. */}
+      {early && (!asked || paid.made.length > 0) && (
+        <section className="or">
+          <h3>Or get paid privately</h3>
+          {getPaid}
+        </section>
+      )}
     </>
   );
 
@@ -400,7 +407,7 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, links,
           )}
           {!early && <LedgerGroup title="Get paid privately">{getPaid}</LedgerGroup>}
           <LedgerGroup title="Your wallet">
-            {busy && <p>Locked while something is being sent.</p>}
+            {busy && <p>Locked until Cutout finishes what it is doing now.</p>}
             {!early && shown}
             {early ? (
               <>

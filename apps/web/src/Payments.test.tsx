@@ -224,6 +224,9 @@ describe("paying a link", () => {
     expect(await within(request()).findByRole("heading", { name: /not registered/ })).toBeTruthy();
     expect(within(request()).getByRole("button", { name: "Register this wallet" })).toBeTruthy();
     expect(screen.queryByText(/withdrawal did not/)).toBeNull();
+    // Putting the request away also puts its problem away.
+    press("Not now");
+    expect(screen.queryByRole("region", { name: "Payment request" })).toBeNull();
   });
 
   it("takes a link pasted from a message, and refuses anything else", async () => {
@@ -337,7 +340,14 @@ describe("getting paid", () => {
     type(/Send it to/, "0x00000000000000000000000000000000000000cd");
     type(/Amount to arrive/, "0.0001");
     press("See the fee");
+    const go = await screen.findByRole("button", { name: "Register this wallet" });
+    // The form waits its turn, with what was typed kept.
+    expect(screen.queryByRole("button", { name: "See the fee" })).toBeNull();
+    press("Not now");
+    expect(screen.getByLabelText<HTMLInputElement>(/Amount to arrive/).value).toBe("0.0001");
+    press("See the fee");
     fireEvent.click(await screen.findByRole("button", { name: "Register this wallet" }));
+    expect(go).toBeTruthy();
     expect(register).toHaveBeenCalledOnce();
   });
 });

@@ -7,8 +7,15 @@ import { unitWhole } from "./Unit";
 import type { Links, LinksProblem, MadeLink } from "./wallet/links";
 import { linkCode, linkFor, type PaymentLink } from "./wallet/paymentLink";
 
+type Props = {
+  links: Links;
+  open: boolean;
+  /** Sending the newest link is what to do next in this step. */
+  lead: boolean;
+};
+
 /** Makes links to be paid through, and says whether each one was paid. */
-export function GetPaid({ links, open }: { links: Links; open: boolean }) {
+export function GetPaid({ links, open, lead }: Props) {
   const { network, amount: eth, say } = useNetwork();
   const { made, received, problem } = useSyncExternalStore(links.subscribe, () => links.state);
   const [asking, setAsking] = useState(false);
@@ -25,7 +32,7 @@ export function GetPaid({ links, open }: { links: Links; open: boolean }) {
           {network.relayer.registers ? ` You need no ${network.coin} to start.` : ` To withdraw it, you need a little ${network.coin} of your own on ${network.name}.`}
         </p>
       )}
-      {latest && <Slip key={latest.index} links={links} made={latest} />}
+      {latest && <Slip key={latest.index} links={links} made={latest} lead={lead && !asking} />}
       {latest && <Looking links={links} open={open} latest={latest} />}
       {problem && problem !== "unreachable" && (
         <p role="alert" className="bad">
@@ -62,7 +69,7 @@ export function GetPaid({ links, open }: { links: Links; open: boolean }) {
             {count(others)} other {others === 1 ? "link" : "links"}
           </summary>
           {older.map((one) => (
-            <Slip key={one.index} links={links} made={one} />
+            <Slip key={one.index} links={links} made={one} lead={false} />
           ))}
           <ul className="links">
             {settled.map((one) => {
@@ -114,7 +121,7 @@ function Looking({ links, open, latest }: { links: Links; open: boolean; latest:
     return (
       <>
         <p>
-          {say("A link of yours is older than the part of {chain}’s record that Cutout reads at a glance. To look further back, it downloads the pool’s whole record, {history} and {notes}.")}
+          {say("A link of yours is older than the part of {chain}’s record that Cutout reads at a glance. To look further back, it downloads the pool’s whole record: {history} of history and {notes} of notes.")}
         </p>
         <div className="actions">
           <button type="button" className="quiet" disabled={working !== undefined} onClick={() => void links.check(true)}>
@@ -133,7 +140,7 @@ function Looking({ links, open, latest }: { links: Links; open: boolean; latest:
 }
 
 /** One link, on the same slip the payer will see. */
-function Slip({ links, made }: { links: Links; made: MadeLink }) {
+function Slip({ links, made, lead }: { links: Links; made: MadeLink; lead: boolean }) {
   const { amount: eth } = useNetwork();
   const [link, setLink] = useState<PaymentLink>();
   const [copied, setCopied] = useState<"yes" | "no">();
@@ -174,7 +181,7 @@ function Slip({ links, made }: { links: Links; made: MadeLink }) {
           <div className="actions">
             <button
               type="button"
-              className="quiet"
+              className={lead ? undefined : "quiet"}
               onClick={() => {
                 navigator.clipboard.writeText(url).then(
                   () => {

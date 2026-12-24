@@ -73,6 +73,15 @@ export function Withdraw({ deposit, held, withdrawals, from, wasPaid, paidTo, op
           <button type="button" onClick={onRegister}>
             Register this wallet
           </button>
+          <button
+            type="button"
+            className="quiet"
+            onClick={() => {
+              withdrawals.cancel();
+            }}
+          >
+            Not now
+          </button>
         </div>
       )}
       {open && !state.working && unsettled.some(({ pays }) => !pays) && (
@@ -110,8 +119,10 @@ export function Withdraw({ deposit, held, withdrawals, from, wasPaid, paidTo, op
           </button>
         </div>
       )}
-      {allowed && open && !waiting && !offer && asking && (
+      {/* While the wallet has to be registered first, that is the only thing to do here. */}
+      {allowed && open && !waiting && !offer && asking && problem !== "unregistered" && (
         <Ask
+          second={second}
           held={held}
           from={from}
           wasPaid={wasPaid}
@@ -129,14 +140,14 @@ export function Withdraw({ deposit, held, withdrawals, from, wasPaid, paidTo, op
   );
 }
 
-type AskProps = Pick<Props, "held" | "from" | "wasPaid" | "paidTo"> & {
+type AskProps = Pick<Props, "held" | "from" | "wasPaid" | "paidTo" | "second"> & {
   draft: Draft;
   onDraft: (draft: Draft) => void;
   onAsk: (amount: bigint | "all", recipient: Hex) => void;
   onCancel: () => void;
 };
 
-function Ask({ held, from, wasPaid, paidTo, draft, onDraft, onAsk, onCancel }: AskProps) {
+function Ask({ held, from, wasPaid, paidTo, second, draft, onDraft, onAsk, onCancel }: AskProps) {
   const { network, amount: eth } = useNetwork();
   const { to, text, all } = draft;
   const [problem, setProblem] = useState<string>();
@@ -220,7 +231,9 @@ function Ask({ held, from, wasPaid, paidTo, draft, onDraft, onAsk, onCancel }: A
         </p>
       )}
       <div className="actions">
-        <button type="submit">See the fee</button>
+        <button type="submit" className={second ? "quiet" : undefined}>
+          See the fee
+        </button>
         <button type="button" className="quiet" onClick={onCancel}>
           Not now
         </button>
@@ -248,6 +261,12 @@ function Review({ offer, from, withdrawals, onConfirm }: ReviewProps) {
           <dt>At</dt>
           <dd>{recipient}</dd>
         </div>
+        {registers && (
+          <div className="arrives">
+            <dt>This wallet’s own address, shown beside it</dt>
+            <dd>{from}</dd>
+          </div>
+        )}
         <div>
           <dt>Relayer’s fee, at most</dt>
           <dd>
@@ -262,8 +281,8 @@ function Review({ offer, from, withdrawals, onConfirm }: ReviewProps) {
       {registers ? (
         <p>
           0xbow’s relayer sends it and pays the network fee. The pool has not seen this wallet before, so the
-          same transaction registers it, and anyone can see <strong>its own address, {from}, beside the address
-          you withdraw to</strong>. If the two must stay apart, never use this wallet’s own address in public.
+          same transaction registers it, and <strong>anyone can see its own address beside the address you
+          withdraw to</strong>. If the two must stay apart, never use this wallet’s own address in public.
           Once sent, it cannot be undone.
         </p>
       ) : (

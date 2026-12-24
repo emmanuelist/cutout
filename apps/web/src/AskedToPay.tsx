@@ -13,10 +13,11 @@ type Props = {
   children?: ReactNode;
   /** The button that puts the request away. None while something is being sent or checked. */
   leave?: string | undefined;
+  onLeave: () => void;
 };
 
 /** What the opened payment link asks for, on the same slip its maker sees. Above whatever step comes next. */
-export function AskedToPay({ read, children, leave }: Props) {
+export function AskedToPay({ read, children, leave, onLeave }: Props) {
   const link = read && "ok" in read ? read.ok : undefined;
   const trouble = read && "problem" in read ? LINK_PROBLEMS[read.problem] : undefined;
   useEffect(() => {
@@ -24,7 +25,7 @@ export function AskedToPay({ read, children, leave }: Props) {
     if (read && openedLink.takeFresh()) document.getElementById("asked-title")?.focus();
   }, [read]);
   return (
-    <section className="slip" aria-label="Payment request">
+    <section className="slip" data-piece="" aria-label="Payment request">
       {trouble && (
         <>
           <h3 id="asked-title" tabIndex={-1} className="bad">
@@ -44,10 +45,10 @@ export function AskedToPay({ read, children, leave }: Props) {
         </div>
       )}
       {children}
-      {read && leave && (
+      {leave && (
         <div className="actions">
-          <button type="button" className="quiet" onClick={openedLink.clear}>
-            {leave}
+          <button type="button" className="quiet" onClick={onLeave}>
+            {trouble ? "Close" : leave}
           </button>
         </div>
       )}

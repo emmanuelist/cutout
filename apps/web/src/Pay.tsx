@@ -51,7 +51,14 @@ export function Pay({ withdrawals, links, holdings, open, free, onNetwork, onReg
   const from = here && holdings.filter(({ held, approved }) => approved && held > here.amount).sort((a, b) => (a.held < b.held ? 1 : -1))[0];
   const words = problem && { ...PROBLEMS[problem], ...PAY_PROBLEMS[problem] };
   return (
-    <AskedToPay read={read} leave={working || offer ? undefined : paid ? "Done" : "Not now"}>
+    <AskedToPay
+      read={read}
+      leave={working || offer || !(read || problem) ? undefined : paid ? "Done" : "Not now"}
+      onLeave={() => {
+        if (problem) withdrawals.cancel();
+        openedLink.clear();
+      }}
+    >
       <div role="status" className="progress">
         {working && (
           <>
@@ -176,13 +183,13 @@ function Review({ offer, link, withdrawals }: { offer: Offer; link: PaymentLink 
     <div className="take-back review" role="group" aria-label="Check the payment">
       <h4>Check it before it is sent.</h4>
       <dl className="facts">
-        <div className="arrives">
+        <div>
           <dt>They receive</dt>
-          <dd className="sum">{unitWhole(eth(amount))}</dd>
+          <dd>{unitWhole(eth(amount))}</dd>
         </div>
-        <div className="arrives">
+        <div>
           <dt>Paid to</dt>
-          <dd>Whoever made link {link && linkCode(link)}</dd>
+          <dd>Whoever made link {link && <span className="code">{linkCode(link)}</span>}</dd>
         </div>
         <div>
           <dt>Relayer’s fee, at most</dt>
@@ -218,9 +225,10 @@ function Review({ offer, link, withdrawals }: { offer: Offer; link: PaymentLink 
   );
 }
 
+type PasteLinkProps = { asking: boolean; onAsk: (asking: boolean) => void };
+
 /** Takes a payment link from whatever message it came in. Opening it is the same as following it. */
-export function PasteLink() {
-  const [asking, setAsking] = useState(false);
+export function PasteLink({ asking, onAsk: setAsking }: PasteLinkProps) {
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<string>();
   if (!asking) {

@@ -633,6 +633,11 @@ button:active:not(:disabled) {
   margin-block-end: 0.25rem;
 }
 
+/* A fold's contents sit in a box of their own, which its gap does not reach. */
+.ledger-more > .slip + * {
+  margin-block-start: 1rem;
+}
+
 /* One step leads: the ledger's buttons never compete with it. */
 .wallet .ledger button {
   min-block-size: 2.75rem;
@@ -804,6 +809,113 @@ button:active:not(:disabled) {
 
 .proof > :not(summary) + :not(summary) {
   margin-block-start: 0.75rem;
+}
+
+/* A payment link, cut out of one wallet and handed to another. Its maker sees the hole it left, whoever
+   it was given to sees the piece, and both see the same amount and code. The edge is tide, because the
+   money it asks for never leaves the private side. */
+.slip {
+  --cut: color-mix(in oklch, var(--tide) 50%, var(--rule));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 2px dashed var(--cut);
+  border-radius: 0.375rem;
+  background: oklch(0.12 0.016 262);
+  box-shadow: inset 0 0.375rem 1rem -0.25rem oklch(0 0 0 / 0.75);
+}
+
+.slip[data-piece] {
+  background: linear-gradient(172deg, oklch(0.262 0.034 222), oklch(0.205 0.028 240) 80%);
+  box-shadow:
+    0 1.25rem 1.75rem -1rem oklch(0 0 0 / 0.7),
+    inset 0 1px 0 oklch(1 0 0 / 0.08);
+}
+
+.slip:has(> .bad) {
+  --cut: color-mix(in oklch, var(--doused) 60%, var(--rule));
+}
+
+.slip :is(h3, h4, p) {
+  margin: 0;
+}
+
+/* Opening a link puts the reader here. The whole slip shows it, not a box around its first words. */
+.slip #asked-title:focus-visible {
+  outline: none;
+}
+
+.slip:has(#asked-title:focus-visible) {
+  --cut: var(--tide);
+}
+
+.slip:has(> .bad:focus-visible) {
+  --cut: var(--doused);
+}
+
+.slip :is(h3, h4):has(.sum) {
+  font: 600 clamp(1.25rem, 1.15rem + 0.5vw, 1.5rem)/1.2 var(--voice);
+}
+
+.slip :is(h3, h4) .sum {
+  display: block;
+  font: 600 clamp(2.25rem, 1.6rem + 3vw, 3.25rem)/1.05 var(--voice);
+  overflow-wrap: anywhere;
+}
+
+.slip .slip-code {
+  margin-block-start: 0.625rem;
+  color: var(--dusk);
+}
+
+/* The code is compared by eye, so it never breaks across lines. */
+.slip .code {
+  white-space: nowrap;
+}
+
+.slip-code .code {
+  color: var(--text);
+  font-family: var(--value);
+}
+
+/* The check before paying is the slip's own lower half, below a second cut, not a box inside a box. */
+.slip .review {
+  padding: 1rem 0 0;
+  border: 0;
+  border-block-start: 2px dashed var(--cut);
+  border-radius: 0;
+  background: none;
+}
+
+.get-paid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.get-paid > p,
+.or > h3 {
+  margin: 0;
+}
+
+/* Another way to have money here, after the step's own. */
+.or {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  margin-block-start: 0.5rem;
+  padding-block-start: 1.25rem;
+  border-block-start: 1px solid var(--rule);
+}
+
+.links {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  color: var(--dusk);
+  list-style: none;
 }
 
 /* The review: what arrives, large, and where, on its own line; the fee and the rest beside each other. */
