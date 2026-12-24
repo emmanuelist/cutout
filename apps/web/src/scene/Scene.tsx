@@ -13,7 +13,7 @@ const MODE = { closed: "replay", opening: "opening", open: "live", down: "down" 
 >;
 const VERDICT: Record<SceneMode, [string, string]> = {
   replay: ["Neither.", "Not the mix layers, not the exit."],
-  opening: ["Not yet.", "No wallet request has been sent."],
+  opening: ["Not yet.", "Only the tunnel’s own test read goes first."],
   live: ["Neither.", "Not the mix layers, not the exit."],
   down: ["Nothing is sent.", "The tunnel is down, so requests stop here."],
 };

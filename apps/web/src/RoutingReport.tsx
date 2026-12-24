@@ -50,7 +50,7 @@ function Through({ records }: { records: readonly RequestRecord[] }) {
     return <p>No wallet requests yet. Opening the tunnel sends the first: the latest BNB Chain block.</p>;
   }
   const newestFirst = [...records].reverse();
-  const shown = all ? newestFirst : newestFirst.slice(0, FIRST_SHOWN);
+  const shown = all ? newestFirst : newestFirst.filter(({ keepAlive }) => !keepAlive).slice(0, FIRST_SHOWN);
   return (
     <>
       <table className="routes through" role="table">
@@ -70,7 +70,8 @@ function Through({ records }: { records: readonly RequestRecord[] }) {
           ))}
         </tbody>
       </table>
-      {records.length > FIRST_SHOWN && (
+      <KeepAlive records={records} />
+      {(all || records.length > shown.length) && (
         <button
           type="button"
           className="quiet"
@@ -79,7 +80,7 @@ function Through({ records }: { records: readonly RequestRecord[] }) {
             setAll(!all);
           }}
         >
-          {all ? `Show the latest ${String(FIRST_SHOWN)}` : `Show all ${String(records.length)}`}
+          {all ? "Show fewer" : `Show all ${String(records.length)}`}
         </button>
       )}
       {records.length >= LIMIT && <p>Only the latest {LIMIT} requests are kept.</p>}
@@ -87,13 +88,29 @@ function Through({ records }: { records: readonly RequestRecord[] }) {
   );
 }
 
+/** The timed reads, in one line: listed one by one they would push the wallet's requests out of sight. */
+function KeepAlive({ records }: { records: readonly RequestRecord[] }) {
+  const reads = records.filter(({ keepAlive }) => keepAlive);
+  const last = reads.at(-1);
+  if (!last) return null;
+  const failed = reads.filter(({ outcome }) => outcome.kind === "failed").length;
+  return (
+    <p>
+      Small reads, sent only to keep the tunnel open: <span className="host">{last.host}</span>{" "}
+      {reads.length === 1 ? "once, at" : `${String(reads.length)} times, last at`} {clock(last.startedAt)}
+      {failed > 0 && `, ${String(failed)} without an answer`}.
+    </p>
+  );
+}
+
 function RequestRow({ record }: { record: RequestRecord }) {
-  const { host, outcome, startedAt, ms } = record;
+  const { host, outcome, startedAt, ms, keepAlive } = record;
   const status = describe(outcome);
   return (
     <tr role="row">
       <th role="rowheader" scope="row">
         {host}
+        {keepAlive && <small>keeps the tunnel open</small>}
       </th>
       <td role="cell" data-label="Route">
         {outcome.kind === "not-sent" ? "None" : "Nym mixnet"}

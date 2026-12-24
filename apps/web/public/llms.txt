@@ -16,7 +16,7 @@ Status: on BNB Chain mainnet, from the deployed app over Nym, a 0.02 BNB deposit
 
 - [Who sees what](https://cutout-zeta.vercel.app/#how): each party, and whether it can see your IP or your withdrawal
 - [The judging lines, answered](https://cutout-zeta.vercel.app/#proof): each BNB Privacy Hackathon requirement for the Nym and Privacy Pools tracks, quoted, with its answer and proof
-- [What could still leak](https://cutout-zeta.vercel.app/#limits): the public deposit, amounts and timing, request timing without cover traffic, trust in the served code, the first hops, the Nym exit, tunnel failures
+- [What could still leak](https://cutout-zeta.vercel.app/#limits): the public deposit, amounts and timing, request timing without cover traffic, session length, trust in the served code, the first hops, the Nym exit, tunnel failures
 
 ## Source and evidence
 

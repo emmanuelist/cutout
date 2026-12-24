@@ -62,4 +62,17 @@ describe("RoutingReport", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show all 12" }));
     expect(requests().getAllByRole("rowheader")).toHaveLength(12);
   });
+
+  it("counts the reads that only keep the tunnel open, and lists them on request", () => {
+    const log = new RequestLog();
+    log.start("relayer.example", "POST")({ kind: "answered", status: 200 });
+    for (let i = 0; i < 9; i++) log.start("rpc.example", "POST", true)({ kind: "answered", status: 200 });
+    render(<RoutingReport log={log} via={via()} />);
+    const names = () => requests().getAllByRole("rowheader").map(({ textContent }) => textContent);
+    expect(names()).toEqual(["relayer.example"]);
+    expect(screen.getByText(/keep the tunnel open/).textContent).toMatch(/rpc\.example 9 times, last at \d\d:\d\d:\d\d\sUTC/);
+    fireEvent.click(screen.getByRole("button", { name: "Show all 10" }));
+    expect(names().filter((name) => name.includes("rpc.example"))).toHaveLength(9);
+    expect(names()[0]).toContain("keeps the tunnel open");
+  });
 });

@@ -1,0 +1,543 @@
+{
+ "note": "2026-12-24, one laptop and one home line, lighter tunnel, Chromium. 'before' is the deployed site (e450486), 'after' a local production build of the branch; both lanes ran at the same time. Times are UTC. No addresses are recorded.",
+ "beforeAndAfter": [
+  {
+   "at": "07:54:13",
+   "label": "after",
+   "idle": 0,
+   "openS": 17.808,
+   "opened": true,
+   "measureS": 20.963,
+   "rows": [
+    "600 ms",
+    "850 ms",
+    "926 ms"
+   ],
+   "ok": true
+  },
+  {
+   "at": "07:54:13",
+   "label": "before",
+   "idle": 0,
+   "openS": 15.646,
+   "opened": true,
+   "measureS": 27.473,
+   "rows": [
+    "703 ms",
+    "904 ms",
+    "988 ms"
+   ],
+   "ok": true
+  },
+  {
+   "at": "07:54:52",
+   "label": "after",
+   "idle": 150,
+   "openS": 14.423,
+   "opened": true,
+   "measureS": 20.512,
+   "rows": [
+    "682 ms",
+    "726 ms",
+    "1.07 s"
+   ],
+   "ok": true
+  },
+  {
+   "at": "07:54:59",
+   "label": "before",
+   "idle": 150,
+   "openS": 24.985,
+   "opened": true,
+   "measureS": 48.23,
+   "rows": [
+    "Failed: no answer",
+    "Failed: no answer",
+    "Failed: no answer"
+   ],
+   "ok": false,
+   "down": "The tunnel is down: the Nym exit stopped answering. Nothing more is sent until you open it again."
+  },
+  {
+   "at": "07:57:58",
+   "label": "after",
+   "idle": 0,
+   "openS": 23.549,
+   "opened": true,
+   "measureS": 23.449,
+   "rows": [
+    "703 ms",
+    "1.02 s",
+    "1.01 s"
+   ],
+   "ok": true
+  },
+  {
+   "at": "07:58:43",
+   "label": "before",
+   "idle": 0,
+   "openS": 15.029,
+   "opened": true,
+   "measureS": 27.988,
+   "rows": [
+    "1.00 s",
+    "920 ms",
+    "945 ms"
+   ],
+   "ok": true
+  },
+  {
+   "at": "07:58:45",
+   "label": "after",
+   "idle": 150,
+   "openS": 17.46,
+   "opened": true,
+   "measureS": 38.062,
+   "rows": [
+    "790 ms",
+    "976 ms",
+    "1.11 s"
+   ],
+   "ok": true
+  },
+  {
+   "at": "08:02:11",
+   "label": "after",
+   "idle": 0,
+   "openS": 16.467,
+   "opened": true,
+   "measureS": 22.942,
+   "rows": [
+    "783 ms",
+    "738 ms",
+    "952 ms"
+   ],
+   "ok": true
+  },
+  {
+   "at": "07:59:28",
+   "label": "before",
+   "idle": 150,
+   "openS": 12.431,
+   "opened": true,
+   "measureS": 48.109,
+   "rows": [
+    "Failed: no answer",
+    "Failed: no answer",
+    "Failed: no answer"
+   ],
+   "ok": false,
+   "down": "The tunnel is down: the Nym exit stopped answering. Nothing more is sent until you open it again."
+  },
+  {
+   "at": "08:03:00",
+   "label": "before",
+   "idle": 0,
+   "openS": 14.951,
+   "opened": true,
+   "measureS": 25.992,
+   "rows": [
+    "681 ms",
+    "777 ms",
+    "912 ms"
+   ],
+   "ok": true
+  },
+  {
+   "at": "08:02:50",
+   "label": "after",
+   "idle": 150,
+   "openS": 18.475,
+   "opened": true,
+   "measureS": 26.968,
+   "rows": [
+    "575 ms",
+    "612 ms",
+    "985 ms"
+   ],
+   "ok": true
+  },
+  {
+   "at": "08:06:06",
+   "label": "after",
+   "idle": 0,
+   "openS": 15.448,
+   "opened": true,
+   "measureS": 21.935,
+   "rows": [
+    "511 ms",
+    "1.34 s",
+    "869 ms"
+   ],
+   "ok": true
+  },
+  {
+   "at": "08:03:43",
+   "label": "before",
+   "idle": 150,
+   "openS": 13.959,
+   "opened": true,
+   "measureS": 48.101,
+   "rows": [
+    "Failed: no answer",
+    "Failed: no answer",
+    "Failed: no answer"
+   ],
+   "ok": false,
+   "down": "The tunnel is down: the Nym exit stopped answering. Nothing more is sent until you open it again."
+  },
+  {
+   "at": "08:07:16",
+   "label": "before",
+   "idle": 0,
+   "openS": 23.501,
+   "opened": true,
+   "measureS": 23.964,
+   "rows": [
+    "561 ms",
+    "775 ms",
+    "993 ms"
+   ],
+   "ok": true
+  },
+  {
+   "at": "08:06:43",
+   "label": "after",
+   "idle": 150,
+   "openS": 15.956,
+   "opened": true,
+   "measureS": 20.951,
+   "rows": [
+    "547 ms",
+    "683 ms",
+    "1.05 s"
+   ],
+   "ok": true
+  },
+  {
+   "at": "08:09:50",
+   "label": "after",
+   "idle": 0,
+   "openS": 22.505,
+   "opened": true,
+   "measureS": 21.434,
+   "rows": [
+    "464 ms",
+    "677 ms",
+    "952 ms"
+   ],
+   "ok": true
+  },
+  {
+   "at": "08:10:34",
+   "label": "after",
+   "idle": 0,
+   "openS": 16.967,
+   "opened": true,
+   "measureS": 27.48,
+   "rows": [
+    "936 ms",
+    "704 ms",
+    "1.03 s"
+   ],
+   "ok": true
+  },
+  {
+   "at": "08:08:05",
+   "label": "before",
+   "idle": 150,
+   "openS": 15.454,
+   "opened": true,
+   "measureS": 70.054,
+   "rows": [
+    "Failed: no answer",
+    "Failed: no answer",
+    "Failed: no answer"
+   ],
+   "ok": false,
+   "down": "The tunnel is down: the Nym exit stopped answering. Nothing more is sent until you open it again."
+  },
+  {
+   "at": "08:12:02",
+   "label": "before",
+   "idle": 0,
+   "openS": 21.983,
+   "opened": true,
+   "measureS": 23.926,
+   "rows": [
+    "546 ms",
+    "1.08 s",
+    "1.06 s"
+   ],
+   "ok": true
+  },
+  {
+   "at": "08:12:49",
+   "label": "before",
+   "idle": 0,
+   "openS": 22.003,
+   "opened": true,
+   "measureS": 25.453,
+   "rows": [
+    "488 ms",
+    "609 ms",
+    "1.13 s"
+   ],
+   "ok": true
+  }
+ ],
+ "walletPageLeftAlone": [
+  {
+   "at": "08:13:43",
+   "label": "wallet page, hidden",
+   "idleMin": 30,
+   "openS": 19.152,
+   "phase": "open",
+   "visibility": "hidden",
+   "idledMin": 5.9,
+   "after": "down",
+   "keepAlive": "Small reads, sent only to keep the tunnel open: bsc-rpc.publicnode.com 8 times, last at 08:19:50\u00a0UTC, 2 without an answer.",
+   "end": "Nothing is sent. The tunnel is down: the Nym exit stopped answering. Cutout never falls back to a direct connection."
+  },
+  {
+   "at": "07:54:59",
+   "label": "wallet page, visible",
+   "idleMin": 30,
+   "sawChecking": true,
+   "openS": 17.336,
+   "phase": "open",
+   "idledMin": 30,
+   "after": "open",
+   "keepAlive": "Small reads, sent only to keep the tunnel open: bsc-rpc.publicnode.com 42 times, last at 08:24:43\u00a0UTC.",
+   "focus": "Write down these 12 words.",
+   "balance": true,
+   "toBalanceS": 6.998,
+   "focusAfter": "\n    \n      Cutout\n      \n        How it",
+   "end": "Tunnel open. Every wallet request now goes through it. If it drops, requests stop.",
+   "offline": {
+    "downAfterS": 72.256,
+    "said": "Nothing is sent. The tunnel is down: the Nym exit stopped answering. Cutout never falls back to a direct connection."
+   }
+  }
+ ],
+ "hiddenTabs": [
+  {
+   "visibility": "hidden",
+   "openedAtS": 80,
+   "exitsAccepted": 3,
+   "end": "open",
+   "endAtS": 621,
+   "readsAfterOpening": 14,
+   "unanswered": [
+    12,
+    42
+   ]
+  },
+  {
+   "visibility": "hidden",
+   "openedAtS": 26,
+   "exitsAccepted": 1,
+   "end": "open",
+   "endAtS": 568,
+   "readsAfterOpening": 13,
+   "unanswered": []
+  },
+  {
+   "visibility": "hidden",
+   "openedAtS": 19,
+   "exitsAccepted": 1,
+   "end": "open",
+   "endAtS": 1821,
+   "readsAfterOpening": 43,
+   "unanswered": []
+  },
+  {
+   "visibility": "hidden",
+   "openedAtS": 18,
+   "exitsAccepted": 1,
+   "end": "open",
+   "endAtS": 1820,
+   "readsAfterOpening": 44,
+   "unanswered": []
+  }
+ ],
+ "causeRuns": [
+  {
+   "label": "A1",
+   "first": false,
+   "idle": 45,
+   "beat": 0,
+   "cover": "light",
+   "startedUtc": "07:28:11",
+   "gateway": "ireland",
+   "openS": 11.3,
+   "stateAfterIdle": "ready",
+   "read": {
+    "ok": true,
+    "s": 24.558
+   },
+   "stateAtEnd": {
+    "state": "ready"
+   }
+  },
+  {
+   "label": "B1",
+   "first": false,
+   "idle": 90,
+   "beat": 0,
+   "cover": "light",
+   "startedUtc": "07:28:24",
+   "gateway": "swisscryptonodes",
+   "openS": 10.6,
+   "stateAfterIdle": "ready",
+   "read": {
+    "ok": false,
+    "s": 38.009,
+    "error": "operation timed out"
+   },
+   "again": {
+    "ok": false,
+    "s": 24.009,
+    "error": "operation timed out"
+   },
+   "stateAtEnd": {
+    "state": "ready"
+   }
+  },
+  {
+   "label": "C1",
+   "first": true,
+   "idle": 150,
+   "beat": 0,
+   "cover": "light",
+   "startedUtc": "07:28:37",
+   "gateway": "ireland",
+   "openS": 11.3,
+   "firstRead": {
+    "ok": true,
+    "s": 8.57
+   },
+   "stateAfterIdle": "ready",
+   "read": {
+    "ok": true,
+    "s": 1.008
+   },
+   "again": {
+    "ok": true,
+    "s": 4.481
+   },
+   "stateAtEnd": {
+    "state": "ready"
+   }
+  },
+  {
+   "label": "A2",
+   "first": false,
+   "idle": 45,
+   "beat": 0,
+   "cover": "light",
+   "startedUtc": "07:31:06",
+   "gateway": "ireland",
+   "openS": 10,
+   "stateAfterIdle": "ready",
+   "read": {
+    "ok": true,
+    "s": 10.199
+   },
+   "stateAtEnd": {
+    "state": "ready"
+   }
+  },
+  {
+   "label": "B2",
+   "first": false,
+   "idle": 90,
+   "beat": 0,
+   "cover": "light",
+   "startedUtc": "07:29:32",
+   "gateway": "nymte",
+   "openS": 14.5,
+   "stateAfterIdle": "ready",
+   "read": {
+    "ok": false,
+    "s": 46.013,
+    "error": "operation timed out"
+   },
+   "again": {
+    "ok": false,
+    "s": 24.014,
+    "error": "operation timed out"
+   },
+   "stateAtEnd": {
+    "state": "ready"
+   }
+  },
+  {
+   "label": "K1",
+   "first": false,
+   "idle": 300,
+   "beat": 40,
+   "cover": "light",
+   "startedUtc": "07:32:40",
+   "gateway": "stockholm",
+   "opened": false,
+   "openS": 8.821,
+   "error": "tunnel error: list nodes failed: failed to read response body from https://validator.nymtech.net/api/v2/unstable/nym-nodes/skimmed?page=0&output=bincode: error decoding response body unknown status co"
+  },
+  {
+   "label": "K1",
+   "first": false,
+   "idle": 300,
+   "beat": 40,
+   "cover": "light",
+   "startedUtc": "07:32:49",
+   "gateway": "stockholm",
+   "openS": 10.5,
+   "beats": [
+    7.4,
+    0.9,
+    1,
+    0.9,
+    0.7,
+    1.1,
+    1.3
+   ],
+   "stateAfterIdle": "ready",
+   "read": {
+    "ok": true,
+    "s": 0.665
+   },
+   "stateAtEnd": {
+    "state": "ready"
+   }
+  },
+  {
+   "label": "D1",
+   "first": true,
+   "idle": 240,
+   "beat": 0,
+   "cover": "light",
+   "startedUtc": "07:32:26",
+   "gateway": "stockholm",
+   "openS": 10.4,
+   "firstRead": {
+    "ok": true,
+    "s": 5.625
+   },
+   "stateAfterIdle": "ready",
+   "read": {
+    "ok": false,
+    "s": 89.999,
+    "error": "The operation was aborted due to timeout"
+   },
+   "again": {
+    "ok": false,
+    "s": 60.161,
+    "error": "IO error: connect attempt timed out"
+   },
+   "stateAtEnd": {
+    "state": "ready"
+   }
+  }
+ ]
+}

@@ -25,7 +25,10 @@ async function open(request: Extract<ToWorker, { type: "open" }>) {
     send({ type: "down", reason: text(error) });
     return;
   }
+  // The tunnel's clock runs here because a browser slows the timers of a hidden page to about one a
+  // minute, too slow to keep a Nym exit from forgetting us. It does not slow a worker's.
   const timer = setInterval(() => {
+    send({ type: "tick", at: Date.now() });
     void getTunnelState().then((tunnel) => {
       if (tunnel.state === "ready") return;
       clearInterval(timer);

@@ -101,4 +101,13 @@ describe("the caption", () => {
     expect(caption("live", log.records)).toBe("Live: your own requests. 1 waiting, 1 answered.");
     expect(caption("replay", log.records)).toMatch(/^Replay at 4× speed/);
   });
+
+  it("counts your requests apart from the reads that only keep the tunnel open", () => {
+    const log = new RequestLog();
+    log.start("rpc.example", "POST")({ kind: "answered", status: 200 });
+    for (let i = 0; i < 2; i++) log.start("rpc.example", "POST", true)({ kind: "answered", status: 200 });
+    expect(caption("live", log.records)).toBe(
+      "Live: your own requests. 1 answered. 2 small reads to keep the tunnel open.",
+    );
+  });
 });

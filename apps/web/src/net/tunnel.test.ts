@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RoutedHttpClient } from "./sdkHttpClient";
 import { RequestLog } from "./requestLog";
 import { createRoutedFetch } from "./routedFetch";
-import { PROBE_MS, QUIET_MS, RequestInterrupted, Tunnel, TunnelNotOpen } from "./tunnel";
+import { PATIENCE_MS, QUIET_MS, RequestInterrupted, Tunnel, TunnelNotOpen } from "./tunnel";
 import type { FromWorker, ToWorker } from "./tunnelMessages";
 
 const GATEWAYS = [
@@ -15,6 +15,7 @@ class ScriptedWorker {
   readonly sent: ToWorker[] = [];
   terminated = false;
   loads = true;
+  #ticking: ReturnType<typeof setInterval> | undefined;
   readonly #listeners = new Map<string, ((event: Event) => void)[]>();
   readonly #onSend: (message: ToWorker, worker: ScriptedWorker) => void;
 
@@ -27,6 +28,7 @@ class ScriptedWorker {
   };
   terminate = () => {
     this.terminated = true;
+    clearInterval(this.#ticking);
   };
   addEventListener = (type: string, listener: unknown) => {
     this.#listeners.set(type, [
@@ -40,11 +42,44 @@ class ScriptedWorker {
     }
   };
   emit(message: FromWorker) {
+    if (message.type === "open") {
+      this.#ticking = setInterval(() => {
+        this.emit({ type: "tick", at: Date.now() });
+      }, 2_000);
+    }
     for (const listener of this.#listeners.get("message") ?? []) {
       listener(new MessageEvent("message", { data: message }));
     }
   }
 }
+
+/** Nym's exits forget a client that has sent them nothing for this long (docs/CONTEXT.md). */
+const EXIT_FORGETS_MS = 60_000;
+
+/**
+ * An exit that follows Nym's own rule: a client that has been quiet for 60 s is forgotten without
+ * being told, and whatever it sends after that is dropped in silence.
+ */
+function forgetfulExit() {
+  let lastSent = 0;
+  let forgotten = false;
+  return (message: ToWorker, worker: ScriptedWorker) => {
+    if (message.type === "open") {
+      lastSent = Date.now();
+      worker.emit({ type: "open" });
+      return;
+    }
+    forgotten ||= Date.now() - lastSent > EXIT_FORGETS_MS;
+    if (forgotten) return;
+    lastSent = Date.now();
+    answer(message.id, worker);
+  };
+}
+
+const answer = (id: number, worker: ScriptedWorker, status = 200) => {
+  const body = new Uint8Array(new TextEncoder().encode('{"result":"0x1"}')).buffer;
+  worker.emit({ type: "response", id, status, statusText: "", headers: [], body });
+};
 
 function setup(onSend: (message: ToWorker, worker: ScriptedWorker) => void) {
   const workers: ScriptedWorker[] = [];
@@ -296,7 +331,7 @@ describe("a tunnel that goes silent", () => {
     await vi.advanceTimersByTimeAsync(QUIET_MS + 10_000);
     expect(probe).toHaveBeenCalledTimes(1);
     expect(tunnel.state.phase).toBe("open");
-    await vi.advanceTimersByTimeAsync(PROBE_MS);
+    await vi.advanceTimersByTimeAsync(PATIENCE_MS.busy);
     expect(tunnel.state).toEqual({ phase: "down", reason: "exit_silent" });
     expect(workers[0]?.terminated).toBe(true);
     await failed;
@@ -309,20 +344,194 @@ describe("a tunnel that goes silent", () => {
     void tunnel.send(request, new AbortController().signal).catch(() => undefined);
     await vi.advanceTimersByTimeAsync(QUIET_MS + 10_000);
     expect(probe).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(PROBE_MS * 2);
+    await vi.advanceTimersByTimeAsync(QUIET_MS * 4);
     expect(tunnel.state.phase).toBe("open");
-    // An answer resets the quiet time: one small read per quiet minute, at 60, 120, 180 and 240 s.
-    expect(probe).toHaveBeenCalledTimes(4);
+    // An answer resets the quiet time: one small read each time it runs out.
+    expect(probe).toHaveBeenCalledTimes(5);
     tunnel.close();
     vi.useRealTimers();
   });
+});
 
-  it("is never tested while nothing is waiting", async () => {
-    const { tunnel, probe } = await opened();
-    await vi.advanceTimersByTimeAsync(QUIET_MS * 5);
-    expect(probe).not.toHaveBeenCalled();
-    expect(tunnel.state.phase).toBe("open");
-    tunnel.close();
+describe("a tunnel nobody is using", () => {
+  const RPC = "https://rpc.example/";
+  const opened = async (exit: (message: ToWorker, worker: ScriptedWorker) => void) => {
+    vi.useFakeTimers();
+    const { tunnel, workers, routed, log } = setup(exit);
+    tunnel.watchWith(async (via) => {
+      await createRoutedFetch(via, log)(RPC);
+    });
+    await tunnel.open("light");
+    /** The status of a new request, or undefined if nothing has come back yet. */
+    const ask = async () => {
+      let status: number | undefined;
+      void routed(URL_WITH_SECRET).then(
+        (response) => (status = response.status),
+        () => undefined,
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      return status;
+    };
+    return { tunnel, workers, routed, ask };
+  };
+  afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("still answers after half an hour, although Nym's exits forget a client that is quiet for a minute", async () => {
+    const { tunnel, ask } = await opened(forgetfulExit());
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    expect(tunnel.state.phase).toBe("open");
+    expect(await ask()).toBe(200);
+    tunnel.close();
+  });
+
+  it("still answers after half an hour in a hidden tab, where the browser holds back the page's own timers", async () => {
+    const { tunnel, workers, ask } = await opened(forgetfulExit());
+    // The clock moves and the worker keeps ticking, but no timer of the page fires.
+    const opening = Date.now();
+    for (let ms = 2_000; ms <= 30 * 60_000; ms += 2_000) {
+      vi.setSystemTime(opening + ms);
+      workers[0]?.emit({ type: "tick", at: Date.now() });
+      await Promise.resolve();
+    }
+    expect(tunnel.state.phase).toBe("open");
+    expect(await ask()).toBe(200);
+    tunnel.close();
+  });
+
+  it("is closed soon after its exit stops answering, so the next request is refused instead of lost", async () => {
+    let dead = false;
+    const exit = forgetfulExit();
+    const { tunnel, routed } = await opened((message, worker) => {
+      if (!dead) exit(message, worker);
+    });
+    dead = true;
+    await vi.advanceTimersByTimeAsync(QUIET_MS + 35_000);
+    expect(tunnel.state).toEqual({ phase: "down", reason: "exit_silent" });
+    await expect(routed(URL_WITH_SECRET, { method: "POST" })).rejects.toBeInstanceOf(TunnelNotOpen);
+  });
+
+  it("is not closed because one small read broke", async () => {
+    const exit = forgetfulExit();
+    let breaks = 0;
+    const { tunnel, ask } = await opened((message, worker) => {
+      if (message.type === "fetch" && breaks > 0) {
+        breaks -= 1;
+        worker.emit({ type: "error", id: message.id, message: "connection reset" });
+      } else exit(message, worker);
+    });
+    breaks = 1;
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(breaks).toBe(0);
+    expect(tunnel.state.phase).toBe("open");
+    expect(await ask()).toBe(200);
+    tunnel.close();
+  });
+
+  it("is closed at once when the device wakes from sleep, because the exit has forgotten it by then", async () => {
+    const { tunnel, workers, routed } = await opened(forgetfulExit());
+    // Asleep, no timer runs; the first tick after waking carries the gap.
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    workers[0]?.emit({ type: "tick", at: Date.now() });
+    expect(tunnel.state).toEqual({ phase: "down", reason: "slept" });
+    await expect(routed(URL_WITH_SECRET, { method: "POST" })).rejects.toBeInstanceOf(TunnelNotOpen);
+  });
+
+  it("stays open through a nap shorter than the exit's memory", async () => {
+    const { tunnel, workers, ask } = await opened(forgetfulExit());
+    vi.setSystemTime(Date.now() + 45_000);
+    workers[0]?.emit({ type: "tick", at: Date.now() });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tunnel.state.phase).toBe("open");
+    expect(await ask()).toBe(200);
+    tunnel.close();
+  });
+});
+
+describe("an exit that accepts the connection but passes nothing on", () => {
+  const RPC = "https://rpc.example/";
+  /** The first `dead` exits stay silent; the ones after them answer. */
+  const withDeadExits = (dead: number) => {
+    vi.useFakeTimers();
+    let exits = 0;
+    const alive = new WeakSet<ScriptedWorker>();
+    const { tunnel, workers, routed, log } = setup((message, worker) => {
+      if (message.type === "open") {
+        if (++exits > dead) alive.add(worker);
+        worker.emit({ type: "open" });
+      } else if (alive.has(worker)) answer(message.id, worker);
+    });
+    tunnel.watchWith(async (via) => {
+      await createRoutedFetch(via, log)(RPC);
+    });
+    const phases: string[] = [];
+    tunnel.subscribe(() => phases.push(tunnel.state.phase));
+    return { tunnel, workers, routed, log, phases };
+  };
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("is replaced before the tunnel is called open", async () => {
+    const { tunnel, workers, phases } = withDeadExits(1);
+    const opening = tunnel.open("light");
+    await vi.advanceTimersByTimeAsync(60_000);
+    await opening;
+    expect(tunnel.state.phase).toBe("open");
+    expect(phases).not.toContain("down");
+    expect(phases.filter((phase) => phase === "open")).toHaveLength(1);
+    expect(workers.map(({ terminated }) => terminated)).toEqual([true, false]);
+    tunnel.close();
+  });
+
+  it("is replaced through the same gateway, so no other operator sees the IP because of it", async () => {
+    const { tunnel } = withDeadExits(2);
+    const opening = tunnel.open("light");
+    await vi.advanceTimersByTimeAsync(90_000);
+    await opening;
+    expect(tunnel.state.phase).toBe("open");
+    expect(tunnel.attempts).toHaveLength(3);
+    expect(new Set(tunnel.attempts.map(({ host }) => host)).size).toBe(1);
+    tunnel.close();
+  });
+
+  it("ends in 'down' after three of them, with a reason that fits the kind of tunnel", async () => {
+    for (const [cover, reason] of [
+      ["light", "no_exit_answered"],
+      ["full", "nothing_came_back_with_cover"],
+    ] as const) {
+      const { tunnel, workers } = withDeadExits(Infinity);
+      const opening = tunnel.open(cover);
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      await opening;
+      expect(tunnel.state).toEqual({ phase: "down", reason });
+      expect(workers).toHaveLength(3);
+      expect(workers.every(({ terminated }) => terminated)).toBe(true);
+    }
+  });
+
+  it("gets the tunnel's own read and nothing of the user's until it has answered", async () => {
+    const { tunnel, workers, routed } = withDeadExits(1);
+    const opening = tunnel.open("light");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(tunnel.state).toMatchObject({ phase: "opening", step: "checking" });
+    await expect(routed(URL_WITH_SECRET, { method: "POST" })).rejects.toBeInstanceOf(TunnelNotOpen);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await opening;
+    const urls = workers.flatMap((worker) => requests(worker).map(({ url }) => url));
+    expect(new Set(urls)).toEqual(new Set([RPC]));
+    tunnel.close();
+  });
+
+  it("does not hold up closing the tunnel while it is being tested", async () => {
+    const { tunnel, workers } = withDeadExits(Infinity);
+    const opening = tunnel.open("light");
+    await vi.advanceTimersByTimeAsync(1_000);
+    tunnel.close();
+    await opening;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(tunnel.state).toEqual({ phase: "closed" });
+    expect(workers).toHaveLength(1);
   });
 });

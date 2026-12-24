@@ -14,9 +14,11 @@ export type RequestRecord = {
   startedAt: number;
   ms: number | undefined;
   outcome: RequestOutcome;
+  /** Sent on a timer, only so that the Nym exit does not forget an idle tunnel. */
+  keepAlive: boolean;
 };
 
-/** Older requests are dropped past this many. The report says so when it happens. */
+/** Past this many, the oldest are dropped, keep-alive reads first. The report says so when it happens. */
 export const LIMIT = 500;
 
 export class RequestLog {
@@ -36,7 +38,7 @@ export class RequestLog {
   };
 
   /** Adds a request and returns the function that records how it ended. */
-  readonly start = (host: string, method: string): ((outcome: RequestOutcome) => void) => {
+  readonly start = (host: string, method: string, keepAlive = false): ((outcome: RequestOutcome) => void) => {
     const record: RequestRecord = {
       id: this.#nextId++,
       host,
@@ -45,8 +47,11 @@ export class RequestLog {
       startedAt: Date.now(),
       ms: undefined,
       outcome: { kind: "waiting" },
+      keepAlive,
     };
-    this.#update([...this.#records, record].slice(-LIMIT));
+    const records = [...this.#records, record];
+    if (records.length > LIMIT) records.splice(Math.max(0, records.findIndex((r) => r.keepAlive)), 1);
+    this.#update(records);
     return (outcome) => {
       const ms = Date.now() - record.startedAt;
       this.#update(this.#records.map((r) => (r.id === record.id ? { ...r, ms, outcome } : r)));

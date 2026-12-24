@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { DepositPanel } from "./DepositPanel";
 import { Journey } from "./Journey";
 import { tunnel } from "./net/tunnel";
@@ -18,6 +18,16 @@ export function WalletPanel({ wallet = appWallet, ledger }: { wallet?: Wallet; l
   const start = () => {
     setScreen({ name: "start" });
   };
+
+  // Each of these steps follows a click that removed the button it was made with, which would leave
+  // the keyboard and a screen reader at the top of the page. The first step takes no focus.
+  const at = state.phase === "open" ? "open" : screen.name;
+  const shown = useRef(at);
+  useEffect(() => {
+    if (shown.current === at) return;
+    shown.current = at;
+    document.getElementById("wallet-title")?.focus();
+  }, [at]);
 
   if (state.phase === "open") {
     return (

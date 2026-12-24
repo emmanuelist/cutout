@@ -45,6 +45,9 @@ test("makes a wallet, keeps it sealed, and opens it again after a reload, sendin
   await page.goto("/");
   const address = await createWallet(page);
   expect(isAddress(address)).toBe(true);
+  // Once the deposit code is there, the keyboard and a screen reader are at the new step, not the top of the page.
+  await expect(page.getByRole("button", { name: "Show the recovery phrase" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("#wallet-title")).toBeFocused();
   await page.getByRole("button", { name: "Show the recovery phrase" }).click();
   const words = await page.getByRole("list", { name: "Recovery phrase" }).getByRole("listitem").allInnerTexts();
   const stored = await page.evaluate(() => JSON.stringify(Object.entries(localStorage)));

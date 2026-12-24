@@ -13,6 +13,8 @@ export type FromWorker =
   | { type: "loaded" }
   | { type: "open" }
   | { type: "down"; reason: string }
+  /** Every couple of seconds while open, with the worker's own clock. */
+  | { type: "tick"; at: number }
   | {
       type: "response";
       id: number;

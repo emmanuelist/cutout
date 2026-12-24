@@ -1,11 +1,12 @@
 # State
 
-Last verified: 2026-12-21 (the private flow on BNB Chain mainnet, E-023 and E-024; live runs on Sepolia; deployed; CI on main).
+Last verified: 2026-12-24 (the idle-tunnel fix, on its branch, E-026); 2026-12-21 (the private flow on BNB Chain mainnet, E-023 and E-024; live runs on Sepolia; deployed; CI on main).
 
 **Thesis:** No server sees both your IP and your withdrawal.
 **Milestone:** M0 and M1 done 2026-12-20; now in M2 · Core claim (checkpoint 2027-01-06 11:39 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
 **Next action:** submitted 2026-12-22 (https://www.hackquest.io/projects/Cutout; Nym and Privacy Pools; video https://youtu.be/Ak5i4OaZXMA, 2:46). Run preflight on the live entry and keep links working through judging (results 2027-01-22). Improvements after submission only if HackQuest allows edits and the rules permit. Tunnel: D-027, D-031. Networks: D-025. Design: D-011, `docs/DESIGN.md`.
-**Blocked on:** nothing
+**On branch `tunnel-idle-reliability`, not merged or deployed:** the idle-tunnel fix (D-033, E-026). Until it ships, the deployed tunnel dies silently after a few idle minutes and the user reopens it.
+**Blocked on:** the builder's go-ahead to merge that branch
 
 ## Works (verified 2026-12-20)
 
@@ -43,7 +44,7 @@ Last verified: 2026-12-21 (the private flow on BNB Chain mainnet, E-023 and E-02
 
 ## Broken or unverified
 
-- On BNB Chain, deposit, approval and private withdrawal are proven (E-023, E-024); take-back, sending and restore only on Sepolia. A tunnel that goes silent is now closed within about 2½ minutes (D-027, E-021); a download that stalls while the tunnel still answers small reads still waits out its own limit (up to 15 minutes).
+- On BNB Chain, deposit, approval and private withdrawal are proven (E-023, E-024); take-back, sending and restore only on Sepolia. A tunnel that goes silent is closed within about 2½ minutes (D-027, E-021); a download that stalls while the tunnel still answers small reads still waits out its own limit (up to 15 minutes).
 - Lens scene on a phone: 56 frames/s with the tunnel closed (E-017); with it open, unmeasured.
 - The app uses the SDK to read and check the pool; it also proves and sends Sepolia deposits and withdrawals. The pool read, a deposit and a withdrawal on a phone: unverified. Proofs on phones, Safari and Firefox: unverified.
 - The tunnel can drop or fail to connect (2 of 3 live approval runs on 2026-12-20, cause not proven); the app then sends nothing and the user reopens it.
@@ -52,6 +53,8 @@ Last verified: 2026-12-21 (the private flow on BNB Chain mainnet, E-023 and E-02
 - Two deployed runs (E-016, E-019) ended on one browser console error: a TLS failure fetching this site's own small circuit file `/circuits/deposit/groth16_vkey.json` during the page-load download. The flow was unaffected (the file is fetched again when needed); the cause is not known.
 - BSC ASP approval time: one measurement, at most 27 minutes (E-024).
 - 0.00002035125 BNB of ours stays in the BNB Chain pool (less than the gas to take it back).
+
+- With the fix (branch), one hidden-tab run of five still lost its exit, after 5.9 minutes; cause not proven (E-026). An exit can stop at any time; the app then sends nothing and the user reopens the tunnel.
 
 ## Claims not yet verified
 

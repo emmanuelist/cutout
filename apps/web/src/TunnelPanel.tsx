@@ -1,18 +1,13 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { CoverChoice } from "./CoverChoice";
 import { Elapsed } from "./Elapsed";
 import { clock, count, plainReason, seconds } from "./format";
-import type { Cover, TunnelState } from "./net/tunnel";
-import { tunnel } from "./net/tunnel";
-
-type BlockRead =
-  | { status: "reading" }
-  | { status: "read"; block: bigint; at: Date; ms: number }
-  | { status: "failed" };
+import { latestBlock, type LatestBlock } from "./net/probe";
+import { tunnel, type Cover, type Tunnel, type TunnelState } from "./net/tunnel";
 
 /** Opens and closes the tunnel, and says what state it is in. */
-export function TunnelControl() {
-  const state = useSyncExternalStore(tunnel.subscribe, () => tunnel.state);
+export function TunnelControl({ via = tunnel }: { via?: Pick<Tunnel, "state" | "subscribe" | "open" | "close"> }) {
+  const state = useSyncExternalStore(via.subscribe, () => via.state);
   const [cover, setCover] = useState<Cover>("light");
   const canOpen = state.phase === "closed" || state.phase === "down";
 
@@ -22,8 +17,8 @@ export function TunnelControl() {
         type="button"
         className={canOpen ? undefined : "quiet"}
         onClick={() => {
-          if (canOpen) void tunnel.open(cover);
-          else tunnel.close();
+          if (canOpen) void via.open(cover);
+          else via.close();
         }}
       >
         {ACTION[state.phase]}
@@ -37,19 +32,21 @@ export function TunnelControl() {
   );
 }
 
-export function TunnelFacts() {
-  const state = useSyncExternalStore(tunnel.subscribe, () => tunnel.state);
+type FactsProps = { via?: Pick<Tunnel, "state" | "subscribe">; latest?: Pick<LatestBlock, "read" | "subscribe"> };
+
+export function TunnelFacts({ via = tunnel, latest = latestBlock }: FactsProps) {
+  const state = useSyncExternalStore(via.subscribe, () => via.state);
   return (
     <div className="ledger-group tunnel" data-phase={state.phase}>
       <h3>Your connection</h3>
-      {state.phase === "open" ? <OpenFacts state={state} /> : <p>{LEDGER[state.phase]}</p>}
+      {state.phase === "open" ? <OpenFacts state={state} latest={latest} /> : <p>{LEDGER[state.phase]}</p>}
     </div>
   );
 }
 
 const LEDGER = {
   closed: "The tunnel is closed, so nothing has been sent. Its button is at the top of the page.",
-  opening: "The tunnel is opening. Nothing is sent until it is open.",
+  opening: "The tunnel is opening. Until it is open, only its own small test read goes through.",
   down: "The tunnel is down, so nothing is sent. Open it again at the top of the page.",
 } satisfies Record<Exclude<TunnelState["phase"], "open">, string>;
 
@@ -67,6 +64,12 @@ const ACTION = {
   down: "Open it again",
 } satisfies Record<TunnelState["phase"], string>;
 
+const OPENING = {
+  loading: () => "Getting the Nym client, about 6 MB the first time.",
+  connecting: (host) => `Connecting through ${host}. It can take a minute on a slow connection.`,
+  checking: (host) => `Connected through ${host}. Waiting for a first answer to come back.`,
+} satisfies Record<Extract<TunnelState, { phase: "opening" }>["step"], (host: string) => string>;
+
 function Explanation({ state }: { state: TunnelState }) {
   switch (state.phase) {
     case "closed":
@@ -79,9 +82,7 @@ function Explanation({ state }: { state: TunnelState }) {
     case "opening":
       return (
         <p>
-          {state.step === "loading"
-            ? "Getting the Nym client, about 6 MB the first time."
-            : `Connecting through ${state.gateway.host}. It can take a minute on a slow connection.`}{" "}
+          {OPENING[state.step](state.gateway.host)}{" "}
           <Elapsed since={state.startedAt} />
         </p>
       );
@@ -97,26 +98,8 @@ function Explanation({ state }: { state: TunnelState }) {
   }
 }
 
-function OpenFacts({ state }: { state: Extract<TunnelState, { phase: "open" }> }) {
-  const [read, setRead] = useState<BlockRead>({ status: "reading" });
-
-  const readBlock = useCallback(async () => {
-    const started = performance.now();
-    try {
-      // viem loads only once there is a tunnel to use it with.
-      const { bscClient } = await import("./chain");
-      const block = await bscClient.getBlockNumber({ cacheTime: 0 });
-      setRead({ status: "read", block, at: new Date(), ms: performance.now() - started });
-    } catch {
-      setRead({ status: "failed" });
-    }
-  }, []);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- set only after the await
-    void readBlock();
-  }, [readBlock]);
-
+function OpenFacts({ state, latest }: { state: Extract<TunnelState, { phase: "open" }> } & Required<Pick<FactsProps, "latest">>) {
+  const read = useSyncExternalStore(latest.subscribe, () => latest.read);
   return (
     <dl className="facts">
       <div>
@@ -132,17 +115,12 @@ function OpenFacts({ state }: { state: Extract<TunnelState, { phase: "open" }> }
       </div>
       <div>
         <dt>Latest BNB Chain block, read through the tunnel</dt>
-        <dd aria-live="polite">
-          {read.status === "reading" && "Reading…"}
-          {read.status === "read" &&
-            `${count(read.block)} at ${clock(read.at)}, in\u00a0${seconds(read.ms)}`}
-          {read.status === "failed" &&
-            (state.cover === "full"
-              ? "No answer. Your connection may be too slow for constant cover traffic. Close the tunnel and open it without."
-              : "No answer. The Nym exit may be overloaded. Close the tunnel and open it again.")}
+        <dd>
+          {read
+            ? `${count(read.block)} at ${clock(read.at)}, in\u00a0${seconds(read.ms)}`
+            : "Not read yet. It is read again whenever the tunnel is quiet."}
         </dd>
       </div>
     </dl>
   );
 }
-

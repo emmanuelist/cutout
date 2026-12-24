@@ -6,6 +6,11 @@ export const count = (value: number | bigint) => value.toLocaleString("en-US");
 /** Why the tunnel went down, in words a visitor can act on. */
 export function plainReason(reason: string): string {
   if (reason === "exit_silent") return "the Nym exit stopped answering.";
+  if (reason === "no_exit_answered") return "three Nym exits in a row did not answer.";
+  if (reason === "nothing_came_back_with_cover") {
+    return "nothing came back. Your connection may be too slow for constant cover traffic, so try without it.";
+  }
+  if (reason === "slept") return "this device or tab was asleep for more than a minute, so the Nym exit forgot it.";
   if (reason.startsWith("task_")) return "the Nym client stopped.";
   if (reason.includes("did not download")) return "the Nym client took too long to download.";
   if (/timed out|in time/i.test(reason)) return "no gateway answered in time.";

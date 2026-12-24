@@ -62,6 +62,8 @@ Note: the SDK's built-in Sepolia table (`DEPLOYMENTS`, "v9", Entrypoint 0xEB3eâ€
 - mix-fetch throughput measured ~12 KB/s for large bodies (4.9 MB in 407 s). A first request to a new host costs 9â€“23 s.
 - `hyper error: operation was canceled` within ~1 ms = a pooled connection the server already closed; the request was not sent. Retry once. (E-002 runs 3, 5, 8)
 - A Nym exit can be dead (every request times out) while the internet is fine. Rebuild the tunnel. (E-002 run 6)
+- **A Nym exit forgets a client that sends it nothing for 60 s**, checked every 10 s, and never says so: later packets are dropped and the client still reports "ready". The constant is `CLIENT_MIXNET_INACTIVITY_TIMEOUT` in `service-providers/ip-packet-router/src/constants.rs`, the same at releases v2026.14, v2026.20 and v2026.24 (read 2026-12-24). mix-tunnel 0.3.7 has no keep-alive of its own; only a pooled connection that is still open sends anything (about every 10 s), so a tunnel dies about a minute after its last connection closes. (E-026, D-033)
+- Chrome slows a hidden page's timers to one a second, later one a minute, but not a worker's. Time anything a hidden tab needs from a worker. (D-033)
 - The SDK's default HTTP timeout (15 s) retries POST relay and can re-submit a landed transaction (the team's own test notes). Use `retryAttempts: 0` and a long timeout.
 - Public IPFS gateways (ipfs.io, dweb.link) return 429 for circuit artifacts; self-host them. SHA-256 pins are in the SDK's `DEFAULT_CIRCUIT_MANIFEST`.
 - Chrome does not deliver a Web Worker's CSP violations to the page, so a report-only CSP shows nothing for mix-fetch. Test in enforce mode. (E-003)

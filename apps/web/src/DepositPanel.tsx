@@ -190,6 +190,10 @@ export function DepositFlow({ deposits, approvals, withdrawals, recovery, addres
   useEffect(() => {
     onBusy?.(busy);
   }, [busy, onBusy]);
+  // This replaces the "getting the code" step, or another network's, and any focus inside it is lost.
+  useEffect(() => {
+    if (document.activeElement === document.body) document.getElementById("wallet-title")?.focus({ preventScroll: true });
+  }, []);
 
   useEffect(() => {
     void (open ? deposits.refresh() : deposits.load());

@@ -77,7 +77,7 @@ export function Journey({ now, tunnel, title, step, ledger, tookBack = false }: 
               <li key={key} data-mark={state} data-side={index >= 5 && !tookBack ? "private" : "public"} aria-current={state === "now" ? "step" : undefined}>
                 {/* The tunnel is a state, not a step to finish first: a wallet is made without it. */}
                 <span className="stop-name">{key === "tunnel" && state !== "done" ? (state === "down" ? "Tunnel down" : "Tunnel closed") : name}</span>
-                <span className="hidden">, {key === "tunnel" && state === "next" ? "nothing is sent until it is open" : SAID[state]}</span>
+                <span className="hidden">, {key === "tunnel" && state === "next" ? "nothing of yours is sent until it is open" : SAID[state]}</span>
               </li>
             );
           })}
@@ -90,7 +90,7 @@ export function Journey({ now, tunnel, title, step, ledger, tookBack = false }: 
         </p>
       </div>
       <div ref={stepBox} className="step" data-stop={now} data-took-back={tookBack || undefined}>
-        <h2 id="wallet-title">{title}</h2>
+        <h2 id="wallet-title" tabIndex={-1}>{title}</h2>
         {step}
       </div>
       {ledger && <div className="ledger">{ledger}</div>}

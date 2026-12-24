@@ -12,6 +12,7 @@ export function createRoutedFetch(
   via: Pick<Tunnel, "send">,
   log: RequestLog,
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  keepAlive = false,
 ): typeof fetch {
   return async (input, init) => {
     const request = input instanceof Request ? input : undefined;
@@ -26,7 +27,7 @@ export function createRoutedFetch(
 
     const attempt = async (): Promise<{ response: TunnelResponse } | { error: unknown; ms: number }> => {
       const started = performance.now();
-      const done = log.start(url.host, method);
+      const done = log.start(url.host, method, keepAlive);
       try {
         const response = await via.send({ url: url.href, method, headers, body }, signal);
         done({ kind: "answered", status: response.status });

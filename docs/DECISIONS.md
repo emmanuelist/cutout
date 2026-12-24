@@ -239,3 +239,18 @@ Append-only. To change a decision, add a new entry that supersedes it.
 **Context:** Every visitor downloads the proving files when the page loads, so asking for them reveals nothing (D-018). A file that failed then was fetched again when needed. For a withdrawal that is the moment of proving, so this site's host would see the user's IP shortly before the withdrawal reached the chain. Cold judges raised it, and the code confirmed it.
 **Decision:** The withdrawal proof takes its files only from the page-load download (`heldFile`), waiting for it if it is still running. If a file is still missing after that, the withdrawal stops before proving with "The proving files did not finish downloading", sends nothing and asks for a reload. Deposits and ragequit still fetch on demand: both are made from the depositor's own public address, so their timing links nothing new.
 **Consequences:** A user on a line where the download failed must reload and wait before withdrawing. The limits section says so.
+
+## D-033 · The tunnel keeps itself open with a small read, and is called open only after an answer · 2026-12-24 · accepted (builder asked for the fix)
+
+**Changes:** D-027 (the tunnel tested itself only while a request was waiting).
+**Context:** A tunnel left alone for 150 s failed its next request every time on the deployed site. The cause, found before any code changed: a Nym exit forgets a client that sends it nothing for 60 s and never says so, and the Nym client has no keep-alive of its own (docs/CONTEXT.md). The wallet page died the same way a little later, once its last pooled connection closed. Separately, an exit can accept a client and pass nothing on, and the client calls that open.
+**Decision:** Three changes, all using the read the tunnel already made on opening, BNB Chain's latest block number.
+1. After 40 s with nothing coming back, the tunnel sends that read, and again every 15 s until something does. If nothing comes back within 30 s (90 s while a request is waiting), it closes as before.
+2. A new tunnel is "open" only after the read is answered. A silent exit is replaced through the same gateway, so no further operator sees the IP; after three in a row it stops and says so.
+3. The timing comes from the tunnel's worker, because browsers slow a hidden page's timers. If the worker's own clock stood still for more than 60 s, the device slept, the exit has forgotten us, and the tunnel closes at once.
+
+No request made by the user is ever repeated: a deposit or relay may already have gone through (D-022).
+**What the keep-alive reveals:** The exit and the BNB Chain RPC can tell how long a session lasts. In the lighter mode, someone watching the user's line may see its rhythm. It carries nothing from the wallet, is the same public question every time, and uses a host already contacted, so the policy is unchanged. The limits sections on the site and in the README say this. The routing report counts these reads on their own line and lists each one on request.
+**Alternatives:** Reopening the tunnel whenever a request follows a long silence: no extra traffic, but every return costs 10 to 20 s, a new exit, and possibly a new gateway that sees the IP. A random interval: it would hide little, because the session's length still shows. Repeating the failed request: unsafe for anything that moves money.
+**Consequences:** Opening takes a few seconds longer, because it includes the first answer. An idle tab sends about 90 small reads an hour. Closing the tunnel stops them.
+**Evidence:** E-026; `src/net/tunnel.test.ts`, `src/net/probe.test.ts`.

@@ -54,6 +54,18 @@ describe("WalletPanel", () => {
     }
   });
 
+  it("moves focus to each new step's title, so a screen reader says where you are", async () => {
+    render(<WalletPanel wallet={new Wallet()} />);
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.click(screen.getByRole("button", { name: "Create a wallet" }));
+    const words = await screen.findByRole("heading", { name: "Write down these 12 words." });
+    expect(document.activeElement).toBe(words);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Your wallet" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use a recovery phrase" }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Enter your recovery phrase." }));
+  });
+
   it("explains a mistyped recovery phrase", async () => {
     render(<WalletPanel wallet={new Wallet()} />);
     fireEvent.click(screen.getByRole("button", { name: "Use a recovery phrase" }));

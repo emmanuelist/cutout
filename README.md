@@ -167,12 +167,14 @@ encrypted with your password (D-018).
 - **The first hops see your IP.** This site, Nym's directory and the entry gateway see it, but none of
   them sees a wallet request.
 - **Your connection's rhythm, by default.** Without constant cover traffic, which is off unless you turn it on, someone watching your own internet line can tell when you send a request, though not what or where. Turning it on needs about 98 KB/s of upload.
+- **How long you stay.** When the tunnel is quiet, Cutout sends a small read through it about every 40 seconds, because a Nym exit forgets a client that is silent for a minute. The exit and the BNB Chain RPC can tell from it how long a session lasts. It is the same public question every time, with nothing from your wallet in it.
 - **You trust the code this site serves.** The page's own code decides where requests go, so a changed build could send them directly. The footer names the commit each page was built from, but your browser cannot check that the code matches it.
 - **The proving files come from this site.** Every visitor downloads them when the page loads. If one did not finish, Cutout stops before a withdrawal instead of fetching it then, which would tell this site when you withdraw.
 - **The Nym exit sees which services you reach,** and the name lookups go through it; it does not see
   your IP.
-- **The tunnel can fail.** In live runs some exits stopped answering. Cutout then sends nothing and says
-  so; you open the tunnel again.
+- **The tunnel can fail.** In live runs some exits stopped answering. Cutout tests each new exit before it
+  calls the tunnel open. If one goes silent later, or your device sleeps, it sends nothing more and says so;
+  you open the tunnel again.
 - **The network layer only.** Cutout uses Privacy Pools' circuits as published and does not change the
   proof system.
 - **Not audited.** One real deposit and withdrawal on BNB Chain, of 0.02 BNB; the rest is proven with test
