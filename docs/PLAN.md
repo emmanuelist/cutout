@@ -45,7 +45,7 @@ Buffer: 10% of the window, at least 2 hours and at most 24. Freeze: 80% of the w
 - [x] (E-020, D-025) The wallet on BNB Chain, chosen in the wallet beside Sepolia — done when an empty wallet on the deployed app reads BNB Chain, searches the pool and is refused a payment, all over Nym, with nothing sent
 - [x] (E-023, E-024) BSC mainnet deposit (~0.02 BNB float) — only with the builder's explicit go-ahead; ragequit tested on Sepolia first. Approved, then withdrawn privately
 - [x] (E-028, E-029, D-034) Paying another person inside the pool through a link — done when it works on the deployed site, on Sepolia, and the transaction names neither wallet nor the amount
-- [ ] (E-031, D-037) USDT beside BNB on BNB Chain, for deposits, payment links, withdrawals and take-backs. Built on the branch `usdt-payments` and rehearsed on a private copy of BNB Chain — done when it is on the deployed site, with the builder's explicit go-ahead. No payment with real money is planned (the builder, 2026-12-24)
+- [x] (E-031, E-034, D-037) USDT beside BNB on BNB Chain, for deposits, payment links, withdrawals and take-backs. Rehearsed on a private copy of BNB Chain; merged and on the deployed site since 2026-12-24, with the builder's go-ahead. Not proven with real money, and no payment with real money is planned (the builder, 2026-12-24)
 
 ### M3 · UI pass (the builder's direction, 2026-12-20)
 

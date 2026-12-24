@@ -14,7 +14,7 @@ export const HELP: Partial<Record<WithdrawStep, string>> = {
   confirming:
     "Keep this page open. It is usually there within a minute. If the relayer’s answer was lost on the way, Cutout looks for five minutes, until it is sure either way.",
   history:
-    "Keep this page open. The proof hides your deposit among all the others, so it needs the whole history, {history} on {chain}. On a slow line this can take ten minutes.",
+    "Keep this page open. The proof hides your deposit among all the others, so it needs the whole history, {history} on {chain}. On a slow line this can take more than ten minutes.",
 };
 
 const SAFE = "Your money is still in the pool.";
