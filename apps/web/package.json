@@ -10,7 +10,8 @@
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "rehearse": "vitest run -c fork/vitest.config.ts"
   },
   "dependencies": {
     "@nymproject/mix-fetch": "3.1.2",

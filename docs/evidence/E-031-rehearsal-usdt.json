@@ -1,0 +1,97 @@
+{
+  "at": "2026-12-24T15:17:40.062Z",
+  "sums": {
+    "deposit": "20",
+    "asks": "7",
+    "takes": "5"
+  },
+  "steps": [
+    {
+      "step": "starts from a copy of BNB Chain",
+      "block": "141239205"
+    },
+    {
+      "step": "the payer's address is funded",
+      "least": "10.07",
+      "has": "20"
+    },
+    {
+      "step": "the payer's own transaction: keys",
+      "gas used": "288559"
+    },
+    {
+      "step": "the payer's own transaction: viewing-key",
+      "gas used": "50669"
+    },
+    {
+      "step": "the payer's own transaction: allow",
+      "gas used": "46206"
+    },
+    {
+      "step": "the payer's own transaction: deposit",
+      "gas used": "929921"
+    },
+    {
+      "step": "the deposit is in the pool",
+      "paid": "19.999800371056352165",
+      "holds": "19.872031822146878133 ppUSDT in the pool"
+    },
+    {
+      "step": "the deposit is approved, on this copy only"
+    },
+    {
+      "step": "the payer pays the link",
+      "asked": "7",
+      "fee": "0.023055420352217351 ppUSDT in the pool",
+      "at most": "0.02881927545189492",
+      "gas used": "842003",
+      "gas in the price": "990000"
+    },
+    {
+      "step": "the payee finds it",
+      "worth": "7.000000076228250883"
+    },
+    {
+      "step": "the relayer makes the payee known to the pool",
+      "fee": "0.033069390408101168 ppUSDT in the pool",
+      "gas used": "1086780",
+      "gas in the price": "1420000"
+    },
+    {
+      "step": "a payout that would come up short is undone"
+    },
+    {
+      "step": "the payee withdraws to a new address",
+      "asked": "5",
+      "arrived": "5.000000018149583105",
+      "fee": "0.033069390021317856 ppUSDT in the pool",
+      "gas used": "1162564",
+      "gas in the price": "1420000"
+    },
+    {
+      "step": "from the phrase alone, the payee withdraws the rest",
+      "shown": "1.8918",
+      "arrived": "1.891833650867940793"
+    },
+    {
+      "step": "the payer's own transaction: take-back",
+      "gas used": "569458"
+    },
+    {
+      "step": "the payer's own transaction: allow",
+      "gas used": "46017"
+    },
+    {
+      "step": "the payer's own transaction: unwrap",
+      "gas used": "252822"
+    },
+    {
+      "step": "from the phrase alone, the payer takes the rest back",
+      "out": "12.893695882356171787 ppUSDT in the pool",
+      "got": "12.976597374281807847"
+    },
+    {
+      "step": "nothing of the payer's is left in the pool"
+    }
+  ]
+}

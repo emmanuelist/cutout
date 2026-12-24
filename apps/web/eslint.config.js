@@ -57,9 +57,9 @@ export default tseslint.config(
   },
   { files: ["src/sdk.ts"], rules: { "no-restricted-imports": "off" } },
   {
-    // Node-side config and the e2e suite run outside the app; the e2e suite deliberately
+    // Node-side config, the e2e suite and the rehearsal run outside the app; the e2e suite deliberately
     // tries direct requests to prove the CSP blocks them.
-    files: ["*.config.ts", "vite.sdk.ts", "e2e/**/*.ts"],
+    files: ["*.config.ts", "vite.sdk.ts", "e2e/**/*.ts", "fork/**/*.ts"],
     languageOptions: { globals: globals.node },
     rules: { "no-restricted-globals": "off", "no-restricted-properties": "off" },
   },

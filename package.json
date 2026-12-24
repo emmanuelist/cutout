@@ -15,6 +15,7 @@
     "typecheck": "pnpm --filter @cutout/web typecheck",
     "test": "pnpm --filter @cutout/web test",
     "test:e2e": "pnpm --filter @cutout/web test:e2e",
+    "rehearse": "pnpm --filter @cutout/web rehearse",
     "build": "pnpm --filter @cutout/web build"
   }
 }

@@ -1,0 +1,82 @@
+{
+  "at": "2026-12-24T15:17:39.781Z",
+  "sums": {
+    "deposit": "0.02",
+    "asks": "0.007",
+    "takes": "0.005"
+  },
+  "steps": [
+    {
+      "step": "starts from a copy of BNB Chain",
+      "block": "141239205"
+    },
+    {
+      "step": "the payer's address is funded",
+      "least": "0.02",
+      "has": "0.022973"
+    },
+    {
+      "step": "the payer's own transaction: keys",
+      "gas used": "288607"
+    },
+    {
+      "step": "the payer's own transaction: viewing-key",
+      "gas used": "50693"
+    },
+    {
+      "step": "the payer's own transaction: deposit",
+      "gas used": "578716"
+    },
+    {
+      "step": "the deposit is in the pool",
+      "paid": "0.02",
+      "holds": "0.02 BNB in the pool"
+    },
+    {
+      "step": "the deposit is approved, on this copy only"
+    },
+    {
+      "step": "the payer pays the link",
+      "asked": "0.007",
+      "fee": "0.000049500000021 BNB in the pool",
+      "at most": "0.00006187500002625",
+      "gas used": "835778",
+      "gas in the price": "990000"
+    },
+    {
+      "step": "the payee finds it",
+      "worth": "0.007"
+    },
+    {
+      "step": "the relayer makes the payee known to the pool",
+      "fee": "0.000061 BNB in the pool",
+      "gas used": "1059289",
+      "gas in the price": "1220000"
+    },
+    {
+      "step": "the payee withdraws to a new address",
+      "asked": "0.005",
+      "arrived": "0.005",
+      "fee": "0.000066 BNB in the pool",
+      "gas used": "837004",
+      "gas in the price": "1220000"
+    },
+    {
+      "step": "from the phrase alone, the payee withdraws the rest",
+      "shown": "0.00179440875",
+      "arrived": "0.00179440875"
+    },
+    {
+      "step": "the payer's own transaction: take-back",
+      "gas used": "543495"
+    },
+    {
+      "step": "from the phrase alone, the payer takes the rest back",
+      "out": "0.012950499999979 BNB in the pool",
+      "got": "0.012950499999979"
+    },
+    {
+      "step": "nothing of the payer's is left in the pool"
+    }
+  ]
+}
