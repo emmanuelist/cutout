@@ -58,7 +58,7 @@ Note: the SDK's built-in Sepolia table (`DEPLOYMENTS`, "v9", Entrypoint 0xEB3eâ€
 - PoolVault's `ragequit` checks neither approval nor pause; it needs the caller to be the deposit's owner and a keystore root that is current or superseded less than 1,200 s ago (`keystoreRootLiveness`, both chains). (PoolVault.sol, Keystore.sol, cast, 2026-12-20)
 - Sepolia's public RPC refuses log ranges of 50,000 blocks; 10,000 works.
 - Gas on Sepolia: deposit 883,294; ragequit 823,108 and 840,598. BNB Chain gas price 0.05 gwei, native minimum 0.02 BNB, vetting fee 0. (2026-12-20)
-- Sepolia approval times seen: 4.2 min (E-014) and at most 50 min (E-002). BNB Chain: unknown.
+- Sepolia approval times seen: under 3 min (E-028), 4.2 min (E-014) and at most 50 min (E-002). BNB Chain: at most 27 min, once (E-024).
 - mix-fetch throughput measured ~12 KB/s for large bodies (4.9 MB in 407 s). A first request to a new host costs 9â€“23 s.
 - `hyper error: operation was canceled` within ~1 ms = a pooled connection the server already closed; the request was not sent. Retry once. (E-002 runs 3, 5, 8)
 - A Nym exit can be dead (every request times out) while the internet is fine. Rebuild the tunnel. (E-002 run 6)

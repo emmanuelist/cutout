@@ -4,7 +4,7 @@
 
 A Privacy Pools withdrawal pays a new address without naming the deposit it came from. Your IP can still tie the two together: the chain's RPC, the approval service and the relayer each see the address of whoever asks. Cutout sends every one of those requests through the Nym mixnet, so they see a Nym exit instead of you. The browser enforces it: the page's security policy lets the wallet connect only to this site, Nym's directory and four Nym entry gateways. If the tunnel drops, Cutout sends nothing and says so. Unlike a VPN, no single operator sees both your IP and the services you reach; unlike Privacy Pools' own off-by-default Tor setting, which is described as covering RPC calls, Cutout routes the approval service and relayer too, from the first request.
 
-Status: on BNB Chain mainnet, from the deployed app over Nym, a 0.02 BNB deposit was approved by 0xbow and withdrawn privately through 0xbow's relayer to a new address; the depositor's address appears nowhere in the withdrawal. Taking a deposit back (ragequit), sending and restore from the recovery phrase are proven on Ethereum's Sepolia test network. Not audited.
+Status: on BNB Chain mainnet, from the deployed app over Nym, a 0.02 BNB deposit was approved by 0xbow and withdrawn privately through 0xbow's relayer to a new address; the depositor's address appears nowhere in the withdrawal. Paying another person inside the pool through a payment link, taking a deposit back (ragequit), sending and restore from the recovery phrase are proven on Ethereum's Sepolia test network. Not audited.
 
 ## Use it
 
@@ -16,7 +16,7 @@ Status: on BNB Chain mainnet, from the deployed app over Nym, a 0.02 BNB deposit
 
 - [Who sees what](https://cutout-zeta.vercel.app/#how): each party, and whether it can see your IP or your withdrawal
 - [The judging lines, answered](https://cutout-zeta.vercel.app/#proof): each BNB Privacy Hackathon requirement for the Nym and Privacy Pools tracks, quoted, with its answer and proof
-- [What could still leak](https://cutout-zeta.vercel.app/#limits): the public deposit, amounts and timing, request timing without cover traffic, session length, trust in the served code, the first hops, the Nym exit, tunnel failures
+- [What could still leak](https://cutout-zeta.vercel.app/#limits): the public deposit, amounts and timing, what a payment link shows to whoever holds it, request timing without cover traffic, session length, trust in the served code, the first hops, the Nym exit, tunnel failures
 
 ## Source and evidence
 
@@ -27,3 +27,4 @@ Status: on BNB Chain mainnet, from the deployed app over Nym, a 0.02 BNB deposit
 - [A private withdrawal on BNB Chain](https://bscscan.com/tx/0x5cffc8e5a524fb59c479e7c53f83e01ff773ec36d77840ba85d82a9bf25cadb6): 0.01989875 BNB to a new address, sent by 0xbow's relayer, not the wallet
 - [The deposit it came from](https://bscscan.com/tx/0xd2e2ac26108ffc647300ad97c64c6c92c05ea2fe48e5aea627ca08fe5b1a3f6d): 0.02 BNB, public by design
 - [A private withdrawal on Sepolia](https://sepolia.etherscan.io/tx/0xfa765385386298cc3880b1d961ae7d483c2d09cf70d028bdb2912928a48f9741): the same flow on a test network
+- [A private payment between two wallets on Sepolia](https://sepolia.etherscan.io/tx/0x4e40721535fa67a6671c774dfff4b79436b224250b7f895c0979a59d148f203f): made through a payment link; the transaction names neither wallet and does not show the amount

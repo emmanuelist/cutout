@@ -108,8 +108,9 @@ On BNB Chain mainnet, from the deployed app, through Nym: a 0.02 BNB
 [withdrawal](https://bscscan.com/tx/0x5cffc8e5a524fb59c479e7c53f83e01ff773ec36d77840ba85d82a9bf25cadb6) of 0.01989875 BNB to a new
 address, sent by 0xbow's relayer. The depositor's address appears nowhere in the withdrawal (E-023,
 E-024). Before either, the wallet rebuilt the pool's two trees and accepted them only after PoolVault and
-Keystore confirmed the roots onchain (E-010). Taking a deposit back, sending and restore from the
-recovery phrase are proven on Ethereum's Sepolia test network, with the same code (E-015 to E-021).
+Keystore confirmed the roots onchain (E-010). Paying another person inside the pool, taking a deposit
+back, sending and restore from the recovery phrase are proven on Ethereum's Sepolia test network, with the
+same code (E-015 to E-021, E-028).
 
 #### Use of the BNB stack (20%)
 
@@ -121,14 +122,19 @@ address was checked onchain against the deployment's own records ([docs/CONTEXT.
 
 #### Use the Privacy Pools v2 TypeScript SDK for at least one core operation: deposit, transfer, withdrawal, swap, or yield.
 
-Deposit, relayed withdrawal and ragequit (taking a deposit back to the address that made it, which needs
-no approval), with SDK 1.2.0, vendored unmodified from
-`0xbow-io/privacy-pools-v2-monorepo` at `c06c4b9` (CI checks the source tree hash).
+Deposit, transfer (paying another person inside the pool), relayed withdrawal and ragequit (taking a
+deposit back to the address that made it, which needs no approval), with SDK 1.2.0, vendored unmodified
+from `0xbow-io/privacy-pools-v2-monorepo` at `c06c4b9` (CI checks the source tree hash).
 
 - A pool session is built with the SDK's own hooks for HTTP, RPC and approval data, so every one of its
   requests goes over Nym ([`networkDeposits.ts`](apps/web/src/wallet/networkDeposits.ts)).
 - Before a withdrawal is sent, the relayer's quote is checked with the SDK's fee and payout checks
   ([`networkWithdrawals.ts`](apps/web/src/wallet/networkWithdrawals.ts)).
+- Paying another person takes a link. The payee makes it, the payer opens it and pays from an approved
+  deposit, and 0xbow's relayer sends it ([`paymentLink.ts`](apps/web/src/wallet/paymentLink.ts)). The payee
+  finds the money on their own device with the SDK's payment-request scan
+  ([`linkSecrets.ts`](apps/web/src/wallet/linkSecrets.ts)), in the pool's newest logs, which are read the
+  same way for everybody (D-034).
 - Restore finds a wallet's deposits with the SDK's note discovery
   ([`recovery.ts`](apps/web/src/wallet/recovery.ts)); the wallet's secrets are kept with its encrypted
   storage ([`keys.ts`](apps/web/src/wallet/keys.ts)).
@@ -145,16 +151,22 @@ receipt or call data:
 also runs on Ethereum's Sepolia test network
 ([the withdrawal on Sepolia](https://sepolia.etherscan.io/tx/0xfa765385386298cc3880b1d961ae7d483c2d09cf70d028bdb2912928a48f9741), E-016).
 
+One wallet has also paid another inside the pool, on Sepolia, over Nym: 0.0003 test ETH through a payment
+link, in [this transaction](https://sepolia.etherscan.io/tx/0x4e40721535fa67a6671c774dfff4b79436b224250b7f895c0979a59d148f203f) (block 12,402,613). It names neither wallet, and does not show the
+amount. The payee found it with their own keys and [withdrew part of it](https://sepolia.etherscan.io/tx/0x47bfd6e5ee9364e912430f5c52c3d87960f531f3f7df8f27ac3f5fd24a9850ee) to a new address
+(E-028). No payment between two people has been made on BNB Chain yet.
+
 #### Explain what stays private, what could still leak, and how the design reduces exposure.
 
 Private: which deposit a withdrawal came from, on the chain, and your IP, from every service the wallet
-talks to. What could still leak is [listed below](#what-could-still-leak).
+talks to. When you pay another person through a link, the chain also shows neither the amount nor who was
+paid, only that a payment happened and what the relayer took. What could still leak is [listed below](#what-could-still-leak).
 
 #### Make the private flow easy to complete.
 
 The wallet lays out the whole flow as seven steps, Tunnel, Wallet, Fund, Deposit, Approval, Withdraw,
 Received, and works out which one you are at from where your money is, so the next action is the one in
-front of you (D-026). Withdrawing needs no browser wallet: the app's own keys stay on your device,
+front of you (D-026). Paying someone takes one link, opened or pasted. Withdrawing needs no browser wallet: the app's own keys stay on your device,
 encrypted with your password (D-018).
 
 ## What could still leak
@@ -162,14 +174,23 @@ encrypted with your password (D-018).
 - **The deposit is public.** It comes from your wallet's address, and whoever funded that address is
   linked to it on the chain.
 - **Amounts and timing.** An unusual amount withdrawn soon after a deposit can be matched by anyone
-  watching the chain. Cutout does not hide amounts or timing. Our own BNB Chain run is an example: 0.02 BNB
+  watching the chain. Cutout does not hide the amount of a deposit or a withdrawal, or when it happens. Our own BNB Chain run is an example: 0.02 BNB
   in, all of it out 35 minutes later, easy to pair.
+- **Whoever has a payment link can see whether it was paid,** and when, but not by whom or how much.
+  Send it only to the person who should pay you.
+- **Whoever you pay may recognise your deposit.** A payment inside the pool carries the approval of
+  the deposit it came from, so the person paid may be able to tell which one that was. Taking money
+  out in public, on either side, can tie the payment to the deposit for everyone.
+- **Being paid into a new wallet.** On BNB Chain, the first withdrawal of a wallet the pool has not
+  seen also registers it, and shows the wallet's own address beside the one you withdraw to. The app
+  says so before it is sent. On Sepolia the wallet has to register itself first, which costs a
+  little test ETH.
 - **The first hops see your IP.** This site, Nym's directory and the entry gateway see it, but none of
   them sees a wallet request.
 - **Your connection's rhythm, by default.** Without constant cover traffic, which is off unless you turn it on, someone watching your own internet line can tell when you send a request, though not what or where. Turning it on needs about 98 KB/s of upload.
 - **How long you stay.** When the tunnel is quiet, Cutout sends a small read through it about every 40 seconds, because a Nym exit forgets a client that is silent for a minute. The exit and the BNB Chain RPC can tell from it how long a session lasts. It is the same public question every time, with nothing from your wallet in it.
 - **You trust the code this site serves.** The page's own code decides where requests go, so a changed build could send them directly. The footer names the commit each page was built from, but your browser cannot check that the code matches it.
-- **The proving files come from this site.** Every visitor downloads them when the page loads. If one did not finish, Cutout stops before a withdrawal instead of fetching it then, which would tell this site when you withdraw.
+- **The proving files come from this site.** Every visitor downloads them when the page loads. That is about 56 MB. If one did not finish, Cutout stops before a withdrawal or a payment instead of fetching it then, which would tell this site when you make one.
 - **The Nym exit sees which services you reach,** and the name lookups go through it; it does not see
   your IP.
 - **The tunnel can fail.** In live runs some exits stopped answering. Cutout tests each new exit before it

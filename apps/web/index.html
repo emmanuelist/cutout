@@ -219,7 +219,7 @@
             within 27 minutes, then a private withdrawal of 0.01989875 BNB to a new address, sent by
             0xbow’s relayer. The depositor’s address appears nowhere in the withdrawal. Before either,
             the wallet rebuilt the pool’s two trees and accepted them only after PoolVault and Keystore
-            confirmed the roots onchain. Taking a deposit back, sending and restore from the recovery
+            confirmed the roots onchain. Paying another person, taking a deposit back, sending and restore from the recovery
             phrase are proven on Ethereum’s Sepolia test network, with the same code.
           </p>
           <p class="checks">
@@ -245,16 +245,20 @@
         <article class="answer">
           <h4>Use the Privacy Pools v2 TypeScript SDK for at least one core operation: deposit, transfer, withdrawal, swap, or yield.</h4>
           <p>
-            Deposit, relayed withdrawal and ragequit (taking a deposit back to the address that made it, which needs no approval), with SDK 1.2.0. A pool session is built
+            Deposit, transfer (paying another person inside the pool), relayed withdrawal and ragequit (taking a
+            deposit back to the address that made it, which needs no approval), with SDK 1.2.0. A pool session is built
             with the SDK’s own hooks for HTTP, RPC and approval data, so every one of its requests goes
             over Nym. Before a withdrawal is sent, the relayer’s quote is checked with the SDK’s fee and
-            payout checks. Restore finds a wallet’s deposits with the SDK’s note discovery, and the wallet’s
+            payout checks. A payment link is made by the person to be paid, who later finds the money on their
+            own device with the SDK’s payment-request scan. Restore finds a wallet’s deposits with the SDK’s note discovery, and the wallet’s
             secrets are kept with its encrypted storage.
           </p>
           <p class="checks">
             Check: <a href="https://github.com/emmanuelist/cutout/blob/main/apps/web/src/wallet/networkDeposits.ts">networkDeposits.ts</a> ·
             <a href="https://github.com/emmanuelist/cutout/blob/main/apps/web/src/wallet/networkWithdrawals.ts">networkWithdrawals.ts</a> ·
-            <a href="https://github.com/emmanuelist/cutout/blob/main/apps/web/src/wallet/recovery.ts">recovery.ts</a>
+            <a href="https://github.com/emmanuelist/cutout/blob/main/apps/web/src/wallet/recovery.ts">recovery.ts</a> ·
+            <a href="https://github.com/emmanuelist/cutout/blob/main/apps/web/src/wallet/paymentLink.ts">paymentLink.ts</a> ·
+            <a href="https://github.com/emmanuelist/cutout/blob/main/apps/web/src/wallet/linkSecrets.ts">linkSecrets.ts</a>
           </p>
         </article>
         <article class="answer">
@@ -264,20 +268,25 @@
             approved by 0xbow, then a withdrawal of 0.01989875 BNB through 0xbow’s relayer to a new
             address (block 140,693,735). The relayer, not the wallet, sent it, and the depositor’s address
             appears nowhere in it. The same flow, with the rest taken back, also runs on Ethereum’s
-            Sepolia test network.
+            Sepolia test network. So does paying another person: 0.0003 test ETH went from one wallet to
+            another through a payment link (block 12,402,613), in a transaction that names neither wallet and does
+            not show the amount. No payment between two people has been made on BNB Chain yet.
           </p>
           <p class="checks">
             Check: <a href="https://bscscan.com/tx/0x5cffc8e5a524fb59c479e7c53f83e01ff773ec36d77840ba85d82a9bf25cadb6">the withdrawal on BNB Chain</a> ·
             <a href="https://bscscan.com/tx/0xd2e2ac26108ffc647300ad97c64c6c92c05ea2fe48e5aea627ca08fe5b1a3f6d">the deposit</a> ·
             <a href="https://github.com/emmanuelist/cutout/blob/main/docs/EVIDENCE.md">E-023, E-024</a> ·
-            <a href="https://sepolia.etherscan.io/tx/0xfa765385386298cc3880b1d961ae7d483c2d09cf70d028bdb2912928a48f9741">on Sepolia</a>
+            <a href="https://sepolia.etherscan.io/tx/0xfa765385386298cc3880b1d961ae7d483c2d09cf70d028bdb2912928a48f9741">on Sepolia</a> ·
+            <a href="https://sepolia.etherscan.io/tx/0x4e40721535fa67a6671c774dfff4b79436b224250b7f895c0979a59d148f203f">a payment between two wallets</a> ·
+            <a href="https://github.com/emmanuelist/cutout/blob/main/docs/EVIDENCE.md">E-028</a>
           </p>
         </article>
         <article class="answer">
           <h4>Explain what stays private, what could still leak, and how the design reduces exposure.</h4>
           <p>
             Private: which deposit a withdrawal came from, on the chain, and your IP, from every service the
-            wallet talks to. What could still leak is <a href="#limits">listed below</a>.
+            wallet talks to. When you pay another person through a link, the chain also shows neither the
+            amount nor who was paid, only that a payment happened and what the relayer took. What could still leak is <a href="#limits">listed below</a>.
           </p>
         </article>
         <article class="answer">
@@ -285,7 +294,7 @@
           <p>
             The wallet lays out the whole flow as seven steps, Tunnel, Wallet, Fund, Deposit, Approval,
             Withdraw, Received, and works out which one you are at from where your money is, so the next
-            action is the one in front of you. Withdrawing needs no browser wallet: the app’s own keys
+            action is the one in front of you. Paying someone takes one link, opened or pasted. Withdrawing needs no browser wallet: the app’s own keys
             stay on your device, encrypted with your password.
           </p>
         </article>
@@ -295,12 +304,15 @@
         <h2 id="limits-title">What could still leak</h2>
         <ul class="limits">
           <li><strong>The deposit is public.</strong> It comes from your wallet’s address, and whoever funded that address is linked to it on the chain.</li>
-          <li><strong>Amounts and timing.</strong> An unusual amount withdrawn soon after a deposit can be matched by anyone watching the chain. Cutout does not hide amounts or timing. Our own BNB Chain run is an example: 0.02 BNB in, all of it out 35 minutes later, easy to pair.</li>
+          <li><strong>Amounts and timing.</strong> An unusual amount withdrawn soon after a deposit can be matched by anyone watching the chain. Cutout does not hide the amount of a deposit or a withdrawal, or when it happens. Our own BNB Chain run is an example: 0.02 BNB in, all of it out 35 minutes later, easy to pair.</li>
+          <li><strong>Whoever has a payment link can see whether it was paid,</strong> and when, but not by whom or how much. Send it only to the person who should pay you.</li>
+          <li><strong>Whoever you pay may recognise your deposit.</strong> A payment inside the pool carries the approval of the deposit it came from, so the person paid may be able to tell which one that was. Taking money out in public, on either side, can tie the payment to the deposit for everyone.</li>
+          <li><strong>Being paid into a new wallet.</strong> On BNB Chain, the first withdrawal of a wallet the pool has not seen also registers it, and shows the wallet’s own address beside the one you withdraw to. The app says so before it is sent. On Sepolia the wallet has to register itself first, which costs a little test ETH.</li>
           <li><strong>The first hops see your IP.</strong> This site, Nym’s directory and the entry gateway see it, but none of them sees a wallet request.</li>
           <li><strong>Your connection’s rhythm, by default.</strong> Without constant cover traffic, which is off unless you turn it on, someone watching your own internet line can tell when you send a request, though not what or where. Turning it on needs about 98 KB/s of upload.</li>
           <li><strong>How long you stay.</strong> When the tunnel is quiet, Cutout sends a small read through it about every 40 seconds, because a Nym exit forgets a client that is silent for a minute. The exit and the BNB Chain RPC can tell from it how long a session lasts. It is the same public question every time, with nothing from your wallet in it.</li>
           <li><strong>You trust the code this site serves.</strong> The page’s own code decides where requests go, so a changed build could send them directly. The footer names the commit each page was built from, but your browser cannot check that the code matches it.</li>
-          <li><strong>The proving files come from this site.</strong> Every visitor downloads them when the page loads. If one did not finish, Cutout stops before a withdrawal instead of fetching it then, which would tell this site when you withdraw.</li>
+          <li><strong>The proving files come from this site.</strong> Every visitor downloads them when the page loads. That is about 56 MB. If one did not finish, Cutout stops before a withdrawal or a payment instead of fetching it then, which would tell this site when you make one.</li>
           <li><strong>The Nym exit sees which services you reach,</strong> and the name lookups go through it; it does not see your IP.</li>
           <li><strong>The tunnel can fail.</strong> In live runs some exits stopped answering. Cutout tests each new exit before it calls the tunnel open. If one goes silent later, or your device sleeps, it sends nothing more and says so; you open the tunnel again.</li>
           <li><strong>The network layer only.</strong> Cutout uses Privacy Pools’ circuits as published and does not change the proof system.</li>
@@ -352,7 +364,7 @@
         <span class="mark">Cutout</span>
         <span>Built from commit <code>__BUILD_COMMIT__</code></span>
         <span>GPL-3.0-or-later</span>
-        <span>The wallet offers BNB Chain and Sepolia, a test network. Deposit and private withdrawal are proven on both; taking a deposit back, sending and restore on Sepolia.</span>
+        <span>The wallet offers BNB Chain and Sepolia, a test network. Deposit and private withdrawal are proven on both; paying another person, taking a deposit back, sending and restore on Sepolia.</span>
       </p>
     </footer>
     <script type="module" src="/src/main.tsx"></script>
