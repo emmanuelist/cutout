@@ -69,3 +69,19 @@ test("proves a private withdrawal that pays only the chosen address and names no
   });
   expect(await page.evaluate(() => (globalThis as unknown as Page).violations)).toEqual([]);
 });
+
+test("proves a payment to a link: only the fee is public, and only the link's maker can open it", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto("/");
+  const { ms, ...result } = await page.evaluate(() => (globalThis as unknown as Page).sdkTest.provePayment());
+  console.log(`payment proof in ${String(ms)} ms with the files`);
+  expect(result).toEqual({
+    verified: true,
+    onlyTheFeeLeaves: true,
+    changeIsRight: true,
+    bothNotesProved: true,
+    payeeCanOpenIt: true,
+    amountOrPeopleInPublic: false,
+  });
+  expect(await page.evaluate(() => (globalThis as unknown as Page).violations)).toEqual([]);
+});

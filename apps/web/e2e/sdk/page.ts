@@ -13,9 +13,10 @@ import {
   RelayerInteractor,
   ViemRPCInteractor,
   WitnessPreparationService,
+  type NoteEvent,
 } from "../../src/sdk";
 import { createPublicClient, http, keccak256, toBytes, toHex } from "viem";
-import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { generatePrivateKey, mnemonicToAccount, privateKeyToAccount } from "viem/accounts";
 import { bsc } from "viem/chains";
 import { ASP_URL, BSC_DEPLOYMENT } from "../../src/bsc";
 import { SelfHostedCircuits } from "../../src/circuits";
@@ -23,6 +24,8 @@ import { BSC_RPC } from "../../src/chain";
 import { requestLog } from "../../src/net/requestLog";
 import { routedFetch } from "../../src/net/routedFetch";
 import { RoutedHttpClient } from "../../src/net/sdkHttpClient";
+import { linkSecrets, openPayments } from "../../src/wallet/linkSecrets";
+import { linkFor, readLink } from "../../src/wallet/paymentLink";
 import { readyTakeBack } from "../../src/wallet/takeBack";
 import { readyWithdrawal } from "../../src/wallet/withdraw";
 import { CIRCUIT_FILES } from "../../src/circuitFiles";
@@ -196,6 +199,36 @@ async function proveWithdrawal() {
     namesTheDeposit: secrets.some((secret) => signals.includes(BigInt(secret))),
   };
 }
+
+/** Paying another wallet's link, with the app's own code and the real circuit, then opening it as that wallet. */
+async function provePayment() {
+  const { note, keys, history, approved, viewingPublicKey } = await depositAndKeys();
+  const ready = await readyWithdrawal(note, { ...keys, viewingPublicKey }, history, approved);
+  const payee = await linkSecrets(mnemonicToAccount("test test test test test test test test test test test junk"), bsc.id);
+  const made = payee.at(5);
+  // Through the link itself, so that only what it carries can reach the payer.
+  const read = readLink(new URL(linkFor({ ...made, network: "bsc", amount: 400_000_000_000_000n, expiresAt: Math.floor(Date.now() / 1000) + 600 }, location.origin)).hash);
+  if (!read || !("ok" in read)) throw new Error("the link did not come back");
+  const fee = 1_000_000_000_000n;
+  const params = { processor: RELAYER.address, data: "0x1234" } as const;
+  const started = performance.now();
+  const { proof, noteData, change, paid } = await ready.prove({ total: fee, params, pays: read.ok });
+  const ms = Math.round(performance.now() - started);
+  const proofs = new ProofService({ circuitArtifacts: new SelfHostedCircuits(), groth16Prover: new Groth16Prover() });
+  const signals = proof.publicSignals.map((signal) => BigInt(signal));
+  const events = noteData.map(({ hint, data }): NoteEvent => ({ hint, ephemeralPubKey: `0x${data.slice(2, 66)}`, encryptedPayload: `0x${data.slice(66)}`, blockNumber: "0x1", txHash: "0x1" }));
+  const [got] = openPayments(events, payee, [5]);
+  const hidden = [read.ok.amount, note.value, change.value, note.label, payee.owner, note.ownerAddress, made.noteSecret, made.noteAddressHash];
+  return {
+    ms,
+    verified: await proofs.verifyTransact(proof, 1, 2),
+    onlyTheFeeLeaves: signals.includes(fee),
+    changeIsRight: BigInt(change.value) === BigInt(note.value) - fee - read.ok.amount,
+    bothNotesProved: signals[1] === BigInt(change.commitment) && signals[2] === BigInt(paid ?? 0),
+    payeeCanOpenIt: got?.note.commitment === paid && BigInt(got?.note.value ?? 0) === read.ok.amount,
+    amountOrPeopleInPublic: hidden.some((value) => signals.includes(BigInt(value)) || noteData.some(({ hint, data }) => (hint + data).includes(toHex(BigInt(value), { size: 32 }).slice(2)))),
+  };
+}
 const FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
 
 export type SdkTest = {
@@ -203,6 +236,7 @@ export type SdkTest = {
   proveDeposit: typeof proveDeposit;
   proveTakeBack: typeof proveTakeBack;
   proveWithdrawal: typeof proveWithdrawal;
+  provePayment: typeof provePayment;
 };
 // As the app does on load: a withdrawal proves only with files this download got (D-032).
 void downloadAhead(CIRCUIT_FILES);
@@ -212,4 +246,5 @@ void downloadAhead(CIRCUIT_FILES);
   proveDeposit,
   proveTakeBack,
   proveWithdrawal,
+  provePayment,
 };

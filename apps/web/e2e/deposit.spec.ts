@@ -86,7 +86,7 @@ test("every visitor downloads the wallet's code, then the proving files, whateve
   });
   await page.goto("/");
   await expect.poll(() => files.sort(), { timeout: 60_000 }).toEqual(
-    ["deposit", "ragequit", "transact_1x1"].flatMap((name) => [`${name}/${name}.wasm`, `${name}/groth16_pkey.zkey`, `${name}/groth16_vkey.json`]).sort(),
+    ["deposit", "ragequit", "transact_1x1", "transact_1x2"].flatMap((name) => [`${name}/${name}.wasm`, `${name}/groth16_pkey.zkey`, `${name}/groth16_vkey.json`]).sort(),
   );
   expect(tooEarly).toBe(false);
 });

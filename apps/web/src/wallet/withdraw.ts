@@ -1,7 +1,8 @@
-import { toHex } from "viem";
+import { toHex, zeroAddress, zeroHash } from "viem";
 import { SelfHostedCircuits } from "../circuits";
 import { heldFile } from "../net/sameOrigin";
 import { placeLeaves, SnapshotUnreadable } from "../pool/trees";
+import type { PaymentLink } from "./paymentLink";
 import {
   COMMITMENT_LEAF_TAG,
   CryptoService,
@@ -28,14 +29,37 @@ export type PoolHistory = Pick<EventSnapshot, "deposits" | "transacts" | "leaves
 export type Roots = { state: bigint; keystore: bigint; approved: bigint };
 type Keys = { privateNullifyingKey: Hex; privateRevocableKey: Hex; viewingPublicKey: Hex };
 
-/** What leaves the pool: the amount and the fee together, and where the relayer must send them. */
-export type Payout = { total: bigint; params: TransactParams };
-export type Proven = { proof: TransactProof; noteData: NoteData[]; nullifier: Hex; change: PendingNote };
-export type Ready = { roots: Roots; prove(payout: Payout): Promise<Proven> };
+/** What another wallet's link asks for (paymentLink.ts). It stays in the pool, as a note only that wallet can open. */
+export type Payment = Pick<PaymentLink, "amount" | "paymentId" | "noteAddressHash" | "paymentPubKey">;
+/** What leaves the pool, and where the relayer must send it. When a link is paid, that is only the fee. */
+export type Payout = { total: bigint; params: TransactParams; pays?: Payment };
+export type Proven = {
+  proof: TransactProof;
+  noteData: NoteData[];
+  nullifier: Hex;
+  change: PendingNote;
+  /** The commitment of the note that paid the link. */
+  paid?: Hex;
+};
+export type Ready = {
+  roots: Roots;
+  /** The pool has never seen this wallet's key, so the relayer must register it in the same transaction. */
+  registers: boolean;
+  prove(payout: Payout): Promise<Proven>;
+};
 
 /** The history is older than this note, or does not hold it as we know it. */
 export class NoteMissing extends Error {
   override name = "NoteMissing";
+}
+
+/** This payment is in the pool already, exactly as asked for. A second one could never be spent. */
+export class AlreadyPaid extends Error {
+  override name = "AlreadyPaid";
+}
+/** Only a withdrawal can register a key on the way. */
+export class Unregistered extends Error {
+  override name = "Unregistered";
 }
 
 /** Finds each place in its tree once. Building the trees is slow, and a relayer's price lasts a minute. */
@@ -63,9 +87,9 @@ function recordedAt({ deposits, transacts }: PoolHistory, commitment: Hash): Hex
 }
 
 /**
- * Does everything a withdrawal needs before a price is asked for. It returns the roots, which the
- * caller must compare with the chain's, and the proof itself as a second step. One note goes in,
- * and one comes out: what stays in the pool, which can be nothing.
+ * Does everything a withdrawal or a payment needs before a price is asked for. It returns the roots,
+ * which the caller must compare with the chain's, and the proof itself as a second step. One note goes
+ * in. What stays ours comes out as another, which can hold nothing; a payment is a second one.
  */
 export async function readyWithdrawal(
   note: PendingNote,
@@ -76,10 +100,11 @@ export async function readyWithdrawal(
   const hashService = await PoseidonHashService.create();
   const crypto = new CryptoService();
   const notes = new NoteComputationService({ hashService, cryptoService: crypto });
+  const trees = new RememberingTrees({ hashService });
   const witnesses = new WitnessPreparationService({
     noteComputationService: notes,
     hashService,
-    merkleService: new RememberingTrees({ hashService }),
+    merkleService: trees,
   });
   const fields = new EvmAddressFieldConverter();
   const owner = fields.toField(note.ownerAddress);
@@ -89,6 +114,11 @@ export async function readyWithdrawal(
   const ourLeaf = BigInt(hashService.hash([COMMITMENT_LEAF_TAG, note.commitment, createdAt]));
   if (!stateLeaves.some((leaf) => BigInt(leaf) === ourLeaf)) throw new NoteMissing("The tree does not have this note");
   const keystoreLeaves = placeLeaves(history.keystoreLeaves);
+  // As Keystore.sol makes it: Poseidon(account, hash of the nullifying key, auth digest).
+  const ourKey = BigInt(
+    hashService.hash([owner, hashService.hash([keys.privateNullifyingKey]), notes.computeAuthDigest(keys.privateRevocableKey)]),
+  );
+  const registers = !keystoreLeaves.some((leaf) => BigInt(leaf) === ourKey);
   // Leaves are compared as text, and the SDK writes every one in full, leading zeros included.
   const aspLeaves = approved.map((label) => toHex(label, { size: 32 }));
 
@@ -108,12 +138,27 @@ export async function readyWithdrawal(
       isOwned: true,
     };
   };
-  const witnessFor = (change: PendingNote, total: bigint, context: Hex) =>
+  /** The note a link asked for. Its secret stays with the link's maker, so nobody here can spend it. */
+  const noteFor = ({ amount, noteAddressHash }: Payment): PendingNote => {
+    const value: Hex = `0x${amount.toString(16)}`;
+    return {
+      noteAddressHash,
+      commitment: notes.computeFullCommitment({ noteAddressHash, value, tokenId, label: note.label }),
+      value,
+      tokenId: note.tokenId,
+      label: note.label,
+      status: NoteStatus.PENDING,
+      ownerAddress: zeroAddress,
+      noteSecret: zeroHash,
+      isOwned: false,
+    };
+  };
+  const witnessFor = (change: PendingNote, total: bigint, context: Hex, paid: PendingNote[] = []) =>
     witnesses.buildTransactWitness({
       // The last two fields are the SDK's own bookkeeping. The proof does not use them.
       inputNotes: [{ ...note, createdAtBlock: createdAt, spentAtBlock: null, txHash: note.commitment }],
       changeNotes: [change],
-      recipientNotes: [],
+      recipientNotes: paid,
       ownerAddress: owner,
       privateNullifyingKey: keys.privateNullifyingKey,
       privateRevocableKey: keys.privateRevocableKey,
@@ -124,6 +169,7 @@ export async function readyWithdrawal(
       stateLeaves,
       keystoreLeaves,
       aspLeaves,
+      pendingKeystoreRegistration: registers,
     });
 
   // A trial run that withdraws everything. It finds the roots, and fills the remembered trees.
@@ -134,29 +180,45 @@ export async function readyWithdrawal(
   return {
     roots: {
       state: BigInt(trial.stateRoot),
-      keystore: BigInt(trial.keystoreRoot),
+      // With our key still to come, the proof is made for the root that follows. The chain can only confirm the one there now.
+      keystore: BigInt(registers ? await trees.computeRoot(keystoreLeaves) : trial.keystoreRoot),
       approved: BigInt(trial.associationSetRoot),
     },
-    async prove({ total, params }) {
-      const left = BigInt(note.value) - total;
-      if (total <= 0n || left < 0n) throw new RangeError("More than the note holds");
+    registers,
+    async prove({ total, params, pays }) {
+      const left = BigInt(note.value) - total - (pays?.amount ?? 0n);
+      if (total <= 0n || left < 0n || pays?.amount === 0n) throw new RangeError("More than the note holds");
+      if (pays && registers) throw new Unregistered();
+      const paid = pays && noteFor(pays);
+      if (paid && history.transacts.some(({ outputCommitments }) => outputCommitments.some((one) => BigInt(one) === BigInt(paid.commitment)))) {
+        throw new AlreadyPaid();
+      }
       const change = leftover(left);
       const { noteSecret, value, label } = change;
       const noteData = [notes.generateNoteData({ noteSecret, value, tokenId, label }, keys.viewingPublicKey)];
+      if (paid && pays) {
+        const { noteAddressHash } = paid;
+        // The hint lets the link's maker pick this note out of the pool's public list.
+        const hint = hashService.hash([pays.paymentId]);
+        noteData.push(notes.generatePaymentRequestNoteData({ noteAddressHash, value: paid.value, tokenId, label }, pays.paymentPubKey, hint));
+      }
       const context = new EvmContextHashService().computeTransactContext(params, noteData);
+      const outputs = paid ? 2 : 1;
+      const circuit = `transact_1x${String(outputs)}`;
       // Checked here, not inside the SDK, which would hide why the file was refused.
-      await Promise.all(["transact_1x1.wasm", "groth16_pkey.zkey"].map((file) => heldFile(`/circuits/transact_1x1/${file}`)));
+      await Promise.all([`${circuit}.wasm`, "groth16_pkey.zkey"].map((file) => heldFile(`/circuits/${circuit}/${file}`)));
       const proofs = new ProofService({
         // Only files the page already downloaded: a fetch now would time the withdrawal for this site.
         circuitArtifacts: new SelfHostedCircuits(heldFile),
         groth16Prover: new Groth16Prover(),
       });
-      const proof = await proofs.proveTransact(await witnessFor(change, total, context), 1, 1);
-      const [nullifier, output] = proof.publicSignals;
-      if (nullifier === undefined || output === undefined || BigInt(output) !== BigInt(change.commitment)) {
+      const proof = await proofs.proveTransact(await witnessFor(change, total, context, paid && [paid]), 1, outputs);
+      const [nullifier, ...rest] = proof.publicSignals;
+      const made = [change, ...(paid ? [paid] : [])];
+      if (nullifier === undefined || !made.every(({ commitment }, index) => BigInt(rest[index] ?? 0) === BigInt(commitment))) {
         throw new SnapshotUnreadable("The proof is not for this withdrawal");
       }
-      return { proof, noteData, nullifier: `0x${BigInt(nullifier).toString(16)}`, change };
+      return { proof, noteData, nullifier: `0x${BigInt(nullifier).toString(16)}`, change, ...(paid && { paid: paid.commitment }) };
     },
   };
 }
