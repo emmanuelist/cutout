@@ -273,3 +273,11 @@ No request made by the user is ever repeated: a deposit or relay may already hav
 **Alternatives:** A permanent address to be paid at: every payer would hold the same identifier and could compare notes. Withdrawing straight to the payee's address: simpler, already possible, but public in amount and recipient. The payer making a claimable link: the money could be claimed by whoever sees the link first.
 **Consequences:** Every visitor downloads one more circuit at page load, about 22 MB, after the others, so that paying does not ask this site for a file (D-032). 9,000 blocks is about an hour on BNB Chain, so a payee who comes back later will often need the longer look. The route without coins of one's own can be proven only on BNB Chain, with real money.
 **Evidence:** unit tests (`links`, `linkSecrets`, `paymentLink`, `withdrawals`, `Payments`), `e2e/sdk.spec.ts` (a real payment proof that only the link's maker can open), `e2e/payments.spec.ts`; the live run on Sepolia, E-028.
+
+## D-035 · Payment links are merged and live · 2026-12-24 · accepted (builder approved merging and pushing)
+
+**Context:** D-034 was built on the branch `private-payments` and proven on Sepolia from a local build (E-028).
+**Decision:** It is merged to `main`, so it is on the deployed site for everybody.
+**What the first live run found:** The tunnel dropped while a new payee was registering, and the app then had no button to go on. Registering is now offered again, or can be put away; "Check again" goes on to the second key; and through a closed tunnel the app asks to open it first (d67a4d4).
+**Consequences:** The limits listed in D-034 are on the site and in the README, and stay there. No payment has been made on BNB Chain yet.
+**Evidence:** E-029.

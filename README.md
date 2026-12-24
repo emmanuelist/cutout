@@ -110,7 +110,7 @@ address, sent by 0xbow's relayer. The depositor's address appears nowhere in the
 E-024). Before either, the wallet rebuilt the pool's two trees and accepted them only after PoolVault and
 Keystore confirmed the roots onchain (E-010). Paying another person inside the pool, taking a deposit
 back, sending and restore from the recovery phrase are proven on Ethereum's Sepolia test network, with the
-same code (E-015 to E-021, E-028).
+same code (E-015 to E-021, E-028, E-029).
 
 #### Use of the BNB stack (20%)
 
@@ -154,7 +154,8 @@ also runs on Ethereum's Sepolia test network
 One wallet has also paid another inside the pool, on Sepolia, over Nym: 0.0003 test ETH through a payment
 link, in [this transaction](https://sepolia.etherscan.io/tx/0x4e40721535fa67a6671c774dfff4b79436b224250b7f895c0979a59d148f203f) (block 12,402,613). It names neither wallet, and does not show the
 amount. The payee found it with their own keys and [withdrew part of it](https://sepolia.etherscan.io/tx/0x47bfd6e5ee9364e912430f5c52c3d87960f531f3f7df8f27ac3f5fd24a9850ee) to a new address
-(E-028). No payment between two people has been made on BNB Chain yet.
+(E-028). The same was then done again on the deployed site ([payment](https://sepolia.etherscan.io/tx/0x5d25733a4b962cc8efdc84f7ec7c5516ef519566a58db13baee3437fb2a176e0), E-029). No payment
+between two people has been made on BNB Chain yet.
 
 #### Explain what stays private, what could still leak, and how the design reduces exposure.
 
