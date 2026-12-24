@@ -1,42 +1,7 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createPublicClient, createWalletClient, http, isAddress, parseEther, type Hex } from "viem";
+import { expect, test } from "@playwright/test";
+import { isAddress, parseEther, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { sepolia } from "viem/chains";
-import { GATEWAYS, NYM_DIRECTORY } from "../src/net/gateways.ts";
-
-const PASSWORD = "a password for this test";
-
-function outsideHosts(page: Page): Set<string> {
-  const hosts = new Set<string>();
-  const own = new URL(test.info().project.use.baseURL ?? "").hostname;
-  page.context().on("request", (request) => {
-    const url = new URL(request.url());
-    if (/^(https?|wss?):$/.test(url.protocol) && url.hostname !== own) hosts.add(url.hostname);
-  });
-  return hosts;
-}
-
-async function createWallet(page: Page): Promise<string> {
-  await page.getByRole("button", { name: "Create a wallet" }).click();
-  await expect(page.getByRole("list", { name: "Recovery phrase" }).getByRole("listitem")).toHaveCount(12, { timeout: 30_000 });
-  await page.getByLabel("Choose a password for this device").fill(PASSWORD);
-  await page.getByRole("checkbox", { name: /I have written down/ }).check();
-  await page.getByRole("button", { name: "Save the wallet" }).click();
-  await expect(page.locator(".address dd")).not.toHaveCount(0, { timeout: 90_000 });
-  return page.locator(".address dd").first().innerText();
-}
-
-/** The live tests run on Sepolia, where coins are free; the wallet opens on BNB Chain. */
-async function useSepolia(page: Page) {
-  await page.getByRole("radio", { name: "Sepolia, a test network" }).check();
-  await expect(page.locator(".address dt").first()).toHaveText("Your deposit address, on Sepolia");
-}
-
-async function unlock(page: Page) {
-  await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Unlock" }).click();
-  await expect(page.locator(".address dd")).not.toHaveCount(0, { timeout: 90_000 });
-}
+import { PASSWORD, chain, createWallet, fund, helpers, nymHosts, outsideHosts, unlock, useSepolia } from "./wallet.ts";
 
 test("makes a wallet, keeps it sealed, and opens it again after a reload, sending nothing", async ({ page }) => {
   test.setTimeout(240_000);
@@ -97,35 +62,6 @@ test("every visitor downloads the wallet's code, then the proving files, whateve
 // to a fresh address, and TAKE_BACK to take out what is left.
 const approvalMinutes = Number(process.env.APPROVAL_MINUTES ?? 0);
 const funderKey = process.env.SEPOLIA_FUNDER_KEY as Hex | undefined;
-function helpers(page: Page) {
-  const shot = async (name: string) => {
-    const folder = process.env.SHOTS;
-    if (!folder) return;
-    for (const [width, height] of [[375, 812], [1440, 900]] as const) {
-      await page.setViewportSize({ width, height });
-      await page.locator("section.wallet").screenshot({ path: `${folder}/${name}-${String(width)}.png` });
-    }
-  };
-  const openTunnel = async () => {
-    await page.getByRole("button", { name: "Open the tunnel" }).click();
-    await expect(page.getByRole("heading", { name: "Tunnel open." })).toBeVisible({ timeout: 120_000 });
-  };
-  // Nym exits do stop answering. The app then closes the tunnel and says so; do what a person would.
-  const waitFor = async (target: Locator, minutes: number) => {
-    const until = Date.now() + minutes * 60_000;
-    while (!(await target.isVisible()) && Date.now() < until) {
-      const again = page.getByRole("button", { name: /^(Open it again|Open the tunnel|Try again|Read again)$/ });
-      if (await again.isVisible()) {
-        console.log(new Date().toISOString(), "opening the tunnel again:", await page.getByRole("heading", { level: 2 }).first().innerText());
-        await again.click();
-      }
-      await page.waitForTimeout(3_000);
-    }
-    await expect(target).toBeVisible();
-  };
-  return { shot, openTunnel, waitFor };
-}
-
 test("live: deposits on Sepolia through Nym and shows the chain's receipt, also after a reload", async ({ page }) => {
   test.skip(!funderKey, "set SEPOLIA_FUNDER_KEY");
   test.setTimeout(2_700_000 + approvalMinutes * 60_000);
@@ -140,14 +76,7 @@ test("live: deposits on Sepolia through Nym and shows the chain's receipt, also 
   const address = await createWallet(page);
   await useSepolia(page);
   if (!isAddress(address)) throw new Error("no address shown");
-  const account = privateKeyToAccount(funderKey ?? "0x");
-  const transport = http("https://ethereum-sepolia-rpc.publicnode.com");
-  const chain = createPublicClient({ chain: sepolia, transport });
-  const hash = await createWalletClient({ account, chain: sepolia, transport }).sendTransaction({
-    to: address,
-    value: parseEther("0.002"),
-  });
-  await chain.waitForTransactionReceipt({ hash });
+  await fund(funderKey ?? "0x", address, "0.002");
 
   await openTunnel();
   await expect(page.getByText(/^0\.002\stest ETH at block/)).toBeVisible({ timeout: 120_000 });
@@ -283,9 +212,8 @@ test("live: deposits on Sepolia through Nym and shows the chain's receipt, also 
     expect((await chain.getBalance({ address })) - balanceBefore).toBe(parseEther(amount) - fee);
   }
 
-  const allowed = [new URL(NYM_DIRECTORY).hostname, ...GATEWAYS.map((gateway) => gateway.host)];
   console.log("hosts contacted directly:", [...hosts].join(", "));
-  expect([...hosts].filter((host) => !allowed.includes(host))).toEqual([]);
+  expect([...hosts].filter((host) => !nymHosts.includes(host))).toEqual([]);
   expect(errors).toEqual([]);
 });
 
@@ -303,13 +231,7 @@ test("live: sends from the wallet's own address, then everything that is left", 
   await useSepolia(page);
   if (!isAddress(address)) throw new Error("no address shown");
   const funder = privateKeyToAccount(funderKey ?? "0x");
-  const transport = http("https://ethereum-sepolia-rpc.publicnode.com");
-  const chain = createPublicClient({ chain: sepolia, transport });
-  const funded = await createWalletClient({ account: funder, chain: sepolia, transport }).sendTransaction({
-    to: address,
-    value: parseEther("0.001"),
-  });
-  await chain.waitForTransactionReceipt({ hash: funded });
+  await fund(funderKey ?? "0x", address, "0.001");
   await openTunnel();
   await waitFor(page.getByText(/^0\.001\stest ETH at block/), 5);
 
@@ -358,9 +280,8 @@ test("live: sends from the wallet's own address, then everything that is left", 
   await page.reload();
   await unlock(page);
   await waitFor(page.getByRole("heading", { name: /^0\.0004\stest ETH was sent\.$/ }), 8);
-  const allowed = [new URL(NYM_DIRECTORY).hostname, ...GATEWAYS.map((gateway) => gateway.host)];
   console.log("hosts contacted directly:", [...hosts].join(", "));
-  expect([...hosts].filter((host) => !allowed.includes(host))).toEqual([]);
+  expect([...hosts].filter((host) => !nymHosts.includes(host))).toEqual([]);
   expect(errors).toEqual([]);
 });
 
@@ -374,11 +295,7 @@ test("live: a fresh browser finds a deposit from the recovery phrase alone, and 
   if (!isAddress(address)) throw new Error("no address shown");
   await page.getByRole("button", { name: "Show the recovery phrase" }).click();
   const words = (await page.getByRole("list", { name: "Recovery phrase" }).getByRole("listitem").allInnerTexts()).join(" ");
-  const funder = privateKeyToAccount(funderKey ?? "0x");
-  const transport = http("https://ethereum-sepolia-rpc.publicnode.com");
-  const chain = createPublicClient({ chain: sepolia, transport });
-  const funded = await createWalletClient({ account: funder, chain: sepolia, transport }).sendTransaction({ to: address, value: parseEther("0.002") });
-  await chain.waitForTransactionReceipt({ hash: funded });
+  await fund(funderKey ?? "0x", address, "0.002");
   await openTunnel();
   await waitFor(page.getByText(/^0\.002\stest ETH at block/), 5);
   const deposited = page.getByRole("heading", { name: /^0\.001\stest ETH is in the pool\.$/ });
@@ -446,9 +363,8 @@ test("live: a fresh browser finds a deposit from the recovery phrase alone, and 
   console.log("take-back tx:", returned, "gas:", settled.gasUsed);
   expect(settled.status).toBe("success");
   expect((await chain.getBalance({ address })) - before).toBe(parseEther("0.001") - settled.gasUsed * settled.effectiveGasPrice);
-  const allowed = [new URL(NYM_DIRECTORY).hostname, ...GATEWAYS.map((gateway) => gateway.host)];
   console.log("hosts contacted directly:", [...hosts].join(", "));
-  expect([...hosts].filter((host) => !allowed.includes(host))).toEqual([]);
+  expect([...hosts].filter((host) => !nymHosts.includes(host))).toEqual([]);
   expect(errors).toEqual([]);
   await context.close();
 });
@@ -500,8 +416,7 @@ test("live: on BNB Chain an empty wallet reads the chain, searches the pool and 
   await waitFor(page.getByRole("heading", { name: "Not enough BNB." }), 5);
   await shot("bsc-refused");
 
-  const allowed = [new URL(NYM_DIRECTORY).hostname, ...GATEWAYS.map((gateway) => gateway.host)];
   console.log("hosts contacted directly:", [...hosts].join(", "));
-  expect([...hosts].filter((host) => !allowed.includes(host))).toEqual([]);
+  expect([...hosts].filter((host) => !nymHosts.includes(host))).toEqual([]);
   expect(errors).toEqual([]);
 });

@@ -850,7 +850,7 @@ button:active:not(:disabled) {
   --cut: var(--tide);
 }
 
-.slip:has(> .bad:focus-visible) {
+.slip:has(> #asked-title.bad:focus-visible) {
   --cut: var(--doused);
 }
 
