@@ -116,7 +116,7 @@ function withdrawalChain(network: Network, { account }: OpenWallet, approvals: A
       const { number, timestamp } = await rpc.getBlock();
       // The free RPC answers for at most 10,000 blocks of logs. Older ones come from 0xbow's history.
       if (number - from > network.logRange) {
-        const snapshot = await history.download();
+        const snapshot = await history.newest();
         return { spends: spendsInHistory(snapshot), until: Date.parse(snapshot.generatedAt) / 1000 };
       }
       const logs = await rpc.getLogs({

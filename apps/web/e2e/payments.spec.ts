@@ -1,5 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { devices, expect, test, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from "@playwright/test";
 import { isAddress, parseEther, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { chain, createWallet, fund, helpers, nymHosts, outsideHosts, unlock, useSepolia } from "./wallet.ts";
@@ -87,16 +88,43 @@ test("a cut-off link is refused before anybody deposits for it", async ({ page }
 // request, not in CI: SEPOLIA_FUNDER_KEY is a throwaway key that holds test ETH, and PAYER is a file for
 // the payer's sealed wallet, so a run that fails goes on from the same approved deposit instead of
 // waiting for a new one. APPROVAL_MINUTES is how long to wait for 0xbow; SHOTS is a folder for screenshots.
+// PAYEE_DEVICE opens the payee's side as a phone, such as "Pixel 7": its screen, touch and browser name, not its speed.
+// SUMS is what to deposit, ask for, withdraw and give the payee for registering, such as the default below.
+// SLEEPS is how many minutes the payee's device then goes dark, right after a withdrawal was sent.
 const funderKey = process.env.SEPOLIA_FUNDER_KEY as Hex | undefined;
 const saved = process.env.PAYER ?? "";
+const payeeDevice = process.env.PAYEE_DEVICE ? devices[process.env.PAYEE_DEVICE] : {};
 const approvalMinutes = Number(process.env.APPROVAL_MINUTES ?? 180);
+const sleepMinutes = Number(process.env.SLEEPS ?? 0);
+/** In test ETH. Sepolia's fees can rise two hundredfold within hours, and smaller sums would all go to them. */
+const [deposit = "", asks = "", takes = "", registers = ""] = (process.env.SUMS ?? "0.005 0.003 0.001 0.003").split(" ");
+const SUMS = { deposit, asks, takes, registers };
+/** What the app says about one of them. */
+const saying = (before: string, sum: string, after = "") => new RegExp(`^${before}${sum.replace(".", "\\.")}\\stest ETH${after}$`);
 const seconds = (since: number) => `${String(Math.round((Date.now() - since) / 1000))} s`;
+/** The chain asked again for two minutes, because the test's own question can come too soon. */
+async function untilThere<T>(ask: () => Promise<T>, until = Date.now() + 120_000): Promise<T> {
+  return ask().catch(async (error: unknown) => {
+    if (Date.now() > until) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    return untilThere(ask, until);
+  });
+}
 const text = async (part: Locator) => (await part.innerText()).replace(/\n+/g, " | ");
 
 /** Somebody using the app: their page, and what it says when something went wrong. */
 type Person = ReturnType<typeof helpers> & { page: Page; trouble: Locator };
+/** Opens the app as somebody with a browser of their own. What it reports as an error is added to `errors`. */
+const opener = (browser: Browser, errors: string[]) => async (options: BrowserContextOptions): Promise<Person & { context: BrowserContext; hosts: Set<string> }> => {
+  const context = await browser.newContext(options);
+  const page = await context.newPage();
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`${message.text()} ${message.location().url}`);
+  });
+  return { context, page, hosts: outsideHosts(page), ...helpers(page), trouble: page.locator(".progress .bad").first() };
+};
 /** A button the app may offer next, what it should lead to, and how many minutes that may take. */
-type Way = { button: Locator; to: Locator; minutes: number; first?: () => Promise<void>; shot?: string };
+type Way = { button: Locator; to: Locator; minutes: number; first?: () => Promise<void>; then?: () => Promise<void>; shot?: string };
 
 /** Offered when a transaction was sent and has no receipt yet. The quiet button of the same name is about approval. */
 const checkAgain = ({ page }: Person) => page.locator("button:not(.quiet)", { hasText: /^Check again$/ });
@@ -106,15 +134,23 @@ const checkAgain = ({ page }: Person) => page.locator("button:not(.quiet)", { ha
  * the mixnet: the app then says what happened and what to do next, and has to offer a way to do it.
  */
 async function follow({ page, trouble, waitFor }: Person, goal: Locator, ways: readonly [Way, ...Way[]]) {
-  for (let tries = 1; tries <= 12 && !(await goal.isVisible()); tries++) {
+  for (let tries = 1; tries <= 20 && !(await goal.isVisible()); tries++) {
     await waitFor(ways.map(({ button }) => button).reduce((one, other) => one.or(other)).first(), 5);
+    // Something that was still running can have got there in the meantime.
+    if (await goal.isVisible()) break;
     for (const way of ways) {
       if (!(await way.button.isVisible())) continue;
       const name = await way.button.innerText();
       await way.first?.();
       const pressed = Date.now();
       await way.button.click();
-      await expect(way.to.or(trouble).first()).toBeVisible({ timeout: way.minutes * 60_000 });
+      await way.then?.();
+      const watch = setInterval(() => {
+        void page.locator(".progress").allInnerTexts().then((now) => {
+          console.log(`${new Date().toISOString()} "${name}", still going: ${now.join(" ").replace(/\s+/g, " ").slice(0, 160)}`);
+        }, () => undefined);
+      }, 60_000);
+      await expect(way.to.or(trouble).first()).toBeVisible({ timeout: way.minutes * 60_000 }).finally(() => { clearInterval(watch); });
       const there = await way.to.isVisible();
       console.log(`${new Date().toISOString()} "${name}", ${seconds(pressed)} later:`, await text(there ? way.to : trouble));
       if (there && way.shot) await shot(page, way.shot);
@@ -126,36 +162,50 @@ async function follow({ page, trouble, waitFor }: Person, goal: Locator, ways: r
   await expect(goal).toBeVisible();
 }
 
+/** The newest transaction on the page. A narrow screen folds it away, so this reads what is there, not what is seen. */
+async function lastHash(page: Page): Promise<Hex> {
+  const hash = /0x[0-9a-f]{64}/.exec((await page.locator(".withdrawn").last().textContent()) ?? "")?.[0];
+  if (!hash) throw new Error("the page shows no transaction");
+  return hash as Hex;
+}
+
+/** Stops the whole browser, as a phone in a pocket or a closed laptop does. No tunnel outlives that for long. */
+async function sleep(minutes: number) {
+  const browsers = -Number(execFileSync("pgrep", ["-P", String(process.pid)], { encoding: "utf8" }).split("\n")[0]);
+  process.kill(browsers, "SIGSTOP");
+  await new Promise((wake) => setTimeout(wake, minutes * 60_000));
+  process.kill(browsers, "SIGCONT");
+}
+
 test("live: one wallet pays another through a link, and the chain names neither of them nor the amount", async ({ browser }) => {
   test.skip(!funderKey || !saved, "set SEPOLIA_FUNDER_KEY and PAYER");
+  if (!payeeDevice) throw new Error("PAYEE_DEVICE is not a device Playwright knows");
   test.setTimeout((approvalMinutes + 90) * 60_000);
   const errors: string[] = [];
-  const open = async (storageState?: string): Promise<Person & { context: BrowserContext; hosts: Set<string> }> => {
-    const context = await browser.newContext(storageState ? { storageState } : {});
-    const page = await context.newPage();
-    page.on("console", (message) => {
-      if (message.type() === "error") errors.push(`${message.text()} ${message.location().url}`);
-    });
-    return { context, page, hosts: outsideHosts(page), ...helpers(page), trouble: page.locator(".progress .bad").first() };
-  };
+  const open = opener(browser, errors);
 
   const resumed = existsSync(saved);
-  const payer = await open(resumed ? saved : undefined);
+  const payer = await open(resumed ? { storageState: saved } : {});
   await payer.page.goto("/");
   if (resumed) await unlock(payer.page);
   else {
     const address = await createWallet(payer.page);
     await useSepolia(payer.page);
     if (!isAddress(address)) throw new Error("no address shown");
-    await fund(funderKey ?? "0x", address, "0.002");
+    await fund(funderKey ?? "0x", address, "0.01");
   }
   const payerAddress = await payer.page.locator(".address dd").first().innerText();
   await payer.openTunnel();
   if (!resumed) {
-    const inPool = payer.page.getByRole("heading", { name: /^0\.001\stest ETH is in the pool\.$/ });
+    const inPool = payer.page.getByRole("heading", { name: saying("", SUMS.deposit, " is in the pool\\.") });
     await follow(payer, inPool, [
       { button: checkAgain(payer), to: inPool, minutes: 7 },
-      { button: payer.page.getByRole("button", { name: "Deposit", exact: true }), to: inPool, minutes: 7 },
+      {
+        button: payer.page.getByRole("button", { name: "Deposit", exact: true }),
+        to: inPool,
+        minutes: 7,
+        first: () => payer.page.getByLabel("Amount in test ETH").fill(SUMS.deposit),
+      },
     ]);
     await payer.context.storageState({ path: saved, indexedDB: true });
     console.log(new Date().toISOString(), "deposited, and the payer's sealed wallet is kept");
@@ -165,13 +215,13 @@ test("live: one wallet pays another through a link, and the chain names neither 
   console.log(new Date().toISOString(), `approved, after ${seconds(waited)} of this run`);
 
   // Somebody else, on a device of their own, asks to be paid.
-  const payee = await open();
+  const payee = await open(payeeDevice);
   await payee.page.goto("/");
   const payeeAddress = await createWallet(payee.page);
   await useSepolia(payee.page);
   if (!isAddress(payeeAddress)) throw new Error("no address shown");
   await payee.page.getByRole("button", { name: "Make a payment link" }).click();
-  await payee.page.getByLabel(/Amount to ask for/).fill("0.0003");
+  await payee.page.getByLabel(/Amount to ask for/).fill(SUMS.asks);
   await payee.page.getByRole("button", { name: "Make the link" }).click();
   const link = await payee.page.getByLabel("Your payment link").inputValue();
 
@@ -180,7 +230,7 @@ test("live: one wallet pays another through a link, and the chain names neither 
   await payer.page.getByLabel("The payment link they sent you").fill(`Here you go: ${link} thanks!`);
   await payer.page.getByRole("button", { name: "Open the link" }).click();
   const request = payer.page.getByRole("region", { name: "Payment request" });
-  const pay = request.getByRole("button", { name: /^Pay 0\.0003\stest ETH$/ });
+  const pay = request.getByRole("button", { name: saying("Pay ", SUMS.asks) });
   const paid = request.getByRole("heading", { name: "You paid this link." });
   const review = request.getByRole("group", { name: "Check the payment" });
   await expect(pay).toBeVisible();
@@ -196,21 +246,23 @@ test("live: one wallet pays another through a link, and the chain names neither 
   await payer.context.storageState({ path: saved, indexedDB: true });
 
   // The payment itself, asked directly from this test: it names neither wallet, nor the amount.
-  const payment = /0x[0-9a-f]{64}/.exec(await payer.page.locator(".withdrawn").last().innerText())?.[0] as Hex;
+  const payment = await lastHash(payer.page);
   const publicRecord = async (hash: Hex) => {
-    const [receipt, tx] = await Promise.all([chain.getTransactionReceipt({ hash }), chain.getTransaction({ hash })]);
+    // The free server is many computers, and not all of them have a new transaction at once.
+    const receipt = await chain.waitForTransactionReceipt({ hash });
+    const tx = await untilThere(() => chain.getTransaction({ hash }));
     expect(receipt.status).toBe("success");
     return { receipt, trace: JSON.stringify([receipt.from, receipt.to, tx.value.toString(16), receipt.logs.map(({ topics, data }) => [topics, data]), tx.input]).toLowerCase() };
   };
   const { receipt, trace } = await publicRecord(payment);
   console.log("payment tx:", payment, "block:", receipt.blockNumber, "gas:", receipt.gasUsed, "sent by:", receipt.from);
   for (const secret of [payerAddress, payeeAddress]) expect(trace).not.toContain(secret.slice(2).toLowerCase());
-  expect(trace).not.toContain(parseEther("0.0003").toString(16).padStart(64, "0"));
+  expect(trace).not.toContain(parseEther(SUMS.asks).toString(16).padStart(64, "0"));
 
   // The payee finds it with nothing but their own keys.
   const looked = Date.now();
   await payee.openTunnel();
-  const arrived = payee.page.getByRole("heading", { name: /^0\.0003\stest ETH was paid to you inside the pool\.$/ });
+  const arrived = payee.page.getByRole("heading", { name: saying("", SUMS.asks, " was paid to you inside the pool\\.") });
   await payee.waitFor(arrived, 10);
   console.log(`found by the payee ${seconds(looked)} after opening the tunnel:`, await text(payee.page.locator("section.wallet")));
   await expect(payee.page.locator(".receipt").first()).toContainText(payment);
@@ -221,13 +273,23 @@ test("live: one wallet pays another through a link, and the chain names neither 
   const fresh = privateKeyToAccount(generatePrivateKey()).address;
   await payee.page.getByRole("button", { name: "Withdraw privately" }).click();
   await payee.page.getByLabel(/Send it to this address/).fill(fresh);
-  await payee.page.getByLabel(/Amount to arrive/).fill("0.0001");
+  await payee.page.getByLabel(/Amount to arrive/).fill(SUMS.takes);
   const out = payee.page.getByRole("group", { name: "Check the withdrawal" });
-  const gone = payee.page.getByRole("heading", { name: /^0\.0001\stest ETH was withdrawn privately\.$/ });
+  const gone = payee.page.getByRole("heading", { name: saying("", SUMS.takes, " was withdrawn privately\\.") });
   const registered = payee.page.getByRole("heading", { name: "This wallet is registered." });
   let funded = false;
+  let slept = sleepMinutes === 0;
+  const pocket = async () => {
+    if (slept) return;
+    slept = true;
+    await payer.context.close();
+    await expect(payee.page.getByRole("heading", { name: "Looking for it in the pool’s log…" })).toBeVisible({ timeout: 120_000 });
+    console.log(new Date().toISOString(), "the payee's device goes dark, after:", await text(payee.page.locator(".progress").first()));
+    await sleep(sleepMinutes);
+    console.log(new Date().toISOString(), "and is picked up again");
+  };
   await follow(payee, gone, [
-    { button: out.getByRole("button", { name: /^Withdraw / }), to: gone, minutes: 10 },
+    { button: out.getByRole("button", { name: /^Withdraw / }), to: gone, minutes: 10, then: pocket },
     { button: payee.page.getByRole("button", { name: "Look again" }), to: gone, minutes: 10 },
     { button: checkAgain(payee), to: registered, minutes: 7, shot: "live-registered" },
     {
@@ -239,20 +301,70 @@ test("live: one wallet pays another through a link, and the chain names neither 
       first: async () => {
         if (funded) return;
         await shot(payee.page, "live-unregistered");
-        await fund(funderKey ?? "0x", payeeAddress, "0.001");
+        await fund(funderKey ?? "0x", payeeAddress, SUMS.registers);
         funded = true;
       },
     },
     { button: payee.page.getByRole("button", { name: "See the fee" }), to: out, minutes: 20, shot: "live-withdraw-review" },
   ]);
   await shot(payee.page, "live-withdrawn");
-  const withdrawal = /0x[0-9a-f]{64}/.exec(await payee.page.locator(".withdrawn").last().innerText())?.[0] as Hex;
+  const withdrawal = await lastHash(payee.page);
   const end = await publicRecord(withdrawal);
   console.log("withdrawal tx:", withdrawal, "block:", end.receipt.blockNumber, "gas:", end.receipt.gasUsed, "to:", fresh);
-  expect(await chain.getBalance({ address: fresh })).toBe(parseEther("0.0001"));
+  await expect.poll(() => chain.getBalance({ address: fresh }), { timeout: 60_000 }).toBe(parseEther(SUMS.takes));
   for (const secret of [payerAddress, payeeAddress]) expect(end.trace).not.toContain(secret.slice(2).toLowerCase());
 
   console.log("hosts contacted directly:", [...new Set([...payer.hosts, ...payee.hosts])].join(", "));
   expect([...payer.hosts, ...payee.hosts].filter((host) => !nymHosts.includes(host))).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+// The same 12 words on two devices. OLD_COPY is a payer's file from before a payment that was then made from another
+// copy of it: neither its own records nor its copy of the pool's history have that payment.
+test("live: a device that is behind finds out that its money is spent, sends nothing, and finds what is left", async ({ browser }) => {
+  const old = process.env.OLD_COPY ?? "";
+  test.skip(!old, "set OLD_COPY");
+  test.setTimeout(60 * 60_000);
+  const errors: string[] = [];
+  const open = opener(browser, errors);
+  const payee = await open({});
+  await payee.page.goto("/");
+  await createWallet(payee.page);
+  await useSepolia(payee.page);
+  await payee.page.getByRole("button", { name: "Make a payment link" }).click();
+  await payee.page.getByLabel(/Amount to ask for/).fill("0.0001");
+  await payee.page.getByRole("button", { name: "Make the link" }).click();
+  const link = await payee.page.getByLabel("Your payment link").inputValue();
+  await payee.context.close();
+
+  const behind = await open({ storageState: old });
+  const { page } = behind;
+  await page.goto("/");
+  await unlock(page);
+  await behind.openTunnel();
+  const still = page.getByRole("heading", { name: / is in the pool\.$/ });
+  await behind.waitFor(still, 5);
+  console.log("this device still says:", (await still.innerText()).replace(/\n+/g, " "));
+  await behind.waitFor(page.getByRole("heading", { name: "Approved by 0xbow." }).first(), 15);
+  await page.getByRole("button", { name: "Pay someone privately" }).click();
+  await page.getByLabel("The payment link they sent you").fill(link);
+  await page.getByRole("button", { name: "Open the link" }).click();
+  const cannot = page.getByRole("heading", { name: "This payment cannot happen." });
+  // Only a request the relayer reads can be refused, and only the last step before sending hands it one.
+  const sending = page.getByRole("group", { name: "Check the payment" });
+  await follow(behind, cannot, [{ button: page.getByRole("button", { name: /^Pay 0\.0001/ }), to: cannot.or(sending), minutes: 20 }]);
+  await expect(sending).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "This deposit is spent." })).toBeVisible();
+  await shot(page, "live-behind");
+
+  const searched = page.getByText(/found with this phrase|Nothing in the pool for this phrase/).first();
+  await page.getByRole("button", { name: "Find money from this phrase" }).click();
+  // The page still says why the payment stopped, so that is no sign of new trouble: only the result is.
+  await expect(searched.or(page.getByRole("heading", { name: "The search did not finish." })).first()).toBeVisible({ timeout: 25 * 60_000 });
+  await expect(searched).toBeVisible();
+  await behind.waitFor(page.getByRole("heading", { name: "This deposit is spent." }), 1);
+  console.log("after the search:", (await page.locator(".receipt h3").allInnerTexts()).join(" | ").replace(/\n+/g, " "));
+  await shot(page, "live-behind-found");
+  expect([...behind.hosts].filter((host) => !nymHosts.includes(host))).toEqual([]);
   expect(errors).toEqual([]);
 });

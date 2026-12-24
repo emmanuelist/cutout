@@ -26,7 +26,8 @@ docs/               STATE, PLAN, DECISIONS, EVIDENCE, CONTEXT (see the protocol 
 internal/           local working notes and raw spike output: gitignored, never committed
 ```
 
-Run everything from the root, one command per job: `pnpm dev`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`.
+Run everything from the root, one command per job: `pnpm dev`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`,
+`pnpm rehearse` (a private payment on a private copy of BNB Chain; about 4 minutes, spends nothing).
 
 ## Pinned versions
 
@@ -47,6 +48,7 @@ Looked up on 2026-12-20, never from memory. Re-check before any upgrade.
 | @playwright/test | 1.66.1 | — |
 | ESLint / typescript-eslint | 10.17.0 / 8.76.0 | — |
 | esbuild (spikes only) | 0.28.2 | — |
+| Foundry's `anvil` (`pnpm rehearse` only) | 1.8.3 | installed on the computer, not by pnpm |
 
 ```bash
 curl -s https://endoflife.date/api/nodejs.json | jq -r '[.[] | select(.lts != false)][0].latest'
@@ -132,7 +134,7 @@ These are what make the claim true. Breaking one breaks the product.
 
 `pnpm lint --max-warnings=0` · `pnpm typecheck` · `pnpm test` · `pnpm build`, plus the CSP enforcement
 test (Playwright, enforce mode) once the app makes network calls. All green before any phase closes;
-CI runs the same commands on every push.
+CI runs the same commands on every push. After a change to code that moves money, also `pnpm rehearse`.
 
 ## License
 

@@ -55,6 +55,8 @@ export type Network = {
   /** Free coins, worth nothing. */
   testnet: boolean;
   rpc: string;
+  /** A server that keeps events of every age, for a pool whose history 0xbow's service cuts short (D-040). */
+  logsRpc?: string;
   aspUrl: string;
   deployment: Deployment;
   relayer: Relayer;
@@ -74,6 +76,7 @@ export const SEPOLIA: Network = {
   coins: [{ name: "test ETH", tokenId: NATIVE, firstAmount: "0.001", example: "0.0005" }],
   testnet: true,
   rpc: "https://ethereum-sepolia-rpc.publicnode.com",
+  logsRpc: "https://rpc.sepolia.ethpandaops.io",
   aspUrl: "https://api-dev.0xbow.io",
   deployment: {
     entrypointAddress: "0x3191ED61Bc961667f368600caf147F08CffA2559",

@@ -294,3 +294,56 @@ No request made by the user is ever repeated: a deposit or relay may already hav
 **Privacy:** The new question names the wallet's own public transaction, as the question for its receipt always did, through Nym. Nothing private is asked about (D-022).
 **Rejected:** a paid archive server (another party that sees the requests, and its key would sit in a public page); the pool's logs for the old block (the same servers refuse logs that old).
 **Evidence:** E-030.
+
+## D-037 · USDT beside BNB, held in the pool as shares of the pool's own vault · 2026-12-24 · accepted (builder approved building it on a branch; merging and real money are not decided)
+
+**Context:** Cutout took only BNB, and an amount one person owes another is easier to agree on in dollars. The pool on BNB Chain takes no USDT itself: deposits of it are switched off. It takes ppUSDT, shares in 0xbow's vault, which lends the USDT on Aave. Of the 245 deposits in 0xbow's public history on 2026-12-24, 106 were ppUSDT and 125 were BNB.
+**Decision:**
+1. **BNB Chain has two coins in the app, BNB and USDT.** Sepolia keeps one, because its deployment has no such vault. New payment links on BNB Chain start on USDT; an opened link chooses its own coin; the user can change either.
+2. **People read USDT, the pool counts shares.** What somebody types or asks for is shown exactly. A figure worked out from the rate is rounded to four decimals. The number of shares, what one is worth and when that was read are under Proof. No interest rate is shown, because it changes.
+3. **A deposit is one exact allowance and one call to the pool's router.** The app works out the shares itself and keeps back 1 part in 100,000 of the amount. The SDK's own sizing reads the price twice and gives up when a second passes in between, which over the mixnet it nearly always does (docs/CONTEXT.md).
+4. **A link carries its coin.** Links made before this open as before, in the network's own coin. A payer needs money in that coin, and the app says so.
+5. **A withdrawal turns the shares back into USDT on the way out,** through the same router, with a least amount: if less would arrive than the app showed, the whole transaction is undone.
+6. **A deposit taken back comes out as shares,** because the pool returns what it holds. One more step turns them into USDT, up to two transactions. The app offers it until it is done, also on a device that knows only the 12 words.
+7. **On BNB Chain, registering a new payee is a step of its own, for every coin.** 0xbow's relayer sends it and takes its fee from the money received. This replaces point 5 and the third known limit of D-034: a first withdrawal no longer shows the wallet's own address beside the address it pays. The price is one more fee, and time between the two steps is still needed, because they can be matched by when they happen. The relayer also has no combined step for the router.
+8. **The rate is read together with everything else the app reads,** through Nym, whichever coin is about to move, so that the question does not say which.
+**Known limits,** to be stated wherever the feature is claimed:
+- USDT in the pool is lent on Aave. It is only as safe as 0xbow's vault and Aave, besides the pool. The app says so where the coin is chosen.
+- What a share is worth comes from the RPC. A dishonest one could make a payment larger than the payer meant. A withdrawal is protected by point 5.
+- The chain shows the coin of every payment and withdrawal, because the relayer's fee is paid out in it (`asset` in the pool's `Transacted` event). So USDT hides only among the pool's other USDT, and BNB among its BNB: 106 deposits and 133 private spends in USDT up to 2026-12-24, beside 125 and 178 in BNB.
+- A deposit is as public in USDT as in BNB.
+- Network fees of a deposit and a take-back are paid in BNB. Being paid and withdrawing privately need none.
+**Alternatives:** FDUSD and U, which the pool holds as they are: 11 deposits and 1 in the whole history, so little to hide among. The SDK's own yield session from start to finish: it fails as in point 3, and it would send and save transactions itself (D-018). Registering inside the first withdrawal, as before, for BNB only: two different flows, and the one with less privacy.
+**Consequences:** The pool's least deposit is 10 ppUSDT, which the app rounds up to 10.07 USDT today. In the rehearsal a private payment cost 2.3 cents, and registering and withdrawing cost the payee 3.3 cents each. The full flow in USDT can be proven on the real chain only with real money.
+**Evidence:** E-031; unit tests (`coins`, `rates`, `money`, `deposits`, `withdrawals`, `links`, `recovery`, `networkDeposits`, `networkWithdrawals`, `Payments`, `WalletPanel`); `pnpm rehearse`.
+
+## D-038 · Money that another device has spent is found out on this device, and never offered again · 2026-12-24 · accepted
+
+**Context:** The same 12 words can be open on two devices, and each keeps its own records. When one had spent a deposit, the other still showed it as "in the pool". It made a proof, the relayer refused it (`PoolVault_NullifierAlreadySpent`), and the app said "Your money is still in the pool. Try again in a minute", which was false, and trying again could never work. Found in a live test on Sepolia with an old copy of a test wallet.
+**Decision:**
+1. **The pool's history decides, not this device's records.** Before a price is asked for, the app looks for the note's own nullifier, and for a take-back of it, in the history it has to download anyway. Only this wallet's keys give that number, so nobody else's entry can match, and nobody is asked about it (D-022).
+2. **After an attempt that failed, the copy of the history on this device is too old to trust.** The next try uses one made after the attempt.
+3. **The search with the 12 words also remembers which of this wallet's notes are gone.** Such a deposit is shown as spent and is not counted, and what was left of it appears on its own.
+4. The words for a refusal no longer say where the money is, because the app does not know it at that moment.
+**Rejected:** showing the relayer's own error text. It is another party's claim about our money, and the pool's record answers the same question.
+**Consequences:** One more download of the history after a refusal: about 1 MB on BNB Chain, 5 MB on Sepolia. A second device still shows old figures until a withdrawal, a payment or a search is tried there.
+**Evidence:** unit tests (`withdraw`, `withdrawals`, `recovery`, `networkHistory`, `WalletPanel`, `Payments`); E-033.
+
+## D-039 · The screen stays on while the wallet is at work · 2026-12-24 · accepted
+
+**Context:** The app asks people to keep the page open for work that can take minutes, but a phone switches its own screen off after a minute or so, and a page behind a dark screen stops, tunnel included. A live test showed what that does: a laptop went to sleep 12 s after a withdrawal had reached Sepolia. The money arrived, and the page never said so (E-032).
+**Decision:** While something the user asked for is running (a deposit, a payment, a withdrawal, a take-back, a search), and while the tunnel opens, the page asks the browser to keep the screen on. It lets go as soon as that ends, and asks again when the page comes back into view.
+**Rejected:** Keeping the screen on for as long as the tunnel is open, or while waiting for 0xbow's approval: that takes up to half an hour, needs nobody to watch, and would empty a phone's battery.
+**Known limits:** Somebody can still lock the phone or switch to another app. A browser can refuse, for example when the battery is low; then nothing else changes.
+**Evidence:** `src/awake.test.tsx`, `WalletPanel.test.tsx`, `TunnelPanel.test.tsx`; in Chromium, under the app's own policy, the lock was held while the tunnel opened and released when it failed.
+
+## D-040 · What 0xbow's service leaves out of the pool's history is read from the chain · 2026-12-24 · accepted
+
+**Context:** 0xbow's service sends the pool's history as one file. At 21:00 UTC on 2026-12-24 the Sepolia pool passed 5,000 leaves, and from then on the file ended there, with `hasMore: true`, and no way to ask for the rest that we could find (the SDK has none, and `since`, `fromBlock`, `page`, `offset` and `cursor` changed nothing). Without the newest leaves nobody could prove anything about a new deposit or payment on Sepolia. A live payment check ran into it minutes later: the payee's withdrawal was refused five times with "The pool's history was not confirmed." and nothing was sent. The live site had the same fault.
+**Decision:**
+1. When the service says there is more, the app reads the events of the pool and the key registry after the last block it did send, from the chain, and adds the same rows 0xbow would have published. The roots are still computed here and accepted only if the contracts know them (D-016).
+2. On Sepolia those events come from `rpc.sepolia.ethpandaops.io`, through Nym like everything else. The other free servers keep only about the last 10,000 blocks, a day and a half, so a new visitor could not get them there.
+3. The part the service sent is kept on the device and not downloaded again: after the first time, only the events since are read. The question always starts at the same block, the same for everybody, so it does not say when this device last looked.
+**Rejected:** Asking only for what is new since this device's last visit: smaller, but the starting block would mark the device. Waiting for 0xbow to fix it: Sepolia is where anybody can try the wallet for free.
+**Known limits:** The events grow with time, by roughly 0.15 MB a day at the present pace. The BNB Chain pool had 1,118 leaves that day; should it pass 5,000, the app does the same there, but only while the cut is less than about an hour old, because no free server we know keeps older BNB Chain events.
+**Evidence:** `poolChanges.test.ts` (0xbow's own rows for 44 blocks, made again from the chain's events), `networkHistory.test.ts`, `takeBack.test.ts`; on both real chains, not over Nym, the rebuilt roots were the ones the contracts know; E-032.

@@ -1,36 +1,21 @@
 import { downloadClient } from "../net/downloads";
 import { tunnel } from "../net/tunnel";
-import { HttpASPDataProvider, type HTTPRequestOptions, type IHTTPClient } from "../sdk";
+import { HttpASPDataProvider } from "../sdk";
 import { protocolKeysOf, type OpenWallet } from "./keys";
 import { downloadPages, plan, type Page, type Range } from "./notePages";
 import { linkSecrets } from "./linkSecrets";
 import { Recovery, type History, type Search } from "./recovery";
 import { latestHistory } from "./networkHistory";
 import type { Network } from "./networks";
+import { Watching } from "./watching";
 
 // One part of the note list, about 130 KB, over a slow mixnet line.
 const PART_TIMEOUT_MS = 120_000;
 
 const client = downloadClient(PART_TIMEOUT_MS);
 
-/** Keeps the service's `hasMore`, which the SDK's answer leaves out, so a cut-short part is seen. */
-class Watching implements IHTTPClient {
-  hasMore = false;
-  async get<T>(url: string, options?: HTTPRequestOptions): Promise<T> {
-    const answer = await client.get<T>(url, options);
-    this.hasMore = (answer as { hasMore?: unknown } | null)?.hasMore === true;
-    return answer;
-  }
-  post<T>(url: string, body: unknown, options?: HTTPRequestOptions): Promise<T> {
-    return client.post<T>(url, body, options);
-  }
-  getBinary(url: string, options?: HTTPRequestOptions): Promise<Uint8Array> {
-    return client.getBinary(url, options);
-  }
-}
-
 async function part(network: Network, { from, to }: Range): Promise<Page> {
-  const watching = new Watching();
+  const watching = new Watching(client);
   const asp = new HttpASPDataProvider({
     aspUrl: network.aspUrl,
     chainId: network.id,

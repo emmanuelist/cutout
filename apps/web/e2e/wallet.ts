@@ -39,6 +39,9 @@ export async function unlock(page: Page) {
   await expect(page.locator(".address dd")).not.toHaveCount(0, { timeout: 90_000 });
 }
 
+/** How long a person would watch checks fail before doing what the app advises. */
+const HALF_SILENT_MS = 90_000;
+
 export function helpers(page: Page) {
   const shot = async (name: string) => {
     const folder = process.env.SHOTS;
@@ -55,7 +58,16 @@ export function helpers(page: Page) {
   // Nym exits do stop answering. The app then closes the tunnel and says so; do what a person would.
   const waitFor = async (target: Locator, minutes: number) => {
     const until = Date.now() + minutes * 60_000;
+    let failingSince: number | undefined;
     while (!(await target.isVisible()) && Date.now() < until) {
+      // An exit can also go half silent: open, but passing little on. The app says to close it and open it again.
+      if (await page.getByText("close the tunnel and open it again").first().isVisible()) failingSince ??= Date.now();
+      const close = page.getByRole("button", { name: "Close the tunnel" });
+      if (failingSince !== undefined && Date.now() - failingSince > HALF_SILENT_MS && (await close.isVisible())) {
+        console.log(new Date().toISOString(), "closing a tunnel that passes little on");
+        await close.click();
+        failingSince = undefined;
+      }
       const again = page.getByRole("button", { name: /^(Open it again|Open the tunnel|Try again|Read again)$/ });
       if (await again.isVisible()) {
         console.log(new Date().toISOString(), "opening the tunnel again:", await page.getByRole("heading", { level: 2 }).first().innerText());

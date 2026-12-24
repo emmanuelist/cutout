@@ -10,6 +10,7 @@ beforeAll(async () => {
 function ready(change: Partial<KeyList>) {
   const list = {
     saved: vi.fn<KeyList["saved"]>(change.saved ?? (() => Promise.resolve(undefined))),
+    refreshed: vi.fn<KeyList["refreshed"]>(change.refreshed ?? (() => Promise.resolve(undefined))),
     download: vi.fn<KeyList["download"]>(change.download ?? (() => Promise.resolve(example.rows))),
     isKnownRoot: vi.fn<KeyList["isKnownRoot"]>(change.isKnownRoot ?? (() => Promise.resolve(true))),
   };
@@ -23,6 +24,15 @@ describe("the key list behind taking a deposit back", () => {
     expect(await result).toBeTypeOf("function");
     expect(list.isKnownRoot).toHaveBeenCalledOnce();
     expect(list.download).not.toHaveBeenCalled();
+  });
+
+  it("brings the saved copy up to now, where that can be done, before downloading it all", async () => {
+    const { list, result } = ready({ saved: () => Promise.resolve(example.rows.slice(0, 2)), refreshed: () => Promise.resolve(example.rows) });
+    expect(await result).toBeTypeOf("function");
+    expect(list.download).not.toHaveBeenCalled();
+    const broken = ready({ refreshed: () => Promise.reject(new Error("no answer")) });
+    expect(await broken.result).toBeTypeOf("function");
+    expect(broken.list.download).toHaveBeenCalledOnce();
   });
 
   it("downloads it when the saved copy is missing, unreadable, older than our key or no longer known", async () => {

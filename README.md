@@ -112,11 +112,18 @@ Keystore confirmed the roots onchain (E-010). Paying another person inside the p
 back, sending and restore from the recovery phrase are proven on Ethereum's Sepolia test network, with the
 same code (E-015 to E-021, E-028, E-029).
 
+On BNB Chain the wallet also takes USDT (D-037). That whole flow, a deposit, a private payment, a
+withdrawal and the rest taken back, has been rehearsed with the app's own wallet code against the real
+contracts on a private copy of BNB Chain, not yet with real money
+([USDT](docs/evidence/E-031-rehearsal-usdt.json), [BNB](docs/evidence/E-031-rehearsal-bnb.json), E-031).
+`pnpm rehearse` runs it again.
+
 #### Use of the BNB stack (20%)
 
 BNB Chain is the default network: Privacy Pools v2's production deployment on chain 56, read through
-BNB Chain's RPC, and 0xbow's BNB Chain relayer ([`networks.ts`](apps/web/src/wallet/networks.ts)). Each
-address was checked onchain against the deployment's own records ([docs/CONTEXT.md](docs/CONTEXT.md)).
+BNB Chain's RPC, and 0xbow's BNB Chain relayer ([`networks.ts`](apps/web/src/wallet/networks.ts)). USDT
+goes into the pool through its own router, as shares of a vault that lends it on Aave. Each address was
+checked onchain against the deployment's own records ([docs/CONTEXT.md](docs/CONTEXT.md)).
 
 ### Privacy Pools — Private Payments, Swaps, and Yield
 
@@ -128,6 +135,9 @@ from `0xbow-io/privacy-pools-v2-monorepo` at `c06c4b9` (CI checks the source tre
 
 - A pool session is built with the SDK's own hooks for HTTP, RPC and approval data, so every one of its
   requests goes over Nym ([`networkDeposits.ts`](apps/web/src/wallet/networkDeposits.ts)).
+- A deposit in USDT is the SDK's yield deposit: the money earns interest on Aave while it is in the pool.
+  A private withdrawal turns it back into USDT on the way out, and is undone if less would arrive than the
+  app showed.
 - Before a withdrawal is sent, the relayer's quote is checked with the SDK's fee and payout checks
   ([`networkWithdrawals.ts`](apps/web/src/wallet/networkWithdrawals.ts)).
 - Paying another person takes a link. The payee makes it, the payer opens it and pays from an approved
@@ -155,7 +165,7 @@ One wallet has also paid another inside the pool, on Sepolia, over Nym: 0.0003 t
 link, in [this transaction](https://sepolia.etherscan.io/tx/0x4e40721535fa67a6671c774dfff4b79436b224250b7f895c0979a59d148f203f) (block 12,402,613). It names neither wallet, and does not show the
 amount. The payee found it with their own keys and [withdrew part of it](https://sepolia.etherscan.io/tx/0x47bfd6e5ee9364e912430f5c52c3d87960f531f3f7df8f27ac3f5fd24a9850ee) to a new address
 (E-028). The same was then done again on the deployed site ([payment](https://sepolia.etherscan.io/tx/0x5d25733a4b962cc8efdc84f7ec7c5516ef519566a58db13baee3437fb2a176e0), E-029). No payment
-between two people has been made on BNB Chain yet.
+between two people has been made with real money on BNB Chain yet.
 
 #### Explain what stays private, what could still leak, and how the design reduces exposure.
 
@@ -182,10 +192,15 @@ encrypted with your password (D-018).
 - **Whoever you pay may recognise your deposit.** A payment inside the pool carries the approval of
   the deposit it came from, so the person paid may be able to tell which one that was. Taking money
   out in public, on either side, can tie the payment to the deposit for everyone.
-- **Being paid into a new wallet.** On BNB Chain, the first withdrawal of a wallet the pool has not
-  seen also registers it, and shows the wallet's own address beside the one you withdraw to. The app
-  says so before it is sent. On Sepolia the wallet has to register itself first, which costs a
-  little test ETH.
+- **The coin you use.** The chain shows the coin of every deposit, payment and withdrawal. So USDT hides
+  only among the pool's other USDT, and BNB only among its BNB.
+- **Being paid into a new wallet.** Only a wallet the pool knows can withdraw or pay. On BNB Chain, 0xbow's
+  relayer registers a new one for a small fee, in a transaction of its own that shows the wallet's address.
+  The address you withdraw to is not in it, but if one follows the other at once, they can be matched, so
+  leave some time in between. On Sepolia the wallet has to register itself, which costs a little test ETH.
+- **USDT in the pool is lent out.** The pool holds it as shares of 0xbow's vault, which lends it on Aave.
+  It earns a little interest, and it is only as safe as those contracts. What a share is worth comes from
+  BNB Chain's RPC, so a dishonest server could make a payment larger than you meant.
 - **The first hops see your IP.** This site, Nym's directory and the entry gateway see it, but none of
   them sees a wallet request.
 - **Your connection's rhythm, by default.** Without constant cover traffic, which is off unless you turn it on, someone watching your own internet line can tell when you send a request, though not what or where. Turning it on needs about 98 KB/s of upload.
@@ -199,8 +214,8 @@ encrypted with your password (D-018).
   you open the tunnel again.
 - **The network layer only.** Cutout uses Privacy Pools' circuits as published and does not change the
   proof system.
-- **Not audited.** One real deposit and withdrawal on BNB Chain, of 0.02 BNB; the rest is proven with test
-  money on Sepolia.
+- **Not audited.** One real deposit and withdrawal on BNB Chain, of 0.02 BNB. The rest is proven with test
+  money on Sepolia, and USDT only on a private copy of BNB Chain.
 
 ## Contracts
 
@@ -213,6 +228,9 @@ Cutout deploys no contracts. It uses 0xbow's Privacy Pools v2 deployments:
 | Keystore | `0x6E463391c79b7e1A88eF26E0B023f9A6C9938a71` |
 | ASPRegistry | `0x259C0BEa1d783c202509BD3b2688d23b8AEf58B0` |
 | PrivacyPoolRelay | `0x01a8Fa4dbb60187aD8d3c3d08E7Fb8C14198A461` |
+| ppUSDT, the vault shares the pool holds for USDT | `0x6C17bE9c864254CA4b2d36223f31AdE94B4d64c2` |
+| Router, USDT into and out of the pool | `0x9929Ad2Edc2E0B5D59C3f5b2910812D0c8b84E16` |
+| Zap, ppUSDT back into USDT after a deposit is taken back | `0xc0FBB5D5936a6f089C1B30Ff0Fd0BEAd27b9F766` |
 
 | Sepolia (11155111) | Address |
 |---|---|
@@ -244,6 +262,11 @@ pnpm test:e2e       # Playwright, the policy enforced; installs: pnpm --filter @
 
 The live tests use the real Nym network and run only on request, for example
 `NYM_LIVE=light pnpm test:e2e` (see [`apps/web/e2e/`](apps/web/e2e/)).
+
+`pnpm rehearse` runs a private payment from start to finish on a private copy of BNB Chain, once in USDT
+and once in BNB, in about four minutes. It needs `anvil` from [Foundry](https://getfoundry.sh). It uses
+new wallets and spends nothing; it asks BNB Chain's RPC and 0xbow's services directly, not over Nym
+([`apps/web/fork/`](apps/web/fork/)).
 
 ## Layout
 

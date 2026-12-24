@@ -38,6 +38,7 @@ import { coinOf, leastDeposit } from "./coins";
 import { Deposits, FeeRose, ListUnconfirmed, ProofFailed, Refused, type Call, type DepositChain, type Journal, type Limit, type Receipt, type SendOffer, type SentTransaction, type TokenFacts } from "./deposits";
 import { protocolKeysOf, type OpenWallet } from "./keys";
 import { historyOf, keyListOf, latestHistory } from "./networkHistory";
+import { poolEvents } from "./poolChanges";
 import { KeysUnconfirmed, readyTakeBack } from "./takeBack";
 import { clientOf } from "./networkClients";
 import { readRates } from "./networkRates";
@@ -48,12 +49,6 @@ export const PROOF_TIMEOUT_MS = 120_000;
 
 const assets = parseAbi([
   "function assets(address asset) view returns (bool enabled, uint256 minimum, uint256 vettingFeeBps, uint256 maxRelayFee)",
-]);
-
-// As in the pool's IPoolVault.sol. The SDK has them but does not export them.
-export const poolEvents = parseAbi([
-  "event Deposited(uint256 outputCommitment, address indexed asset, uint256 depositedValue, address indexed caller)",
-  "event Ragequit(address indexed ragequitter, address indexed asset, uint256 value, uint256 commitment, uint256 nullifierHash, uint256 label)",
 ]);
 
 // As in 0xbow's IPPRouter.sol.
@@ -171,7 +166,7 @@ function chainOn(network: Network, { account, address }: OpenWallet, rates: Rate
     },
     async poolRecord(hash, block) {
       const recent = await latestHistory(network);
-      return recordIn(BigInt(recent.snapshotBlockNumber) < block ? await historyOf(network).download() : recent, hash, block);
+      return recordIn(BigInt(recent.snapshotBlockNumber) < block ? await historyOf(network).newest() : recent, hash, block);
     },
     settledNonce: () => client.getTransactionCount({ address, blockTag: "latest" }),
     async prepareKeys() {

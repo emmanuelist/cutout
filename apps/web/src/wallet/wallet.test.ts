@@ -5,7 +5,8 @@ import { newPhrase } from "./phrase";
 import { NATIVE, SEPOLIA } from "./networks";
 
 const SEPOLIA_DEPLOYMENT = SEPOLIA.deployment;
-import { asRefusal, poolEvents as abi, readReceipt } from "./networkDeposits";
+import { asRefusal, readReceipt } from "./networkDeposits";
+import { poolEvents as abi } from "./poolChanges";
 import { Wallet } from "./wallet";
 
 // A well-known public test phrase and its first address, from the Hardhat and Foundry docs.

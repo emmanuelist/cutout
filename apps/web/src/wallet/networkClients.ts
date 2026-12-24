@@ -17,3 +17,9 @@ const sepoliaClient = createPublicClient({
  * 0 and the price is the tip alone, about 0.05 gwei (2026-12-21).
  */
 export const clientOf = (network: Network): PublicClient => (network.key === "bsc" ? bscClient : sepoliaClient);
+
+// No batching here: each part of the pool's history is large enough to travel alone.
+const sepoliaLogs = createPublicClient({ chain: sepolia, transport: http(SEPOLIA.logsRpc, { fetchFn: routedFetch, timeout: DEFAULT_TIMEOUT_MS, retryCount: 0 }) });
+
+/** Where old events are read. The usual free servers keep about the last 10,000 blocks of them. */
+export const logsOf = (network: Network): PublicClient => (network.logsRpc ? sepoliaLogs : clientOf(network));

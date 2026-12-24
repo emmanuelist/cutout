@@ -76,7 +76,8 @@ export function ApprovalStatus({ hash, approvals, open, wasPaid, onCheck }: Prop
 }
 
 const FAILURES: Record<ApprovalFailure, string> = {
-  unreachable: "The latest check did not finish: 0xbow or {chain} did not answer through the tunnel.",
+  unreachable:
+    "The latest check did not finish: 0xbow or {chain} did not answer through the tunnel. If that keeps happening, close the tunnel and open it again.",
   refused:
     "The latest list does not match the one {chain} knows, so Cutout did not use it. It may have changed during the download.",
 };

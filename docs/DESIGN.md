@@ -44,6 +44,7 @@ values. All are SIL OFL 1.1 and self-hosted.
 - The scene has a text equivalent in HTML. The whole flow works by keyboard with visible focus.
 - Continuous motion can be paused. Under `prefers-reduced-motion` the scene is a still frame.
 - Lines never cross a label. Every value says where and when it was read.
+- Whatever says "Keep this page open" also keeps the screen on, until it is done (D-039).
 
 ## Components
 
@@ -94,6 +95,27 @@ private side. Corners are 0.375rem: it is cut paper, not a card.
 - Opening a link puts focus on its title and turns the edge full tide. A damaged or expired link takes a
   doused edge, always with words.
 
+**The coin (D-037).** On BNB Chain a second pair of choices sits under the network, drawn the same way: BNB or
+USDT. Nothing else on the step is doubled; its words, its amount and its button follow the coin. An opened link
+chooses its own coin, and the user can still change it. A link being made starts on USDT.
+
+- Under USDT one sentence says that the pool lends it on Aave, that it is only as safe as those contracts, and
+  that network fees are paid in BNB.
+- The pool counts USDT in shares, and nobody has to think in them. What was typed or asked for shows exactly. A
+  figure worked out from the rate shows four decimals, or two digits when it is under a thousandth. "All of it"
+  shows the least that can arrive. The shares, what one is worth and when that was read are rows under Proof.
+- **Registering first.** A payee the pool does not know gets a review of its own before the withdrawal: the
+  address that is shown, the fee, what stays. It never names where the money goes next. Afterwards one sentence
+  says that waiting makes the two steps harder to connect.
+- **The last step of a take-back.** USDT comes out as shares, so the receipt says it is still in shares and
+  Received leads with "Turn it into USDT". Both go once it is done.
+
+**Money that is already spent (D-038).** The pool's record outranks this device's. When it shows a deposit as
+spent and this device did not do that, the card says "This deposit is spent." and offers nothing for it. If this
+comes out while withdrawing or paying, the card stays in place, the message says that it cannot happen, and the
+search with the 12 words is the step's one highlighted button. A search shows its progress in the step, wherever
+it was started from.
+
 **The ledger.** Flat groups, each under a 1px rule line with a smaller Truculenta h3, quieter than the slab:
 
 - **Your connection:** the tunnel's facts when open; one sentence for closed, opening or down, in doused when down.
@@ -110,10 +132,14 @@ private side. Corners are 0.375rem: it is cut paper, not a card.
 - One primary (filled, white) button per step, at the slab. Opening a second form there makes the first
   one's button quiet, and a problem that must be solved first hides the form it interrupts. Buttons in the
   ledger are always quiet (glass face, hand border, 44 px), whatever they are elsewhere.
+- On Fund the primary is "Read again", until something comes before it: an open form, the copy button of a link
+  that waits to be paid, or the "Switch to" button of a payment request for the other network.
+- The private ways out come first: withdraw, then pay somebody. The take-back, which everybody can see, is last.
 - What is happening now is news inside the slab: progress headings are Atkinson 700 at 1.0625rem, never a
   second Truculenta title.
 - An amount breaks between its number and its unit, never inside either (`.facts dd.amount`); other recorded
-  values may break anywhere.
+  values may break anywhere. Where a receipt's facts sit beside each other, they wrap, and a hash gets a line of
+  its own.
 - Tide on the route and the slab means the private side only; a public step never wears it.
 
 ### The site around the app (D-030)

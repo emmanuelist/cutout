@@ -123,9 +123,10 @@ test("without JavaScript the page still states the claim, answers the judging li
   await expect(page.locator("footer code")).toHaveText(/^([0-9a-f]{7}|unknown)$/);
   // Every outbound host, with its route, readable as text.
   const flows = page.locator("table.flows tbody tr");
-  await expect(flows).toHaveCount(7);
+  await expect(flows).toHaveCount(8);
   await expect(flows.filter({ hasText: "validator.nymtech.net" })).toContainText("Direct");
   await expect(flows.filter({ hasText: "api-v2.0xbow.io" })).toContainText("Nym mixnet");
+  await expect(flows.filter({ hasText: "rpc.sepolia.ethpandaops.io" })).toContainText("Nym mixnet");
   // No link into the page points at something only JavaScript creates.
   for (const href of await page.locator('a[href^="#"]').evaluateAll((links) => links.map((a) => a.getAttribute("href"))))
     await expect(page.locator(href ?? "#missing")).toHaveCount(1);

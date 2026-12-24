@@ -23,6 +23,8 @@ type KeyRows = EventSnapshot["keystoreLeaves"];
 export type KeyList = {
   /** The copy kept on this device, if there is one. */
   saved(): Promise<KeyRows | undefined>;
+  /** That copy brought up to now, where it can be done without downloading it all. */
+  refreshed(): Promise<KeyRows | undefined>;
   download(): Promise<KeyRows>;
   /** Asks the key registry itself whether it knows this root. */
   isKnownRoot(root: bigint): Promise<boolean>;
@@ -70,7 +72,7 @@ export async function readyTakeBack(
     }
   };
 
-  for (const source of [() => list.saved().catch(() => undefined), () => list.download()]) {
+  for (const source of [() => list.saved().catch(() => undefined), () => list.refreshed().catch(() => undefined), () => list.download()]) {
     const rows = await source();
     const witness = rows && (await witnessFrom(rows));
     if (!witness || !(await list.isKnownRoot(BigInt(witness.keystoreRoot)))) continue;

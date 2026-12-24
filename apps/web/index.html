@@ -143,8 +143,9 @@
             <tbody>
               <tr><th scope="row"><code>bsc-rpc.publicnode.com</code></th><td data-route="nym">Nym mixnet</td><td>Balances, receipts, checking the pool’s roots, sending a deposit</td></tr>
               <tr><th scope="row"><code>api-v2.0xbow.io</code></th><td data-route="nym">Nym mixnet</td><td>0xbow’s approval service: pool history, approved list</td></tr>
-              <tr><th scope="row"><code>relayer-v2-prod-149184580131.us-east1.run.app</code></th><td data-route="nym">Nym mixnet</td><td>0xbow’s relayer: a quote, then the private withdrawal</td></tr>
+              <tr><th scope="row"><code>relayer-v2-prod-149184580131.us-east1.run.app</code></th><td data-route="nym">Nym mixnet</td><td>0xbow’s relayer: a quote, then the private payment or withdrawal</td></tr>
               <tr><th scope="row"><code>ethereum-sepolia-rpc.publicnode.com</code>, <code>api-dev.0xbow.io</code>, the testing relayer</th><td data-route="nym">Nym mixnet</td><td>The same three, when Sepolia is chosen</td></tr>
+              <tr><th scope="row"><code>rpc.sepolia.<wbr>ethpandaops.io</code></th><td data-route="nym">Nym mixnet</td><td>The newer part of the pool’s public history, when Sepolia is chosen: 0xbow’s service stops after 5,000 entries. The question is the same for everybody.</td></tr>
               <tr><th scope="row">this site</th><td data-route="direct">Direct</td><td>The page, its code and the circuit files, fetched when the page loads, and again later only if a download failed. Exception: the site already knows your IP from serving the page.</td></tr>
               <tr><th scope="row"><code>validator.nymtech.net</code></th><td data-route="direct">Direct</td><td>Nym’s directory, read to find gateways. Exception: a mixnet client has to find the mixnet before it can use it. It sees your IP, not your wallet.</td></tr>
               <tr><th scope="row">one of four pinned entry gateways (<code>wss://</code>)</th><td data-route="direct">Direct</td><td>Exception: the first hop into the mixnet. It sees your IP and encrypted packets, not where they go.</td></tr>
@@ -220,12 +221,16 @@
             0xbow’s relayer. The depositor’s address appears nowhere in the withdrawal. Before either,
             the wallet rebuilt the pool’s two trees and accepted them only after PoolVault and Keystore
             confirmed the roots onchain. Paying another person, taking a deposit back, sending and restore from the recovery
-            phrase are proven on Ethereum’s Sepolia test network, with the same code.
+            phrase are proven on Ethereum’s Sepolia test network, with the same code. On BNB Chain the wallet
+            also takes USDT. That whole flow, a deposit, a private payment, a withdrawal and the rest taken
+            back, has been rehearsed against the real contracts on a private copy of BNB Chain, not yet with
+            real money.
           </p>
           <p class="checks">
             Check: <a href="https://bscscan.com/tx/0xd2e2ac26108ffc647300ad97c64c6c92c05ea2fe48e5aea627ca08fe5b1a3f6d">the deposit</a> ·
             <a href="https://bscscan.com/tx/0x5cffc8e5a524fb59c479e7c53f83e01ff773ec36d77840ba85d82a9bf25cadb6">the withdrawal</a> ·
-            <a href="https://github.com/emmanuelist/cutout/blob/main/docs/EVIDENCE.md">E-010, E-023, E-024</a>
+            <a href="https://github.com/emmanuelist/cutout/blob/main/docs/EVIDENCE.md">E-010, E-023, E-024</a> ·
+            <a href="https://github.com/emmanuelist/cutout/blob/main/docs/evidence/E-031-rehearsal-usdt.json">the USDT rehearsal, E-031</a>
           </p>
         </article>
         <article class="answer">
@@ -233,7 +238,8 @@
           <p>
             BNB Chain is the default network: Privacy Pools v2’s production deployment on chain 56, its
             PoolVault, Keystore and relay contracts read through BNB Chain’s RPC, and 0xbow’s BNB Chain
-            relayer. Each address was checked onchain against the deployment’s own records.
+            relayer. USDT goes into the pool through its own router, as shares of a vault that lends it on
+            Aave. Each address was checked onchain against the deployment’s own records.
           </p>
           <p class="checks">
             Check: <a href="https://github.com/emmanuelist/cutout/blob/main/apps/web/src/wallet/networks.ts">networks.ts</a> ·
@@ -246,7 +252,8 @@
           <h4>Use the Privacy Pools v2 TypeScript SDK for at least one core operation: deposit, transfer, withdrawal, swap, or yield.</h4>
           <p>
             Deposit, transfer (paying another person inside the pool), relayed withdrawal and ragequit (taking a
-            deposit back to the address that made it, which needs no approval), with SDK 1.2.0. A pool session is built
+            deposit back to the address that made it, which needs no approval), with SDK 1.2.0. A deposit in USDT
+            is the SDK’s yield deposit: the money earns interest on Aave while it is in the pool. A pool session is built
             with the SDK’s own hooks for HTTP, RPC and approval data, so every one of its requests goes
             over Nym. Before a withdrawal is sent, the relayer’s quote is checked with the SDK’s fee and
             payout checks. A payment link is made by the person to be paid, who later finds the money on their
@@ -270,7 +277,7 @@
             appears nowhere in it. The same flow, with the rest taken back, also runs on Ethereum’s
             Sepolia test network. So does paying another person: 0.0003 test ETH went from one wallet to
             another through a payment link (block 12,402,613), in a transaction that names neither wallet and does
-            not show the amount. No payment between two people has been made on BNB Chain yet.
+            not show the amount. No payment between two people has been made with real money on BNB Chain yet.
           </p>
           <p class="checks">
             Check: <a href="https://bscscan.com/tx/0x5cffc8e5a524fb59c479e7c53f83e01ff773ec36d77840ba85d82a9bf25cadb6">the withdrawal on BNB Chain</a> ·
@@ -307,7 +314,9 @@
           <li><strong>Amounts and timing.</strong> An unusual amount withdrawn soon after a deposit can be matched by anyone watching the chain. Cutout does not hide the amount of a deposit or a withdrawal, or when it happens. Our own BNB Chain run is an example: 0.02 BNB in, all of it out 35 minutes later, easy to pair.</li>
           <li><strong>Whoever has a payment link can see whether it was paid,</strong> and when, but not by whom or how much. Send it only to the person who should pay you.</li>
           <li><strong>Whoever you pay may recognise your deposit.</strong> A payment inside the pool carries the approval of the deposit it came from, so the person paid may be able to tell which one that was. Taking money out in public, on either side, can tie the payment to the deposit for everyone.</li>
-          <li><strong>Being paid into a new wallet.</strong> On BNB Chain, the first withdrawal of a wallet the pool has not seen also registers it, and shows the wallet’s own address beside the one you withdraw to. The app says so before it is sent. On Sepolia the wallet has to register itself first, which costs a little test ETH.</li>
+          <li><strong>The coin you use.</strong> The chain shows the coin of every deposit, payment and withdrawal. So USDT hides only among the pool’s other USDT, and BNB only among its BNB.</li>
+          <li><strong>Being paid into a new wallet.</strong> Only a wallet the pool knows can withdraw or pay. On BNB Chain, 0xbow’s relayer registers a new one for a small fee, in a transaction of its own that shows the wallet’s address. The address you withdraw to is not in it, but if one follows the other at once, they can be matched, so leave some time in between. On Sepolia the wallet has to register itself, which costs a little test ETH.</li>
+          <li><strong>USDT in the pool is lent out.</strong> The pool holds it as shares of 0xbow’s vault, which lends it on Aave. It earns a little interest, and it is only as safe as those contracts. What a share is worth comes from BNB Chain’s RPC, so a dishonest server could make a payment larger than you meant.</li>
           <li><strong>The first hops see your IP.</strong> This site, Nym’s directory and the entry gateway see it, but none of them sees a wallet request.</li>
           <li><strong>Your connection’s rhythm, by default.</strong> Without constant cover traffic, which is off unless you turn it on, someone watching your own internet line can tell when you send a request, though not what or where. Turning it on needs about 98 KB/s of upload.</li>
           <li><strong>How long you stay.</strong> When the tunnel is quiet, Cutout sends a small read through it about every 40 seconds, because a Nym exit forgets a client that is silent for a minute. The exit and the BNB Chain RPC can tell from it how long a session lasts. It is the same public question every time, with nothing from your wallet in it.</li>
@@ -316,7 +325,7 @@
           <li><strong>The Nym exit sees which services you reach,</strong> and the name lookups go through it; it does not see your IP.</li>
           <li><strong>The tunnel can fail.</strong> In live runs some exits stopped answering. Cutout tests each new exit before it calls the tunnel open. If one goes silent later, or your device sleeps, it sends nothing more and says so; you open the tunnel again.</li>
           <li><strong>The network layer only.</strong> Cutout uses Privacy Pools’ circuits as published and does not change the proof system.</li>
-          <li><strong>Not audited.</strong> One real deposit and withdrawal on BNB Chain, of 0.02 BNB; the rest is proven with test money on Sepolia.</li>
+          <li><strong>Not audited.</strong> One real deposit and withdrawal on BNB Chain, of 0.02 BNB. The rest is proven with test money on Sepolia, and USDT only on a private copy of BNB Chain.</li>
         </ul>
       </section>
     </main>
@@ -364,7 +373,7 @@
         <span class="mark">Cutout</span>
         <span>Built from commit <code>__BUILD_COMMIT__</code></span>
         <span>GPL-3.0-or-later</span>
-        <span>The wallet offers BNB Chain and Sepolia, a test network. Deposit and private withdrawal are proven on both; paying another person, taking a deposit back, sending and restore on Sepolia.</span>
+        <span>The wallet offers BNB Chain and Sepolia, a test network. Deposit and private withdrawal are proven on both; paying another person, taking a deposit back, sending and restore on Sepolia; USDT only on a private copy of BNB Chain.</span>
       </p>
     </footer>
     <script type="module" src="/src/main.tsx"></script>

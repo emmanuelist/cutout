@@ -138,6 +138,7 @@ async function proveTakeBack() {
   const { note, keys, rows } = await depositAndKeys();
   const prove = await readyTakeBack(note, "0x1", keys, {
     saved: () => Promise.resolve(undefined),
+    refreshed: () => Promise.resolve(undefined),
     download: () => Promise.resolve(rows),
     isKnownRoot: () => Promise.resolve(true),
   });
