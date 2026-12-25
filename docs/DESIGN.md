@@ -150,11 +150,19 @@ not surfaces. No raised slabs here; the step slab stays the wallet's one raised 
 - **Header:** the mark, then How it works, Proof, Routing check, Source in dusk, 44 px tall. On a phone
   the links sit in one row under the mark.
 - **Sections** open on a 1px rule with a Truculenta h2, like the routing report.
+- **One payment, four marks** (D-041): the first section after the wallet, the video's motif as a table.
+  A mark left behind is a solid amber bar with its words in Truculenta on ground; the same mark cut out
+  is a dashed 1.5px tide outline with what stands there in Fragment Mono. Fill, line and words tell the
+  two apart without colour. A 1px rule sets the fourth mark, the IP, apart from the three on the chain.
+  Flat: no glow, no motion. Under 40rem each mark is a block, its two answers side by side, each labelled.
 - **Who sees what:** a table; "Sees it" is bold with a filled dot, amber in the IP column and tide in the
   withdrawal column; "No" is hand. Under 40rem each party becomes a block with its two answers side by
   side, each labelled above. It ends on "No row has both." in Truculenta.
-- **Judging lines:** each quoted line is an Atkinson 700 heading in quotation marks, the answer in dusk
-  beside a 2px hand rule, then a "Check:" line of links. From 68rem the answers pair up in two columns.
+- **Judging lines:** each scored criterion is an Atkinson 700 heading in quotation marks, 1.125 to
+  1.25rem; a requirement that belongs to it is a second quoted heading at 1rem. The answer is in dusk
+  beside a 2px hand rule, then a "Check:" line of links. From 68rem the answers pair up in two columns:
+  a track's own requirement takes a full row, and the longest answer stands beside two shorter ones.
+  The SDK's calls are a table like the one of outbound hosts, with where each is proven in mono.
 - **What could still leak:** a list, each item beside a 2px doused rule, its lead in bold text colour.
 - **Footer:** static, on both pages, closing on the scene's verdict. One line crosses the page: amber
   from the left stops at a gap where three thin lenses stand (amber rim, plain, tide rim), and tide runs

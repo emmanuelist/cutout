@@ -2,30 +2,50 @@
 
 > No server sees both your IP and your withdrawal. Cutout — a Privacy Pools wallet for BNB Chain that sends every wallet request over the Nym mixnet.
 
-A Privacy Pools withdrawal pays a new address without naming the deposit it came from. Your IP can still tie the two together: the chain's RPC, the approval service and the relayer each see the address of whoever asks. Cutout sends every one of those requests through the Nym mixnet, so they see a Nym exit instead of you. The browser enforces it: the page's security policy lets the wallet connect only to this site, Nym's directory and four Nym entry gateways. If the tunnel drops, Cutout sends nothing and says so. Unlike a VPN, no single operator sees both your IP and the services you reach; unlike Privacy Pools' own off-by-default Tor setting, which is described as covering RPC calls, Cutout routes the approval service and relayer too, from the first request.
+Pay someone on BNB Chain and you leave four marks: who paid, who was paid, how much, and your IP, with every server your wallet asks. Privacy Pools can keep the first three off the chain. The fourth was never on it: the chain's RPC, the approval service and the relayer each see the address of whoever asks, so your IP can tie a private withdrawal back to the deposit it came from. Cutout sends every one of those requests through the Nym mixnet, so they see a Nym exit instead of you.
 
-Status: on BNB Chain mainnet, from the deployed app over Nym, a 0.02 BNB deposit was approved by 0xbow and withdrawn privately through 0xbow's relayer to a new address; the depositor's address appears nowhere in the withdrawal. Paying another person inside the pool through a payment link, taking a deposit back (ragequit), sending and restore from the recovery phrase are proven on Ethereum's Sepolia test network. On BNB Chain the wallet also takes USDT, which the pool holds as shares of a vault that lends it on Aave; that flow has been rehearsed against the real contracts on a private copy of BNB Chain, not yet with real money. Not audited.
+One person can also pay another through a link. The chain then shows neither of them, nor the amount, and every server that handles the payment sees a Nym exit instead of an IP.
+
+The browser enforces it: the page's security policy lets the wallet connect only to this site, Nym's directory and four Nym entry gateways. If the tunnel drops, Cutout sends nothing and says so. Unlike a VPN, no single operator sees both your IP and the services you reach. Unlike Privacy Pools' own off-by-default Tor setting, which is described as covering RPC calls, Cutout routes the approval service and the relayer too, from the first request.
+
+## What is proven, and where
+
+- With real money on BNB Chain mainnet, from this site, over Nym: a 0.02 BNB deposit, approved by 0xbow, then a private withdrawal of 0.01989875 BNB to a new address through 0xbow's relayer. The depositor's address appears nowhere in the withdrawal.
+- On Sepolia, a test network, from this site, over Nym: one wallet paid another through a payment link. The payer, the person paid and the amount were each searched for in the transaction and its receipt: 0 found, while the relayer's address, which has to be there, was. Taking a deposit back (ragequit), sending, and restoring from the 12 words are also proven on Sepolia.
+- On a private copy of BNB Chain, against the real contracts: the whole flow in USDT, which the pool holds as shares of a vault that lends it on Aave.
+- Not yet: no payment between two people, and no USDT, has been moved with real money on BNB Chain. Not audited.
+
+## The judging criteria of the BNB Privacy Hackathon, answered
+
+Nym — Network Privacy for Wallets, Apps and Agents
+
+- Network-flow coverage (30%) — Demonstrate mixnet coverage and explain clearnet exceptions. Every wallet request (BNB Chain's RPC, 0xbow's approval service, 0xbow's relayer) goes over Nym or is not sent. Three hosts are reached directly, each explained: this site, which already served you the page; Nym's directory, which a mixnet client needs to find the mixnet; and a pinned entry gateway, the first hop. On this site, on BNB Chain, all 15 wallet requests of a session went over Nym, and Chromium's own network log named the same three direct hosts and none of the wallet's services: [E-037](https://github.com/emmanuelist/cutout/blob/main/docs/evidence/E-037-routing-report-bnb-chain.json).
+- Routing report (25%) — Show source-IP comparisons, bypass detection or prevention, and latency measurements for at least three flows. An echo service saw a different IP through Nym. A bypass is prevented by an enforced Content-Security-Policy and by the linter, tested on every push, and detected live by "Try a direct request". Middle of three tries, directly then through Nym: BNB Chain's latest block 442 ms and 858 ms; 0xbow's approved-list root 361 ms and 900 ms; the relayer's fees and limits 295 ms and 2.84 s: [E-022](https://github.com/emmanuelist/cutout/blob/main/docs/evidence/E-022-routing-check-light.json).
+- End-to-end functionality on BNB Chain (25%) — Demonstrate the wallet, app or agent working on BNB Chain. [The deposit](https://bscscan.com/tx/0xd2e2ac26108ffc647300ad97c64c6c92c05ea2fe48e5aea627ca08fe5b1a3f6d) and [the private withdrawal](https://bscscan.com/tx/0x5cffc8e5a524fb59c479e7c53f83e01ff773ec36d77840ba85d82a9bf25cadb6), both with real money. Sepolia is used for the rest because Privacy Pools v2 does not run on BNB Chain's test network, and its docs call Sepolia "the canonical development environment for Privacy Pools v2".
+- Use of the BNB stack (20%) — Show how BNB Chain tools or standards support the project. BNB Chain mainnet is the default network; BNB and USDT, a BEP-20 token lent on Aave's BNB Smart Chain market; BEP-226 dynamic-fee transactions; BNB Chain's own public servers in the check script; a rehearsal of the whole flow on a private copy of the chain.
+
+Privacy Pools — Private Payments, Swaps, and Yield
+
+- Real-world usefulness (30%) — Solve a clear user or business problem on BNB Chain. Being paid on BNB Chain means handing over your history: whoever pays you can look up your address and read the rest. It is built for a freelancer who sends a client a link that names nobody, a small shop that makes a new link for each order, and someone who pays a team out of one deposit without showing who got what.
+- Use of v2 features (25%) — Use the SDK correctly and creatively in the core product flow. SDK 1.2.0, vendored unmodified: deposit, yield deposit (USDT), transfer, relayed withdrawal, relayed registration, ragequit, payment-request keys and scan, note discovery, fee and payout checks, with the SDK's own hooks for HTTP, RPC, the relayer and approval data all routed over Nym.
+- User experience (20%) — Make the private flow easy to complete. One route of seven steps, with the next action in front of you. Paying takes one link. No browser wallet to connect. In the recorded payment the payer read "You paid this link." 35 seconds after confirming, and the money was on the other screen after 68.
+- Privacy design (15%) — Explain what stays private, what could still leak, and how the design reduces exposure. Private: which deposit a withdrawal came from; in a payment, who paid, who was paid and how much; your IP, from the RPC, the approval service and the relayer. What could still leak is listed at [#limits](https://cutout-zeta.vercel.app/#limits): first of all the deposit, which is public, and amounts and timing, if they match.
+- Technical execution (10%) — Demonstrate a working, reliable implementation. Live, and used with real money. 403 unit tests and 24 browser tests run on every push (counts of 2026-12-25).
 
 ## Use it
 
-- [The app](https://cutout-zeta.vercel.app/): an animation of requests crossing the mixnet, the tunnel, the wallet and the live routing report
-- [The 2:19 video](https://youtu.be/y1V9nI8j984): one private payment between two wallets, from the link to the money, recorded on this site on Sepolia, a test network; then a 0.02 BNB deposit and its private withdrawal on BNB Chain mainnet; narration is a synthetic voice
+- [The app](https://cutout-zeta.vercel.app/): the tunnel, the wallet and the live routing report
+- [The 2:19 video](https://youtu.be/y1V9nI8j984): one private payment between two wallets of ours, from the link to the money, recorded on this site on Sepolia, a test network; then a 0.02 BNB deposit and its private withdrawal on BNB Chain mainnet; narration is a synthetic voice
+- [What the video says, as text](https://github.com/emmanuelist/cutout/blob/main/docs/VIDEO.md#what-is-said)
 - [Routing check](https://cutout-zeta.vercel.app/measure.html): the IP an echo service sees, and the time of three wallet requests, with and without Nym
 
-## How it works and what it proves
+## Check it
 
-- [Who sees what](https://cutout-zeta.vercel.app/#how): each party, and whether it can see your IP or your withdrawal
-- [The judging lines, answered](https://cutout-zeta.vercel.app/#proof): each BNB Privacy Hackathon requirement for the Nym and Privacy Pools tracks, quoted, with its answer and proof
-- [What could still leak](https://cutout-zeta.vercel.app/#limits): the public deposit, amounts and timing, the coin, what a payment link shows to whoever holds it, USDT being lent out, request timing without cover traffic, session length, trust in the served code, the first hops, the Nym exit, tunnel failures
-
-## Source and evidence
-
-- [Source code](https://github.com/emmanuelist/cutout): GPL-3.0-or-later
-- [README](https://github.com/emmanuelist/cutout/blob/main/README.md): the same answers, contracts used, and how to run it
-- [Evidence](https://github.com/emmanuelist/cutout/blob/main/docs/EVIDENCE.md): every proof, with raw captures in docs/evidence/
+- [README](https://raw.githubusercontent.com/emmanuelist/cutout/main/README.md): every judging criterion and requirement quoted, with a full answer, line-level links to the code, the contracts used, and how to run it
+- [One-command check](https://github.com/emmanuelist/cutout/blob/main/docs/check.mjs): `node docs/check.mjs` reads this site's policy and the transactions from the chains, and searches them for the people in them
+- [Evidence](https://github.com/emmanuelist/cutout/blob/main/docs/EVIDENCE.md): every public claim with its proof, and raw captures in docs/evidence/
 - [Decisions](https://github.com/emmanuelist/cutout/blob/main/docs/DECISIONS.md): why it is built this way
-- [A private withdrawal on BNB Chain](https://bscscan.com/tx/0x5cffc8e5a524fb59c479e7c53f83e01ff773ec36d77840ba85d82a9bf25cadb6): 0.01989875 BNB to a new address, sent by 0xbow's relayer, not the wallet
-- [The deposit it came from](https://bscscan.com/tx/0xd2e2ac26108ffc647300ad97c64c6c92c05ea2fe48e5aea627ca08fe5b1a3f6d): 0.02 BNB, public by design
-- [A private withdrawal on Sepolia](https://sepolia.etherscan.io/tx/0xfa765385386298cc3880b1d961ae7d483c2d09cf70d028bdb2912928a48f9741): the same flow on a test network
-- [A private payment between two wallets on Sepolia](https://sepolia.etherscan.io/tx/0x4e40721535fa67a6671c774dfff4b79436b224250b7f895c0979a59d148f203f): made through a payment link; the transaction names neither wallet and does not show the amount
-- [The payment in the video, on Sepolia](https://sepolia.etherscan.io/tx/0x78f2f62d009d08de386591e8a3160270a05725799d270b858876e8d0b6c417f8): made on this site through a payment link; the transaction names neither wallet and does not show the amount
+- [Source code](https://github.com/emmanuelist/cutout): GPL-3.0-or-later
+- [The payment in the video, on Sepolia](https://sepolia.etherscan.io/tx/0x78f2f62d009d08de386591e8a3160270a05725799d270b858876e8d0b6c417f8): sent by 0xbow's relayer, to the pool, value 0
+- [Who sees what](https://cutout-zeta.vercel.app/#how): each party, and whether it can see your IP or your withdrawal
+- [What could still leak](https://cutout-zeta.vercel.app/#limits): the public deposit, amounts and timing, the coin, what a payment link shows to whoever holds it, USDT being lent out, request timing without cover traffic, session length, trust in the served code, the first hops, the Nym exit, tunnel failures, slow steps

@@ -7,6 +7,25 @@ import { CSP, MEASURE_CSP, MEASURE_ORIGINS, MEASURE_PATH } from "../src/csp.ts";
 
 type Violation = { directive: string; blockedURI: string };
 
+/** What the event judges, and what its Nym track asks a routing report to hold, in the event's own words. */
+const JUDGED = [
+  "Network-flow coverage (30%) — Demonstrate mixnet coverage and explain clearnet exceptions.",
+  "Routing report (25%) — Show source-IP comparisons, bypass detection or prevention, and latency measurements for at least three flows.",
+  "End-to-end functionality on BNB Chain (25%) — Demonstrate the wallet, app or agent working on BNB Chain.",
+  "Use of the BNB stack (20%) — Show how BNB Chain tools or standards support the project.",
+  "Real-world usefulness (30%) — Solve a clear user or business problem on BNB Chain.",
+  "Use of v2 features (25%) — Use the SDK correctly and creatively in the core product flow.",
+  "User experience (20%) — Make the private flow easy to complete.",
+  "Privacy design (15%) — Explain what stays private, what could still leak, and how the design reduces exposure.",
+  "Technical execution (10%) — Demonstrate a working, reliable implementation.",
+];
+const ASKED = [
+  "List each outbound flow as mixnet or clearnet and explain every clearnet exception.",
+  "Compare the source IP seen by an echo service with and without the mixnet.",
+  "Show the check that detects or prevents an accidental routing bypass.",
+  "Compare latency for at least three real flows with and without the mixnet.",
+];
+
 async function collectViolations(page: Page): Promise<() => Promise<Violation[]>> {
   await page.addInitScript(() => {
     const store: Violation[] = [];
@@ -42,7 +61,7 @@ test("the app loads under the policy with no violations", async ({ page }) => {
     "No server sees both your IP and your withdrawal.",
   );
   // React mounted, so the bundled module script ran under script-src 'self'.
-  await expect(page.getByRole("heading", { name: "Routing report" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Routing report", exact: true })).toBeVisible();
   expect(await violations()).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -116,10 +135,16 @@ test("without JavaScript the page still states the claim, answers the judging li
   const page = await context.newPage();
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("No server sees both your IP and your withdrawal.");
-  for (const id of ["how", "proof", "limits"]) await expect(page.locator(`#${id} h2`)).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Compare the source IP seen by an echo service with and without the mixnet." }),
-  ).toBeVisible();
+  for (const id of ["payment", "how", "proof", "limits"]) await expect(page.locator(`#${id} h2`)).toBeVisible();
+  // The four marks of a payment, each beside what the recorded payment left instead.
+  const marks = page.locator("table.marks tbody tr");
+  await expect(marks).toHaveCount(4);
+  await expect(marks.filter({ hasText: "Who paid" })).toContainText("0xbow’s relayer");
+  await expect(marks.filter({ hasText: "The IP that asked" })).toContainText("A Nym exit");
+  await expect(page.locator("#payment")).toContainText("No payment between two people has been made with real money on BNB Chain yet.");
+  await expect(page.locator('#payment a[href="https://youtu.be/y1V9nI8j984"]')).toBeVisible();
+  for (const name of JUDGED) await expect(page.locator("#proof").getByRole("heading", { level: 4, name })).toBeVisible();
+  for (const name of ASKED) await expect(page.locator("#proof").getByRole("heading", { level: 5, name })).toBeVisible();
   await expect(page.locator("footer code")).toHaveText(/^([0-9a-f]{7}|unknown)$/);
   // Every outbound host, with its route, readable as text.
   const flows = page.locator("table.flows tbody tr");

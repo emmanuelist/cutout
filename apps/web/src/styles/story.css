@@ -90,6 +90,146 @@ header.site nav a:hover {
   font: 0.9375em var(--value);
 }
 
+.story .checks {
+  color: var(--hand);
+  font-size: 0.9375rem;
+}
+
+.story .checks a {
+  color: var(--text);
+  text-underline-offset: 0.2em;
+}
+
+/* One payment, four marks: the film's motif as a table. A solid amber bar is a mark left behind; a
+   dashed tide outline is the same mark cut out, with what stands in its place. */
+.marks {
+  inline-size: 100%;
+  max-inline-size: 60rem;
+  border-collapse: collapse;
+}
+
+.marks caption {
+  padding-block-end: 0.5rem;
+  font-weight: 700;
+  text-align: start;
+}
+
+.marks :is(th, td) {
+  padding: 0.375rem 1rem 0.375rem 0;
+  font-weight: 400;
+  text-align: start;
+}
+
+.marks thead th {
+  color: var(--dusk);
+  font-size: 0.9375rem;
+}
+
+.marks tbody th {
+  inline-size: 34%;
+  font-weight: 700;
+}
+
+.marks td {
+  inline-size: 33%;
+}
+
+.marks small {
+  display: block;
+  max-inline-size: 18rem;
+  color: var(--dusk);
+  font: 400 0.9375rem/1.45 var(--read);
+}
+
+.marks span {
+  display: flex;
+  align-items: center;
+  min-block-size: 3rem;
+  padding: 0.375rem 0.875rem;
+  border: 1.5px solid var(--amber);
+  border-radius: 0.25rem;
+}
+
+.marks .given {
+  background: var(--amber);
+  color: var(--ground);
+  font: 600 1.375rem/1.1 var(--voice);
+}
+
+.marks .cut {
+  border: 1.5px dashed var(--tide);
+  color: var(--tide);
+  font: 0.9375rem/1.3 var(--value);
+}
+
+/* The fourth mark is not on the chain, so a rule sets it apart from the three that are. */
+@container (width >= 40rem) {
+  .marks tbody tr:last-child > * {
+    border-block-start: 1px solid var(--rule);
+    padding-block-start: 0.75rem;
+  }
+
+  .marks tbody tr:nth-last-child(2) > * {
+    padding-block-end: 0.75rem;
+  }
+}
+
+/* Narrow: each mark is a block, what is given away and what stands there instead side by side. */
+@container (width < 40rem) {
+  .marks,
+  .marks caption,
+  .marks tbody {
+    display: block;
+  }
+
+  .marks thead {
+    display: none;
+  }
+
+  .marks tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.375rem 0.75rem;
+    padding-block: 0.75rem;
+  }
+
+  .marks tbody tr:last-child {
+    border-block-start: 1px solid var(--rule);
+  }
+
+  .marks tbody :is(th, td) {
+    inline-size: auto;
+    padding: 0;
+  }
+
+  .marks tbody th {
+    grid-column: 1 / -1;
+  }
+
+  .marks small {
+    max-inline-size: none;
+  }
+
+  .marks td {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    gap: 0.25rem;
+  }
+
+  .marks td::before {
+    color: var(--dusk);
+    font: 400 0.875rem/1.45 var(--read);
+  }
+
+  .marks td:nth-of-type(1)::before {
+    content: "an ordinary transfer";
+  }
+
+  .marks td:nth-of-type(2)::before {
+    content: "this payment";
+  }
+}
+
 /* Who sees what: the claim as a table. Amber marks what sees your IP, tide what sees the withdrawal;
    every mark also has words. */
 .sees {
@@ -220,7 +360,7 @@ header.site nav a:hover {
   color: var(--text);
 }
 
-/* The judging lines: each heading is the event's own words, set as a quotation. */
+/* The judging lines: each criterion, and each line a track asks for under it, is a quotation. */
 .story .track {
   margin: clamp(1rem, 3vw, 2rem) 0 0;
   font: 600 clamp(1.5rem, 1.35rem + 0.7vw, 2rem) / 1.1 var(--voice);
@@ -238,15 +378,21 @@ header.site nav a:hover {
 
 .answer h4 {
   margin: 0;
-  font: 700 1.0625rem/1.45 var(--read);
+  font: 700 clamp(1.125rem, 1.05rem + 0.3vw, 1.25rem) / 1.35 var(--read);
+  text-wrap: balance;
 }
 
-.answer h4::before {
+.answer h5 {
+  margin: 0.5rem 0 0;
+  font: 700 1rem/1.45 var(--read);
+}
+
+.answer :is(h4, h5)::before {
   content: "“";
   color: var(--dusk);
 }
 
-.answer h4::after {
+.answer :is(h4, h5)::after {
   content: "”";
   color: var(--dusk);
 }
@@ -257,14 +403,8 @@ header.site nav a:hover {
   text-wrap: pretty;
 }
 
-.answer .checks {
-  color: var(--hand);
-  font-size: 0.9375rem;
-}
-
-.answer .checks a {
+.answer strong {
   color: var(--text);
-  text-underline-offset: 0.2em;
 }
 
 .latency {
@@ -515,8 +655,13 @@ header.site nav a[aria-current="page"] {
     row-gap: 2rem;
   }
 
-  #proof > :not(.answer) {
+  #proof > :is(:not(.answer), .whole) {
     grid-column: 1 / -1;
+  }
+
+  /* The longest answer stands beside two shorter ones. */
+  #proof > .tall {
+    grid-row: span 2;
   }
 
   .limits {
@@ -526,20 +671,20 @@ header.site nav a[aria-current="page"] {
   }
 }
 
-/* Every outbound host in static text, so a reader without JavaScript sees the routes. */
-.flows {
+/* Every outbound host, and every step with its SDK call, in static text for a reader without JavaScript. */
+:is(.flows, .sdk) {
   width: 100%;
   border-collapse: collapse;
 }
 
-.flows caption {
+:is(.flows, .sdk) caption {
   padding-block-end: 0.375rem;
   color: var(--dusk);
   font-size: 0.9375rem;
   text-align: start;
 }
 
-.flows :is(th, td) {
+:is(.flows, .sdk) :is(th, td) {
   padding: 0.5rem 1rem 0.5rem 0;
   border-block-end: 1px solid var(--rule);
   font-weight: 400;
@@ -547,16 +692,17 @@ header.site nav a[aria-current="page"] {
   vertical-align: top;
 }
 
-.flows thead th {
+:is(.flows, .sdk) thead th {
   color: var(--dusk);
   font-size: 0.875rem;
 }
 
-.flows tbody th code {
+:is(.flows, .sdk) tbody code {
   overflow-wrap: anywhere;
 }
 
-.flows td[data-route] {
+.flows td[data-route],
+.sdk td[data-on] {
   font-family: var(--value);
   white-space: nowrap;
 }
@@ -570,11 +716,11 @@ header.site nav a[aria-current="page"] {
 }
 
 @container (width < 40rem) {
-  .flows thead {
+  :is(.flows, .sdk) thead {
     display: none;
   }
 
-  .flows tr {
+  :is(.flows, .sdk) tr {
     display: grid;
     grid-template-columns: 1fr auto;
     column-gap: 0.75rem;
@@ -582,15 +728,28 @@ header.site nav a[aria-current="page"] {
     border-block-end: 1px solid var(--rule);
   }
 
-  .flows :is(th, td) {
+  :is(.flows, .sdk) :is(th, td) {
     padding: 0;
     border: 0;
   }
 
-  .flows td:last-child {
+  :is(.flows, .sdk) td:last-child {
     grid-column: 1 / -1;
     padding-block-start: 0.25rem;
     color: var(--dusk);
     font-size: 0.875rem;
   }
+}
+
+.sdk td[data-on] {
+  color: var(--text);
+}
+
+.sdk td:last-child {
+  color: var(--dusk);
+}
+
+.sdk a {
+  color: var(--text);
+  text-underline-offset: 0.2em;
 }
