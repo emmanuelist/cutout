@@ -21,7 +21,7 @@ Built for the BNB Privacy Hackathon (HackQuest), Nym and Privacy Pools tracks.
 
 | Open or run | What you will see | What you need |
 |---|---|---|
-| [The withdrawal on BNB Chain](https://bscscan.com/tx/0x5cffc8e5a524fb59c479e7c53f83e01ff773ec36d77840ba85d82a9bf25cadb6) | Real money, sent to a new address by 0xbow's relayer. The address that made [the deposit](https://bscscan.com/tx/0xd2e2ac26108ffc647300ad97c64c6c92c05ea2fe48e5aea627ca08fe5b1a3f6d) is nowhere in it | Nothing |
+| [The withdrawal on BNB Chain](https://bscscan.com/tx/0x5cffc8e5a524fb59c479e7c53f83e01ff773ec36d77840ba85d82a9bf25cadb6), or [its receipt as a file](docs/evidence/E-024-bsc-withdrawal-receipt.json) | Real money, sent to a new address by 0xbow's relayer. The address that made [the deposit](https://bscscan.com/tx/0xd2e2ac26108ffc647300ad97c64c6c92c05ea2fe48e5aea627ca08fe5b1a3f6d) is nowhere in it | Nothing |
 | [The live app](https://cutout-zeta.vercel.app), then "Try a direct request" under Routing report | Your own browser refusing a request that skips Nym | No wallet, no coins, no tunnel |
 | [The routing check](https://cutout-zeta.vercel.app/measure.html) | The IP an echo service sees, and the time of three wallet requests, directly and through Nym | A few minutes |
 | `node docs/check.mjs` | [The script](docs/check.mjs) reads the live site's policy and both transactions from the chains, and searches them for the people in them | Node 20 or later, nothing to install |
@@ -152,7 +152,8 @@ With real money on BNB Chain mainnet, from the live app, through Nym, on 2026-12
 3. [The private withdrawal](https://bscscan.com/tx/0x5cffc8e5a524fb59c479e7c53f83e01ff773ec36d77840ba85d82a9bf25cadb6): 0.01989875 BNB to a new address, in block 140,693,735. 0xbow's relayer sent
    it, not the wallet, and the depositor's address is nowhere in its receipt or call data.
 
-The raw receipts are in [docs/evidence/](docs/evidence/) (E-023, E-024). You can repeat the part that costs nothing: a
+The raw receipts, as the chain gave them out: [deposit](docs/evidence/E-023-bsc-deposit-receipt.json),
+[withdrawal](docs/evidence/E-024-bsc-withdrawal-receipt.json). You can repeat the part that costs nothing: a
 new, empty wallet on BNB Chain rebuilds the pool's two trees, uses them only after PoolVault and Keystore confirm their
 roots onchain ([code](https://github.com/emmanuelist/cutout/blob/6c5fee338b2e56eac17072992a4f6bb77f507f85/apps/web/src/pool/trees.ts#L11-L29)), reads its balance and searches the whole pool. That took under two
 minutes on the live site, tunnel included (E-037).
