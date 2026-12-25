@@ -1,6 +1,6 @@
 # State
 
-Last verified: 2026-12-24 (a payment with a phone-size payee, E-032, and a device that is behind, E-033, both live on Sepolia; USDT on a private copy of BNB Chain, E-031; the deployed site, its policy and a full Sepolia history read over Nym, E-034); 2026-12-21 (the private flow on BNB Chain mainnet, E-023 and E-024).
+Last verified: 2026-12-24 (a payment with a phone-size payee, E-032, and a device that is behind, E-033, both live on Sepolia; USDT on a private copy of BNB Chain, E-031; the deployed site, its policy and a full Sepolia history read over Nym, E-034, and a payment between two wallets on it, E-035); 2026-12-21 (the private flow on BNB Chain mainnet, E-023 and E-024).
 
 **Thesis:** No server sees both your IP and your withdrawal.
 **Milestone:** M0 and M1 done 2026-12-20; now in M2 · Core claim (checkpoint 2027-01-06 11:39 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
@@ -13,7 +13,7 @@ Last verified: 2026-12-24 (a payment with a phone-size payee, E-032, and a devic
 | Capability | Verified by | Evidence |
 |---|---|---|
 | The private flow on BNB Chain mainnet from the deployed app over Nym: a 0.02 BNB deposit, approved within 27 minutes, withdrawn to a new address through 0xbow's relayer; the depositor appears nowhere in the withdrawal. The first try failed closed and sent nothing | builder's Chrome; `cast` on both receipts | E-023, E-024 |
-| One wallet pays another inside the pool through a link, on Sepolia over Nym; the transaction names neither wallet nor the amount; the payee finds it, registers and withdraws to a new address | `e2e/payments.spec.ts` with `PAYER` | E-028, E-029, D-034 |
+| One wallet pays another inside the pool through a link, on Sepolia over Nym; the transaction names neither wallet nor the amount; the payee finds it, registers and withdraws to a new address | `e2e/payments.spec.ts` with `PAYER`; on the deployed site after the merge, both screens recorded | E-028, E-029, E-035, D-034 |
 | Deposit, approval status, private withdrawal, take-back, sending, and restore from the 12 words, on Sepolia over Nym; an empty wallet on BNB Chain | `e2e/deposit.spec.ts` with its live options | E-013 to E-021, D-018 to D-025 |
 | A deposit whose receipt the servers no longer keep is shown with its amount and block | the deployed app over Nym on BNB Chain; unit tests | E-030, D-036 |
 | The Nym tunnel: opens, closes, reopens, works after 150 s idle (4 of 4), closes itself when it goes silent; nothing is sent when it is down; one run on a real Android phone | `e2e/tunnel.spec.ts` with `NYM_LIVE`; unit tests | E-007, E-009, E-026, E-027, D-027, D-033 |
