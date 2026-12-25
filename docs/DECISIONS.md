@@ -347,3 +347,17 @@ No request made by the user is ever repeated: a deposit or relay may already hav
 **Rejected:** Asking only for what is new since this device's last visit: smaller, but the starting block would mark the device. Waiting for 0xbow to fix it: Sepolia is where anybody can try the wallet for free.
 **Known limits:** The events grow with time, by roughly 0.15 MB a day at the present pace. The BNB Chain pool had 1,118 leaves that day; should it pass 5,000, the app does the same there, but only while the cut is less than about an hour old, because no free server we know keeps older BNB Chain events.
 **Evidence:** `poolChanges.test.ts` (0xbow's own rows for 44 blocks, made again from the chain's events), `networkHistory.test.ts`, `takeBack.test.ts`; on both real chains, not over Nym, the rebuilt roots were the ones the contracts know; E-032.
+
+## D-041 · The public texts follow the event's scored criteria, and open on one payment · 2026-12-25 · accepted (builder asked for everything human and AI judges read to be brought up to date)
+
+**Context:** The README and the site answered the tracks' requirements, but quoted only some of the nine scored criteria. The payment between two people, which the new video is about, was one sentence inside a long answer. The routing report was only the app's own word for itself, and the line that says what Cutout is (C-2) still had no proof of its own on BNB Chain.
+**Decision:**
+1. **The README, the site and `llms.txt` quote every scored criterion of both tracks,** word for word and with its weight. The tracks' own requirements stand under the criterion they belong to. The README has the full answer, the site a shorter one, `llms.txt` a line or two.
+2. **After the wallet, the site opens on one payment and its four marks,** drawn as the video draws them: solid amber for a mark left behind, a dashed teal outline for the same mark cut out.
+3. **What can be checked without trusting us comes first:** `node docs/check.mjs` reads the live site's policy and the transactions from the chains and searches them again; a live test holds the routing report against Chromium's own network log (E-037).
+4. **Links to exact lines are pinned to one commit,** so later edits do not move them. Links to documents follow `main`.
+5. **The video's words are in `docs/VIDEO.md` as text,** taken from its captions.
+6. **How long 0xbow's approval took is said once,** among the limits.
+**Alternatives:** A separate page for judges: two places to keep true, and the live link is what they open. Text for machines only: every sentence here is on the page for everybody.
+**Consequences:** The site is longer below the wallet; the first screen is unchanged. The test counts carry their date and have to be changed together with it, in three places.
+**Evidence:** E-037, C-2, C-17 to C-26; `e2e/csp.spec.ts` ("without JavaScript the page still states the claim…") fails if a criterion, a requirement or the payment's table goes missing; screenshots at 320, 375, 768 and 1440 px.

@@ -51,6 +51,32 @@ is gone. The colours are the app's own: amber for what gives you away, teal for 
 | 2:01–2:09 | What stays visible: the deposit and who made it; amounts and timing, if they match; your IP, to Nym's first hop | drawn |
 | 2:09–2:19 | The thesis, the address, whose wallets they are, and the voice disclosure | drawn |
 
+## What is said
+
+Every word of the narration, from the film's own captions, with the time each part starts. What is on screen at each time
+is in the [chapters](#chapters).
+
+| From | Narration |
+|---|---|
+| 0:00 | Pay someone on BNB Chain, and you leave four marks. Who paid. Who was paid. How much. And your IP, with every server your wallet asks. |
+| 0:10 | Cutout cuts them out. It’s a wallet for private payments, where no server sees both your IP, and your withdrawal. |
+| 0:19 | Here is one payment, start to finish, on a test network. The person being paid makes a link. It doesn’t say who they are. |
+| 0:27 | The payer opens it. First, a tunnel. From here, every request the wallet makes crosses the Nym mixnet, or it isn’t sent. |
+| 0:37 | The chain, 0xbow, the relayer: they see a Nym exit, never your IP. |
+| 0:44 | They deposited earlier, in public, and 0xbow approved it. |
+| 0:48 | Now, they pay. The proof is made on this computer, and 0xbow’s relayer carries it to the chain. |
+| 1:00 | And on the other screen... it’s there. |
+| 1:05 | This is that payment, as the chain recorded it. Sent by the relayer. To the pool. Value: 0. Search it for the payer. For the one who was paid. For the amount. |
+| 1:19 | Nothing. The chain shows neither of them. Nor the amount. |
+| 1:24 | To spend it, they withdraw to a brand-new address, through the relayer again. |
+| 1:35 | And with real money, on BNB Chain: 0.02 BNB in. Approved by 0xbow. Then out, to a new address, and the depositor appears nowhere in it. |
+| 1:47 | Check it yourself. Directly, an echo service sees your IP. Through Nym, it sees an exit. And a request that tries to skip the tunnel is refused by the browser. |
+| 2:01 | What it can’t hide: the deposit is public, and amounts and timing can give you away. |
+| 2:09 | Cutout. No server sees both your IP and your withdrawal. |
+
+The end card says: "Cutout, a Privacy Pools wallet for BNB Chain that sends every wallet request over the Nym mixnet. Both
+wallets in this film are ours. Narration: synthetic voice."
+
 ## Never on screen
 
 The recovery phrase, the password, any IP address, the builder's GitHub, the browser's toolbar and extensions, MetaMask's
