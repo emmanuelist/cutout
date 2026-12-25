@@ -5,7 +5,7 @@
 Cutout — a Privacy Pools wallet for BNB Chain that sends every wallet request over the Nym mixnet.
 
 - Live app: https://cutout-zeta.vercel.app
-- The 2:46 video: https://youtu.be/Ak5i4OaZXMA (real recordings of the deployed app on BNB Chain mainnet; narration is a synthetic voice; captions included)
+- The 2:19 video: https://youtu.be/y1V9nI8j984 (one private payment, from the link to the money, recorded on the deployed app on Sepolia, a test network; then a 0.02 BNB deposit and its private withdrawal on BNB Chain mainnet; narration is a synthetic voice; captions included)
 - Routing check (your IP and three wallet requests, with and without Nym): https://cutout-zeta.vercel.app/measure.html
 - Proof for every claim: [docs/EVIDENCE.md](docs/EVIDENCE.md), raw captures in [docs/evidence/](docs/evidence/)
 - Why it is built this way: [docs/DECISIONS.md](docs/DECISIONS.md)
@@ -99,7 +99,7 @@ A second run the same day, the one shown in the video ([E-025](docs/evidence/E-0
 | The relayer's fees and limits | 250 ms | 1.30 s | +1.05 s |
 
 The cost varies with the route the mixnet picks: across these two runs Nym added between nothing and
-about 2.5 s per request. The video's "at most about a second" describes its own run.
+about 2.5 s per request.
 
 #### End-to-end functionality on BNB Chain (25%)
 

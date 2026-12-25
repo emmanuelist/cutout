@@ -1,11 +1,11 @@
 # State
 
-Last verified: 2026-12-24 (a payment with a phone-size payee, E-032, and a device that is behind, E-033, both live on Sepolia; USDT on a private copy of BNB Chain, E-031; the deployed site, its policy and a full Sepolia history read over Nym, E-034, and a payment between two wallets on it, E-035); 2026-12-21 (the private flow on BNB Chain mainnet, E-023 and E-024).
+Last verified: 2026-12-25 (the new video's file and public page, E-036); 2026-12-24 (a payment with a phone-size payee, E-032, and a device that is behind, E-033, both live on Sepolia; USDT on a private copy of BNB Chain, E-031; the deployed site, its policy and a full Sepolia history read over Nym, E-034, and a payment between two wallets on it, E-035); 2026-12-21 (the private flow on BNB Chain mainnet, E-023 and E-024).
 
 **Thesis:** No server sees both your IP and your withdrawal.
 **Milestone:** M0 and M1 done 2026-12-20; now in M2 · Core claim (checkpoint 2027-01-06 11:39 UTC) · **Deadline:** 2027-01-15 23:59 UTC (time left: the clock line)
-**Next action:** the new film, recorded by script from the live site: the payment between two people on Sepolia from the live site, and the BNB Chain recordings of 2026-12-21, each labelled. No real money is used for it (the builder, 2026-12-24), so USDT stays unproven on BNB Chain itself, and no text may say otherwise.
-**Submission:** submitted 2026-12-22 (https://www.hackquest.io/projects/Cutout; Nym and Privacy Pools; video https://youtu.be/Ak5i4OaZXMA, 2:46). The entry's video link can be changed (the builder, 2026-12-24); it stays as it is until the new film is ready. Keep links working through judging (results 2027-01-22). Tunnel: D-027, D-031, D-033. Networks: D-025. Coins: D-037. Design: D-011, `docs/DESIGN.md`.
+**Next action:** the builder puts the new video's link, and the text about paying another person, into the HackQuest entry, and plays the video signed out. After that only the open items below are left, and none starts without the builder's word. No payment with real money is planned (the builder, 2026-12-24), so USDT and a payment between two people stay unproven on BNB Chain itself, and no text may say otherwise.
+**Submission:** submitted 2026-12-22 (https://www.hackquest.io/projects/Cutout; Nym and Privacy Pools). The new video is https://youtu.be/y1V9nI8j984 (2:19, `docs/VIDEO.md`); the entry carries the first one, https://youtu.be/Ak5i4OaZXMA (2:46), until the builder changes it, so both stay up. Keep links working through judging (results 2027-01-22). Tunnel: D-027, D-031, D-033. Networks: D-025. Coins: D-037. Design: D-011, `docs/DESIGN.md`.
 **Blocked on:** nothing
 
 ## On `main` and live (verified on the dates in `docs/EVIDENCE.md`)

@@ -51,7 +51,7 @@ Buffer: 10% of the window, at least 2 hours and at most 24. Freeze: 80% of the w
 
 - [x] One designed journey, not stacked panels: first visit → open the tunnel → make or restore a wallet → fund → deposit → approval → private withdrawal → money back. Done when a first-timer gets through it unaided on a phone, and each step says what happens next. Built and proven live on Sepolia (D-026, E-021); the real-phone walk-through was dropped by the builder (D-028)
 - [ ] No flat surface: every screen has the depth and identity of the lens scene (D-011, D-017). Done when 375 and 1440 screenshots of every step pass a side-by-side comparison with the best products in the category
-- [ ] The filmed demo, with real BNB, only after both of these (M4)
+- [x] (E-036) The filmed demo (M4). The first, with real BNB, went in with the entry on 2026-12-22. The second, one private payment on Sepolia and then the same BNB Chain recordings, replaces it (2026-12-25, `docs/VIDEO.md`)
 
 ### Ops (people and outside answers)
 

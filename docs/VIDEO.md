@@ -2,60 +2,72 @@
 
 **Thesis:** *No server sees both your IP and your withdrawal.*
 
-One film of 2:46 (165.75 s by ffprobe), under the Privacy Pools track's 3:00 limit. It shows the private flow on BNB Chain
-mainnet, end to end, with the routing proof beside it. Judges may see only this, so it has to stand alone.
+One film of 2:19 (138.63 s by ffprobe), under the Privacy Pools track's 3:00 limit: <https://youtu.be/y1V9nI8j984>.
+It follows one private payment from the link to the money, on Sepolia, a test network. Then it shows the deposit and the
+private withdrawal made with real money on BNB Chain mainnet. Judges may see only this, so it has to stand alone.
+
+It replaces the first film (2:46, <https://youtu.be/Ak5i4OaZXMA>), which was made on 2026-12-21, before one person could
+pay another through a link.
 
 ## The form
 
-The product's own picture is two lights that never meet: amber for your IP, teal for the withdrawal, with
-the word "Neither." between them. The film is built the same way. Amber marks whatever sees your IP, and
-teal marks whatever sees the withdrawal. The two bars meet only on the end card, under "Neither."
+A payment leaves four marks: who paid, who was paid, how much, and the IP of whoever asked. The film opens by drawing them
+as four amber bars, and keeps them in the corner. Each one is cut out, and turns teal, when the recording has shown that it
+is gone. The colours are the app's own: amber for what gives you away, teal for the private side.
 
-- **Footage.** Real screen captures of the deployed app (<https://cutout-zeta.vercel.app>) in Chrome, set in
-  a stage with nothing drawn over it. Each shot has one fixed framing chosen so no panel is cut mid-word; a
-  slow push-in is kept for the few moments that matter. The browser's own toolbar is never in frame.
-- **Labels.** Every app shot carries a real-recording label with its network and date. A sped-up shot
-  carries an "N× SPEED" badge, a held frame carries "PAUSED", and the wait for approval is cut on a card that gives its times
-  (18:29:49 → 18:56:42 UTC).
-- **Captions.** In their own band below the stage, from word timings of the narration, so the film works
-  muted and never covers the app. The same 60 captions are uploaded as an .srt file.
+- **Footage.** Real screen captures of the deployed app (<https://cutout-zeta.vercel.app>). The Sepolia payment was made by
+  a script that clicks through the live site as a person would, with real transactions. Both wallets are ours, and the end
+  card says so. The payee's window has a phone's size; it is not a phone. The BNB Chain parts are the builder's own
+  recordings from 2026-12-21. Nothing covers the footage; a ring marks each press.
+- **Labels.** Every recording of money moving carries its network and date, and footage that is sped up carries its speed.
+  The two longest waits are marked where they are cut: the pool's history on Sepolia, and 0xbow's approval on BNB Chain
+  (its times are in E-024). A shorter one is not marked: about 1¾ minutes between the payer's tunnel opening and the
+  review, while the wallet read the pool and asked for the fee. The routing report was recorded just after the payment, so
+  that it lists the payment's own requests.
+- **Captions.** 53, in their own band below the footage, from the word timings of the narration, so the film works muted.
+  The same captions are exported as an .srt file.
 - **Voice.** A synthetic narrator (ElevenLabs). The end card and the README say so.
-- **Sound.** A quiet score and effects synthesised for the film, each effect cued to what happens on screen
-  (a click, the tunnel opening, the receipt's rows). The score is lowered under the voice. The master is
-  normalised linearly to -16 LUFS, peaks below -1.5 dBTP.
-- **Built in code.** The film is composed in Remotion from the captures, so a change re-renders in
-  minutes.
+- **Sound.** A quiet score and effects synthesised for the film, each effect cued to what happens on screen. The master is
+  normalised linearly to -16 LUFS, with peaks below -2 dBTP.
+- **Built in code.** The film is composed in Remotion from the captures, so a change re-renders in minutes.
 
 ## Chapters
 
-| Time | Chapter | On screen | Source |
-|---|---|---|---|
-| 0:00–0:12 | Hook | Card: "Privacy Pools hides which deposit paid you." Three servers appear one by one (BNB Chain RPC, 0xbow's approval service, 0xbow's relayer), each marked "sees your IP" in amber | type card |
-| 0:12–0:21 | The claim | The deployed app's first screen: the thesis and the lens scene | capture, 2026-12-21 |
-| 0:21–0:48 | 01 · Open the tunnel | The tunnel opens. The routing report is held (PAUSED) and read aloud: every wallet request went through Nym; only this site, Nym's directory and the entry gateways are reached directly, and they never see a wallet request | capture, 2026-12-21 |
-| 0:48–1:04 | 02 · Deposit | 0.02 BNB deposited on mainnet through the Privacy Pools v2 SDK, with the proof made on the device | builder's recording, 2026-12-21 (E-023) |
-| 1:04–1:21 | 03 · Approval | Approval checked against the whole approved list on the device; a card for the 27 minutes cut; "Approved by 0xbow" | builder's recording (E-024) |
-| 1:21–1:47 | **04 · Withdraw privately** (the decisive moment) | Withdraw to a new address, no browser wallet; the review of what arrives and the relayer's fee; "0.01989875 BNB was withdrawn privately." | builder's recording (E-024) |
-| 1:47–1:56 | The receipt | Read aloud, row by row, from the onchain receipt: the full transaction hash, block 140,693,735, sent by 0xbow's relayer, 0.01989875 BNB paid to the new address; the depositor's address appears 0 times | `docs/evidence/E-024-bsc-withdrawal-receipt.json` |
-| 1:56–2:13 | 05 · Check it yourself | /measure.html: an echo service sees you directly and a Nym exit through Nym (addresses stay hidden); three BNB Chain wallet requests timed each way, the full table held: Nym adds at most about a second | capture, 2026-12-21 (E-022) |
-| 2:13–2:26 | 06 · No way around it | "Try a direct request", refused by the browser. Then a real failure on mainnet: the tunnel stopped answering, and "Nothing was deposited." | capture and builder's recording, 2026-12-21 |
-| 2:26–2:36 | What Cutout doesn't hide | Card: the deposit is public; amounts and timing can be matched; the first hop sees your IP, but never a wallet request | type card |
-| 2:36–2:46 | End card | The two bars meet under "Neither."; the thesis, the URL and the voice disclosure | type card |
+| Time | On screen | Source |
+|---|---|---|
+| 0:00–0:10 | "Pay someone on BNB Chain, and you leave four marks." The four bars fill as they are named | drawn |
+| 0:10–0:19 | The deployed app's first screen: the thesis and the lens scene | capture, 2026-12-24 |
+| 0:19–0:27 | The person being paid makes a link for 0.001 test ETH. The link says nothing about who they are | capture, Sepolia, 2026-12-24 (E-035) |
+| 0:27–0:37 | The payer opens the link, then the tunnel. The IP mark is cut out | capture (E-035) |
+| 0:37–0:44 | The routing report: every wallet request went over the Nym mixnet | capture (E-035) |
+| 0:44–0:50 | The review: what they receive, the relayer's fee and what stays in the pool | capture (E-035) |
+| 0:50–1:05 | **The decisive moment.** Both screens at once: the payer pays, and the money appears on the other screen | capture (E-035) |
+| 1:05–1:19 | The same payment as the chain recorded it: sent by 0xbow's relayer, to the pool, value 0. Searched for the payer, the payee and the amount: 0 found each | [receipt](evidence/E-035-sepolia-payment-receipt.json) and [transaction](evidence/E-035-sepolia-payment-tx.json) |
+| 1:19–1:24 | "Neither." The other three marks are cut out | drawn |
+| 1:24–1:35 | The payee withdraws 0.0004 test ETH to an address that had never been used | capture (E-035) |
+| 1:35–1:47 | With real money on BNB Chain mainnet: 0.02 BNB in, approved by 0xbow, 0.01989875 BNB out to a new address | builder's recording, 2026-12-21 (E-023, E-024) |
+| 1:47–1:55 | The routing check: an echo service sees a different address through Nym (both stay hidden) | capture, 2026-12-21 (E-025) |
+| 1:55–2:01 | "Try a direct request", refused by the browser | capture, 2026-12-21 (E-022) |
+| 2:01–2:09 | What stays visible: the deposit and who made it; amounts and timing, if they match; your IP, to Nym's first hop | drawn |
+| 2:09–2:19 | The thesis, the address, whose wallets they are, and the voice disclosure | drawn |
 
 ## Never on screen
 
-The recovery phrase, the password, any IP address, the builder's GitHub, the browser toolbar and extensions, the MetaMask seed or private-key screens, other tabs,
-notifications or bookmarks. Every frame of the master is checked before upload.
+The recovery phrase, the password, any IP address, the builder's GitHub, the browser's toolbar and extensions, MetaMask's
+secrets, other tabs, notifications or bookmarks.
 
 ## Deliberately not in this video
 
-Restore from the phrase, sending from the wallet's address, Sepolia, the cover-traffic setting, the
-seven-step route in detail, and the architecture. Each is covered in the README.
+- **A payment between two people on BNB Chain.** None has been made with real money, and the film says "on a test network"
+  before the payment starts.
+- **USDT.** It has been rehearsed on a private copy of BNB Chain, not with real money.
+- Taking a deposit back, sending, restoring from the phrase, the cover-traffic setting and the architecture. Each is in the
+  README.
 
-## Before upload
+## Checks, 2026-12-25
 
-- [ ] Every number read off the screen or the receipt, never from this script
-- [ ] Length under 3:00, measured with ffprobe; the README states the real length
-- [ ] Captions exported as .srt (done: 60 cues) and uploaded with the video
-- [x] Contact sheet checked: no IP, no phrase, no black frame, all text readable (one frame a second, 2026-12-21)
-- [ ] Played logged out, in a private window
+- [x] Every sentence spoken or shown is covered by the claims table in [EVIDENCE.md](EVIDENCE.md) (C-16)
+- [x] Length under 3:00, measured with ffprobe; the README states the real length
+- [x] Frames looked at every three seconds: no IP address, no phrase, no missing picture; no black gap in the whole film
+- [x] The finished soundtrack put through speech-to-text: all 277 words of the script were heard over the music
+- [ ] Played signed out, in a private window, with the captions showing (the builder)

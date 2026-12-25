@@ -9,7 +9,7 @@ Status: on BNB Chain mainnet, from the deployed app over Nym, a 0.02 BNB deposit
 ## Use it
 
 - [The app](https://cutout-zeta.vercel.app/): an animation of requests crossing the mixnet, the tunnel, the wallet and the live routing report
-- [The 2:46 video](https://youtu.be/Ak5i4OaZXMA): the private flow on BNB Chain mainnet, recorded from the deployed app; narration is a synthetic voice
+- [The 2:19 video](https://youtu.be/y1V9nI8j984): one private payment between two wallets, from the link to the money, recorded on this site on Sepolia, a test network; then a 0.02 BNB deposit and its private withdrawal on BNB Chain mainnet; narration is a synthetic voice
 - [Routing check](https://cutout-zeta.vercel.app/measure.html): the IP an echo service sees, and the time of three wallet requests, with and without Nym
 
 ## How it works and what it proves
@@ -28,3 +28,4 @@ Status: on BNB Chain mainnet, from the deployed app over Nym, a 0.02 BNB deposit
 - [The deposit it came from](https://bscscan.com/tx/0xd2e2ac26108ffc647300ad97c64c6c92c05ea2fe48e5aea627ca08fe5b1a3f6d): 0.02 BNB, public by design
 - [A private withdrawal on Sepolia](https://sepolia.etherscan.io/tx/0xfa765385386298cc3880b1d961ae7d483c2d09cf70d028bdb2912928a48f9741): the same flow on a test network
 - [A private payment between two wallets on Sepolia](https://sepolia.etherscan.io/tx/0x4e40721535fa67a6671c774dfff4b79436b224250b7f895c0979a59d148f203f): made through a payment link; the transaction names neither wallet and does not show the amount
+- [The payment in the video, on Sepolia](https://sepolia.etherscan.io/tx/0x78f2f62d009d08de386591e8a3160270a05725799d270b858876e8d0b6c417f8): made on this site through a payment link; the transaction names neither wallet and does not show the amount
