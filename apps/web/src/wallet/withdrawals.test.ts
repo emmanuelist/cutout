@@ -34,7 +34,7 @@ const OURS: Spend = { nullifier: 0x77n, outputs: [0x2bn], withdrawn: WITHDRAWN }
 const SHARES = { unitsFor: (amount: bigint) => amount / 2n, arrives: (units: bigint) => units * 2n };
 
 /** A relayer that charges 4, and a pool that records at once what it is handed. */
-function setup(change: { chain?: Partial<WithdrawalChain>; price?: Partial<Price>; prepared?: Partial<Prepared>; saved?: Withdrawal[] } = {}) {
+function setup(change: { chain?: Partial<WithdrawalChain>; price?: Partial<Price>; prepared?: Partial<Prepared>; saved?: Withdrawal[]; waitMs?: number } = {}) {
   const disk = { saved: change.saved ?? [] };
   const pool = { spends: [] as Spend[], until: 100 };
   const relay = vi.fn<Price["relay"]>(() => {
@@ -72,7 +72,7 @@ function setup(change: { chain?: Partial<WithdrawalChain>; price?: Partial<Price
     },
   };
   const exclusive = <T>(work: () => Promise<T>) => work();
-  const withdrawals = new Withdrawals(chain, journal, { pollMs: 1, waitMs: 10, exclusive });
+  const withdrawals = new Withdrawals(chain, journal, { pollMs: 1, waitMs: change.waitMs ?? 10, exclusive });
   return { withdrawals, disk, pool, relay, estimate, price, prepare, journal };
 }
 
@@ -206,16 +206,19 @@ describe("Withdrawals", () => {
     expect(remaining(DEPOSIT.note, disk.saved).note).toBe(DEPOSIT.note);
   });
 
-  it("keeps looking by itself until it can say that the withdrawal did not happen", async () => {
-    const { withdrawals, relay, pool } = await offered();
-    relay.mockImplementation(() => {
-      pool.until = 399;
-      return Promise.reject(new Error("timed out"));
-    });
-    const chainMoves = setInterval(() => (pool.until += 1), 1);
+  it("keeps looking by itself until it can say that the withdrawal did not happen, and not a second sooner", async () => {
+    // The chain's clock moves a second at every look, not with the real one, so a slow computer cannot run out of time.
+    const looks: number[] = [];
+    const spendsSince = () => {
+      const until = 399 + looks.length;
+      looks.push(until);
+      return Promise.resolve({ spends: [], until });
+    };
+    const { withdrawals, relay } = await offered({ chain: { spendsSince }, waitMs: 60_000 });
+    relay.mockRejectedValue(new Error("timed out"));
     await withdrawals.confirm();
-    clearInterval(chainMoves);
     expect(relay).toHaveBeenCalledOnce();
+    expect(looks).toEqual([399, 400, 401]);
     expect(withdrawals.state.problem).toBe("lapsed");
   });
 
