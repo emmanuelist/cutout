@@ -385,8 +385,9 @@ test("live: on BNB Chain an empty wallet reads the chain, searches the pool and 
   await createWallet(page);
   await expect(page.locator(".address dt").first()).toHaveText("Your deposit address, on BNB Chain");
   await openTunnel();
-  await waitFor(page.getByText(/^0\sBNB at block [\d,]+/), 5);
-  const block = /at block ([\d,]+)/.exec(await page.getByText(/^0\sBNB at block/).innerText())?.[1];
+  const balance = page.getByText(/^0\sBNB and 0\sUSDT at block [\d,]+/);
+  await waitFor(balance, 5);
+  const block = /at block ([\d,]+)/.exec(await balance.innerText())?.[1];
   console.log("balance read at block", block);
   await expect(page.getByText(/Send at least 0\.02\d*\sBNB to the address above/)).toBeVisible();
   await shot("bsc-empty");
