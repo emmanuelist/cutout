@@ -1,0 +1,157 @@
+{
+  "recordedAt": "2026-12-25T04:15:47.444Z",
+  "site": "https://cutout-zeta.vercel.app",
+  "commit": "6c5fee3",
+  "session": "A new, empty wallet on BNB Chain: opened the tunnel, checked the pool, read its balance, made a payment link and looked for the payment, searched the pool for its money, then tried to skip the tunnel. No transaction.",
+  "routingReport": {
+    "walletRequests": [
+      {
+        "host": "bsc-rpc.publicnode.com",
+        "route": "Nym mixnet",
+        "status": "Answered 200",
+        "took": "1.1 s",
+        "started": "04:15:46 UTC"
+      },
+      {
+        "host": "bsc-rpc.publicnode.com",
+        "route": "Nym mixnet",
+        "status": "Answered 200",
+        "took": "1.0 s",
+        "started": "04:15:45 UTC"
+      },
+      {
+        "host": "api-v2.0xbow.io",
+        "route": "Nym mixnet",
+        "status": "Answered 200",
+        "took": "3.7 s",
+        "started": "04:15:40 UTC"
+      },
+      {
+        "host": "api-v2.0xbow.io",
+        "route": "Nym mixnet",
+        "status": "Answered 200",
+        "took": "8.0 s",
+        "started": "04:15:32 UTC"
+      },
+      {
+        "host": "api-v2.0xbow.io",
+        "route": "Nym mixnet",
+        "status": "Answered 200",
+        "took": "5.5 s",
+        "started": "04:15:27 UTC"
+      },
+      {
+        "host": "bsc-rpc.publicnode.com",
+        "route": "Nym mixnet",
+        "status": "Answered 200",
+        "took": "1.5 s",
+        "started": "04:15:22 UTC"
+      },
+      {
+        "host": "api-v2.0xbow.io",
+        "route": "Nym mixnet",
+        "status": "Answered 200",
+        "took": "7.6 s",
+        "started": "04:15:19 UTC"
+      },
+      {
+        "host": "bsc-rpc.publicnode.com",
+        "route": "Nym mixnet",
+        "status": "Answered 200",
+        "took": "3.3 s",
+        "started": "04:15:19 UTC"
+      },
+      {
+        "host": "bsc-rpc.publicnode.com",
+        "route": "Nym mixnet",
+        "status": "Answered 200",
+        "took": "1.2 s",
+        "started": "04:15:18 UTC"
+      },
+      {
+        "host": "bsc-rpc.publicnode.com",
+        "route": "Nym mixnet",
+        "status": "Answered 200",
+        "took": "1.0 s",
+        "started": "04:14:50 UTC"
+      },
+      {
+        "host": "bsc-rpc.publicnode.com",
+        "route": "Nym mixnet",
+        "status": "Answered 200",
+        "took": "1.0 s",
+        "started": "04:14:49 UTC"
+      },
+      {
+        "host": "bsc-rpc.publicnode.com",
+        "route": "Nym mixnet",
+        "status": "Answered 200",
+        "took": "4.4 s",
+        "started": "04:14:21 UTC"
+      },
+      {
+        "host": "api-v2.0xbow.io",
+        "route": "Nym mixnet",
+        "status": "Answered 200",
+        "took": "58.3 s",
+        "started": "04:14:19 UTC"
+      },
+      {
+        "host": "bsc-rpc.publicnode.com",
+        "route": "Nym mixnet",
+        "status": "Answered 200",
+        "took": "1.8 s",
+        "started": "04:14:19 UTC"
+      },
+      {
+        "host": "bsc-rpc.publicnode.com",
+        "route": "Nym mixnet",
+        "status": "Answered 200",
+        "took": "7.1 s",
+        "started": "04:14:11 UTC"
+      }
+    ],
+    "directConnections": [
+      {
+        "host": "cutout-zeta.vercel.app",
+        "what": "This site. It sent you the page and its files.",
+        "contacted": "On page load"
+      },
+      {
+        "host": "validator.nymtech.net",
+        "what": "Nym’s directory. It lists the network’s nodes.",
+        "contacted": "04:13:54 UTC"
+      },
+      {
+        "host": "nym-exit.ireland.nymtech.net.ar",
+        "what": "Entry gateway. It passes on sealed packets.",
+        "contacted": "04:13:54 UTC"
+      }
+    ],
+    "tryADirectRequest": "Refused by your browser (connect-src). Nothing left this page, so bsc-rpc.publicnode.com saw nothing."
+  },
+  "chromiumNetLog": {
+    "hostsRequestedOrLookedUp": [
+      "cutout-zeta.vercel.app",
+      "nym-exit.ireland.nymtech.net.ar",
+      "validator.nymtech.net"
+    ],
+    "walletServicesNamedAnywhereInIt": []
+  },
+  "control": {
+    "page": "/measure.html, after \"Measure directly\": the same kind of log, of a page that does connect directly",
+    "hostsRequestedOrLookedUp": [
+      "api-v2.0xbow.io",
+      "api.ipify.org",
+      "bsc-rpc.publicnode.com",
+      "cutout-zeta.vercel.app",
+      "relayer-v2-prod-149184580131.us-east1.run.app"
+    ],
+    "walletServicesNamedAnywhereInIt": [
+      "api.ipify.org",
+      "bsc-rpc.publicnode.com",
+      "api-v2.0xbow.io",
+      "relayer-v2-prod-149184580131.us-east1.run.app"
+    ]
+  }
+}
